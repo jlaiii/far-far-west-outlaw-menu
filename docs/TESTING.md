@@ -176,7 +176,7 @@ Players / co-op (v0.5.11)
 | `playersprobe` | Raw dump: local controller/PS/pawn, `BP_GameState_C.PlayerArray` entries with `GetPlayerName()`/`GetPawn()`/health/shield/`isHost`, live `BP_PlayerState_C` / `BP_Player_C` / `BP_Player_Lobby_C` / `BP_PlayerGhost_C` / `BP_PlayerController_C` instances and pawn links. |
 | `playersel:<key>` | Select a player through the menu action (`playerSelect`). `<key>` is the full `BP_PlayerState_C ...` path shown by `players`. |
 | `playeract:<action>[:key]` | Run a player action through `S.action('playerAction', ...)`: `teleport`, `bring`, `heal`, `revive`, `dropGold`, `dropSouls`, `dropUranium`, `spawnJoker`, `spawnProp`, `launch`, `spin`, `bonk` (10 dmg), `bigBonk` (50 dmg), `gift` (gift pack), `freeze`, `clearBuffs`, `lowGravity`, `speedBoost`, `voodoo`, `shroom`, `boss` (mission only), `explosion`, `attach`, `detach`. Uses the selected player when `key` is omitted (detach ignores selection). Results log as `DevTest playeract <action> ok=... message=...` and `[Players] ...`. `attach` logs `attach ON target=... mode=5 headOffset=...`; check `players` shows distance equal to the head offset (164 cm in the live test); `detach` logs `attach detach from <name> (manual)`. |
-| `playerteam:<id>` | Run a team action through `S.action('playerTeam', ...)`: `autoRevive`, `autoHeal`, `reviveAll`, `healAll`, `bringAll`, `freezeAll`, `giftAll`, `clearBuffsAll`. `giftAll` queues 500 Gold + 500 Souls + 500 Uranium per friend and finishes over ~19 s (pumped by the players tick); check `giftAll start` and `giftAll complete spawned=...` in the log, then `actors:BP_Pickable_Gold_C` / `BP_Pickable_Soul_C` / `BP_Pickable_Fuel_C` for the spawned actors. |
+| `playerteam:<id>` | Run a team action through `S.action('playerTeam', ...)`: `autoRevive`, `autoHeal`, `reviveAll`, `healAll`, `bringAll`, `freezeAll`, `giftAll`, `clearBuffsAll`. `giftAll` queues **10 Gold + 10 Souls + 10 Uranium per friend** (30 pickups per friend) and finishes in two 300 ms ticks (~0.6 s); check `giftAll start friends=N each gold=10 souls=10 uranium=10` and `giftAll complete spawned=30*N failed=0 ... g=10 s=10 u=10` in the log. |
 | `instinfo:BP_Manager_Buffs_C\|BuffList` | Read the replicated buff manager list right after a buff action (`Items=<array n=...>` should go from n=0 to n≥1 after `playeract:freeze`). |
 | `playeract:bonk` + `players` | `bonk` is rate-limited (1.25 s) and deals 10 damage through `F_DamageActor_Server`; use it to test HEAL, AUTO HEAL and AUTO REVIVE (down a friend with ~13 bonks; auto-revive confirms within ~0.5 s). |
 
@@ -268,8 +268,9 @@ Select-String -Path $log -Pattern 'OutlawMenu\]|\[Cheats\]|\[Aimbot\]|\[DropLoop
   untouched so look/shoot works. `DETACH` / `resetAll` / either Noclip toggle
   restore collision and movement. Do not send the per-frame position through a
   Server RPC (past rapid-move crash); the friend still sees the attached pawn.
-- **PLAYERS gift-all batching:** `GIFT 500 EACH ALL` must stay batched (8 per
-  type per friend per 300 ms tick); do not spawn 1500+ pickups in one frame.
+- **PLAYERS gift-all batching:** `GIFT 10 EACH ALL` stays batched (8 per
+  type per friend per 300 ms tick; finishes in two ticks, 30 pickups per
+  friend); do not spawn huge pickup piles in one frame.
   The job is cancelled by `resetAll`; clicking while active is rejected.
 - **PLAYERS removed actions / origin guard:** `PUSH`, `KNOCK OUT` and
   `LAUNCH ALL` were removed after live tests (no pawn movement; damage cap

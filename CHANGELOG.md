@@ -1,5 +1,21 @@
 # Outlaw Menu changelog
 
+## 0.5.16 — 2026-12-29
+
+Changes the PLAYERS team gift from **GIFT 500 EACH ALL** to **GIFT 10 EACH ALL**: **10 Gold + 10 Souls + 10 Uranium pickups at every friend** (30 per friend). v0.5.15 (auto smart aim / auto shoot / sentry turret) was removed before release and is not present; v0.5.16 is based on clean v0.5.14.
+
+### Changed
+
+- `Players.lua`: `GIFT_ALL_COUNT = 10` (was 500); team `giftAll` still queues the batched job and pulses 8 pickups per type per friend per 300 ms tick, so 10 each finishes in two ticks (~0.6 s). Spiral placement (80–170 cm), progress line, re-click guard, RESET ALL cancel, skip/stop logging unchanged.
+- `main.lua`: button label `GIFT 10 EACH ALL`; PLAYERS bottom hint says 10 Gold / 10 Souls / 10 Uranium per friend. `VERSION = '0.5.16'`.
+- README / REFERENCE / AGENTS / TESTING / `docs/index.html` / `release/README-FIRST.txt` updated; ATTACH TO PLAYER / DETACH and all other v0.5.14 features unchanged.
+
+### Verified live (v0.5.16 dev build + DevTest, co-op as GUEST, 2026-12-29 05:01 local)
+
+- **Lua syntax:** all 18 scripts pass `tools/check_lua.py`; startup `Outlaw Menu v0.5.16 loaded: 14 tabs ...`.
+- **3 players (local 41 guest; Nev, PeterB):** `playerteam:giftAll` → `[Players] giftAll start friends=2 each gold=10 souls=10 uranium=10 batch=8/type/tick`; 0.6 s later `[Players] giftAll complete spawned=60 failed=0 elapsed=0.6s Nev g=10 s=10 u=10 failed=0; PeterB g=10 s=10 u=10 failed=0`; game stable, no errors.
+- **UI:** screenshot `%TEMP%\ffw-v0516-gift10.png` shows `GIFT 10 EACH ALL` and `ATTACH TO PLAYER`/`DETACH` in the PLAYERS team grid and the updated 10-each hint.
+
 ## 0.5.14 — 2026-12-29
 
 Adds **ATTACH TO PLAYER / DETACH** to the PLAYERS tab: stand on top of a selected friend's head and follow them at all times while still looking around and shooting.

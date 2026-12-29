@@ -1,3 +1,34 @@
+# Outlaw Menu v0.5.16 — test evidence
+
+**Date:** 29 December 2026  
+**Mod:** Outlaw Menu v0.5.16 (source on GitHub `main`; GitHub Release v0.5.16)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Scope:** PLAYERS team gift changed from `GIFT 500 EACH ALL` to `GIFT 10 EACH ALL` (10 Gold + 10 Souls + 10 Uranium per friend). v0.5.15 auto-aim/auto-shoot/sentry features remain removed; code is clean v0.5.14 plus this change.
+
+## Results summary (v0.5.16)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 18 `OutlawMenu/Scripts/*.lua` pass `tools/check_lua.py`. |
+| Startup log | **Pass** — `Outlaw Menu v0.5.16 loaded: 14 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.` |
+| Gift 10 each (as guest) | **Pass** — session with 3 players (local `41` guest; `Nev`, `PeterB`): `playerteam:giftAll` → `[Players] giftAll start friends=2 each gold=10 souls=10 uranium=10 batch=8/type/tick`; `[Players] giftAll complete spawned=60 failed=0 elapsed=0.6s Nev g=10 s=10 u=10 failed=0; PeterB g=10 s=10 u=10 failed=0`. Game stable, no `ERROR` lines. |
+| Batching | **Pass** — 10 per type per friend at 8/type/tick finishes in 2 ticks (~0.6 s); 60 total spawn RPCs for 2 friends, all succeeded (`failed=0`). Re-click guard, progress line and RESET ALL cancel unchanged. |
+| UI | **Pass** — 2560×1440 screenshot `%TEMP%\ffw-v0516-gift10.png`: `GIFT 10 EACH ALL` button fits the TEAM grid; `ATTACH TO PLAYER` / `DETACH` still present; bottom hint shows 10 Gold / 10 Souls / 10 Uranium per friend. |
+| Removed v0.5.15 features | **Pass** — workspace/live scripts contain 0 `autoSmart` / `autoShoot` / `sentry` / `SENTRY TURRET` references; no sentry hotkey/config; Aimbot tick remains 50 ms. |
+
+### Key live log lines (2026-12-29 05:00–05:01 local)
+
+```
+05:00:18 [Lua] [OutlawMenu] Outlaw Menu v0.5.16 loaded: 14 tabs, ... players ...
+05:01:06 [Lua] [OutlawMenu] DIAG players available=true ... count=3 others=2 isHost=false local=41 selected=PeterB ...
+05:01:08 [Lua] [OutlawMenu] [Players] giftAll start friends=2 each gold=10 souls=10 uranium=10 batch=8/type/tick
+05:01:08 [Lua] [OutlawMenu] DevTest playerteam giftAll ok=true message=Gift drop started at 2 friends: 10 Gold, 10 Souls and 10 Uranium each (batched).
+05:01:08 [Lua] [OutlawMenu] [Players] giftAll complete spawned=60 failed=0 elapsed=0.6s Nev g=10 s=10 u=10 failed=0; PeterB g=10 s=10 u=10 failed=0
+```
+
+---
+
 # Outlaw Menu v0.5.14 — test evidence
 
 **Date:** 29 December 2026  

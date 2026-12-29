@@ -80,7 +80,7 @@ local COOLDOWNS = {
 }
 local lastUsed = {}
 
-local GIFT_ALL_COUNT = 500
+local GIFT_ALL_COUNT = 10
 local GIFT_ALL_TYPES = { 'gold', 'souls', 'uranium' }
 local GIFT_ALL_BATCH = 8 -- per type per friend per 300 ms tick (~80 pickups/s/friend)
 
@@ -120,8 +120,8 @@ local team = {
     healLast = {},
     pending = {},    -- key -> { at = os.clock(), name = ..., source = ... }
 }
--- Batched GIFT 500 EACH TO ALL job (spawned a few pickups per tick so a
--- 500 x 3 drop at every friend never sends thousands of spawn RPCs at once).
+-- Batched GIFT 10 EACH TO ALL job (10 Gold + 10 Souls + 10 Uranium at each
+-- friend; pumped 8 per type per tick so it finishes in two ticks).
 local giftAllJob = nil
 local function giftAllRemaining()
     if not giftAllJob then return 0 end
@@ -1477,7 +1477,7 @@ local function actionGiftAll()
         #targets, #targets == 1 and '' or 's', GIFT_ALL_COUNT, GIFT_ALL_COUNT, GIFT_ALL_COUNT)
 end
 
--- Pump one batch of the active GIFT 500 EACH job (called from M.tick).
+-- Pump one batch of the active GIFT 10 EACH job (called from M.tick).
 local function pumpGiftAll()
     local job = giftAllJob
     if not job then return end

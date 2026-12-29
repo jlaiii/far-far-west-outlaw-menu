@@ -1,5 +1,5 @@
 ====================================================================
- OUTLAW MENU v0.5.14  -  Far Far West
+ OUTLAW MENU v0.5.16  -  Far Far West
  Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
 ====================================================================
 
@@ -87,8 +87,8 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
     EXPLOSION FX, ATTACH TO PLAYER (stand on the selected friend's head and
     follow them at all times - look around and shoot while attached; click
     DETACH to stop). Team controls: AUTO REVIVE toggle, AUTO HEAL toggle, REVIVE
-    ALL, HEAL ALL, BRING ALL TO ME, FREEZE ALL (prank), GIFT 500 EACH ALL (500
-    Gold + 500 Souls + 500 Uranium at every friend, dropped in batches),
+    ALL, HEAL ALL, BRING ALL TO ME, FREEZE ALL (prank), GIFT 10 EACH ALL (10
+    Gold + 10 Souls + 10 Uranium at every friend),
     CLEAR BUFFS ALL. Actions use Server RPCs on your own PlayerState, so the host
     processes them and all players see the result (works as host or guest;
     verified as a guest). Actions are rate-limited so rapid clicks cannot
