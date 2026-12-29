@@ -104,8 +104,24 @@ function U.distance(a, b)
     return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
+local journalPath = nil
+
+function U.setJournal(path)
+    journalPath = type(path) == 'string' and path or nil
+end
+
 function U.log(message)
-    print('[OutlawMenu] ' .. tostring(message) .. '\n')
+    local text = tostring(message)
+    print('[OutlawMenu] ' .. text .. '\n')
+    if journalPath and type(io) == 'table' and type(io.open) == 'function' then
+        local ok, file = pcall(io.open, journalPath, 'a')
+        if ok and file then
+            pcall(function()
+                file:write(text, '\n')
+                file:close()
+            end)
+        end
+    end
 end
 
 return U

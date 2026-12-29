@@ -75,7 +75,7 @@ local COOLDOWNS = {
     healAll = 1.0,
     bringAll = 1.5,
     freezeAll = 2.0,
-    giftAll = 2.0,
+    giftAll = 5.0,
     clearBuffsAll = 2.0,
 }
 local lastUsed = {}
@@ -83,6 +83,18 @@ local lastUsed = {}
 local GIFT_ALL_COUNT = 10
 local GIFT_ALL_TYPES = { 'gold', 'souls', 'uranium' }
 local GIFT_ALL_BATCH = 8 -- per type per friend per 300 ms tick (~80 pickups/s/friend)
+local GIFT_ALL_MAX_WORLD_PICKUPS = 300 -- refuse new gift drops when the ground already holds this many
+local GIFT_ALL_PICKUP_CLASSES = { 'BP_Pickable_Gold_C', 'BP_Pickable_Soul_C', 'BP_Pickable_Fuel_C' }
+
+local function countWorldPickups()
+    if type(FindAllOf) ~= 'function' then return 0 end
+    local total = 0
+    for _, short in ipairs(GIFT_ALL_PICKUP_CLASSES) do
+        local ok, list = pcall(FindAllOf, short)
+        if ok and type(list) == 'table' then total = total + #list end
+    end
+    return total
+end
 
 -- ATTACH TO PLAYER: stand on the selected friend's head and follow them every
 -- frame. The local pawn is put in Flying mode with collision off and gravity /
@@ -1449,6 +1461,13 @@ end
 local function actionGiftAll()
     if giftAllJob then
         return false, string.format('Gift drop already in progress (%d pickups left).', giftAllRemaining())
+    end
+    local existingPickups = countWorldPickups()
+    if existingPickups >= GIFT_ALL_MAX_WORLD_PICKUPS then
+        log(string.format('giftAll blocked: %d pickup actors already in world (limit %d)',
+            existingPickups, GIFT_ALL_MAX_WORLD_PICKUPS))
+        return false, string.format('Too many pickups on the ground (%d). Collect some before gifting again.',
+            existingPickups)
     end
     local snap = buildSnapshot()
     if not U.valid(snap.ctx.playerState) or not U.valid(snap.ctx.pawn) then

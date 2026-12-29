@@ -272,6 +272,25 @@ Select-String -Path $log -Pattern 'OutlawMenu\]|\[Cheats\]|\[Aimbot\]|\[DropLoop
   type per friend per 300 ms tick; finishes in two ticks, 30 pickups per
   friend); do not spawn huge pickup piles in one frame.
   The job is cancelled by `resetAll`; clicking while active is rejected.
+  v0.5.17 adds a **5 s cooldown** (`giftAll = 5.0` in `COOLDOWNS`) and a
+  **300-pickup cap** (`GIFT_ALL_MAX_WORLD_PICKUPS`; counts
+  `BP_Pickable_Gold_C` / `BP_Pickable_Soul_C` / `BP_Pickable_Fuel_C` before
+  starting). Do not remove these — a session with 14 gift-all clicks (~840
+  pickup actors) ended in a UE4SS Lua crash (`crash_2026_12_29_05_12_38`).
+- **Crash journal (v0.5.17):** `ue4ss\Mods\OutlawMenu\actions.log` is rotated
+  to `actions-prev.log` each launch; startup checks for a newer
+  `ue4ss\crash_*.dmp` vs `last-crash.txt` and copies the last 25 journal lines
+  into `UE4SS.log` with a `CRASH:` prefix. To verify: start once, check the
+  `session start` + `CRASH:`/`journal:` lines, trigger a few menu actions and
+  confirm `actions.log` grows; restart and confirm `actions-prev.log` holds the
+  previous session and no false `CRASH:` appears. Release archives must not
+  contain `actions.log`, `actions-prev.log` or `last-crash.txt`.
+- **Idle loop cost (v0.5.17):** menu refresh 500 ms (was 250 ms), spell/ammo
+  fast tick 33 ms (was 16 ms), ESP overlay skips `aimbot.state()` unless ESP
+  is on, Drop Loop returns before `context()` when off, Noclip boost probe
+  throttled to 0.2 s while freecam is inactive, per-frame combat/attach calls
+  are skipped unless active. Verify no regression in noclip/attach/aim assist
+  if touching these loops.
 - **PLAYERS removed actions / origin guard:** `PUSH`, `KNOCK OUT` and
   `LAUNCH ALL` were removed after live tests (no pawn movement; damage cap
   ~25/hit; a `(0,0,0)` stale-pawn read sent targets to the map origin).

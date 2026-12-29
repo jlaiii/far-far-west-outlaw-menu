@@ -352,6 +352,7 @@ function M.dropOnce()
 end
 
 function M.tick()
+    if not active and trackedCount == 0 then return end
     local now = os.clock()
     local c = context()
     local ready, reason = missionReady(c)

@@ -515,6 +515,12 @@ local function keyDown(controller, key)
 end
 
 function N.updateBoost()
+    -- When freecam is inactive, polling for it every 50 ms costs a controller
+    -- lookup + FindFirstOf scan. Probe 5x/s until a freecam appears, then run
+    -- at full cadence while it is active.
+    local now = os.clock()
+    if not boost.active and now - (boost.lastProbe or 0) < 0.2 then return end
+    boost.lastProbe = now
     local current = state()
     if not current.active then
         if boost.active then boostReset() end

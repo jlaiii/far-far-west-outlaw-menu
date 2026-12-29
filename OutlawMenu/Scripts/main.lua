@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Client-side cheats for offline play and co-op with friends (host or guest).
 -- Use online only with friends in their lobby. See README.md for details.
-local VERSION = '0.5.16'
+local VERSION = '0.5.17'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -103,6 +103,87 @@ local function start()
     local MousePanel = loadModule('MousePanel')
     local CanvasView = loadModule('CanvasView')
 
+    -- Session action journal + previous-crash report. Every OutlawMenu log line
+    -- is appended to OutlawMenu/actions.log; at startup the previous journal is
+    -- rotated to actions-prev.log and, if UE4SS left a newer crash_*.dmp in the
+    -- ue4ss folder, its last lines are copied into UE4SS.log so the actions
+    -- leading to a crash are recorded even after the game dies.
+    local pluginDir = scriptDir .. '/..'
+    local ue4ssDir = pluginDir .. '/../..'
+    local journalPath = pluginDir .. '/actions.log'
+    local previousJournalPath = pluginDir .. '/actions-prev.log'
+    local lastCrashFile = pluginDir .. '/last-crash.txt'
+    local maxJournal = 25
+
+    local function trim(text)
+        return (tostring(text or ''):gsub('^%s+', ''):gsub('%s+$', ''))
+    end
+    local function readSmall(path)
+        local ok, file = pcall(io.open, path, 'r')
+        if not ok or not file then return '' end
+        local value = file:read('*l') or ''
+        file:close()
+        return trim(value)
+    end
+    local function writeSmall(path, value)
+        local ok, file = pcall(io.open, path, 'w')
+        if ok and file then
+            pcall(function()
+                file:write(tostring(value or ''), '\n')
+                file:close()
+            end)
+        end
+    end
+    local function readTail(path, maxLines)
+        local lines = {}
+        local ok, file = pcall(io.open, path, 'r')
+        if not ok or not file then return lines end
+        for line in file:lines() do
+            lines[#lines + 1] = line
+            if #lines > 400 then table.remove(lines, 1) end
+        end
+        file:close()
+        local out = {}
+        local first = math.max(1, #lines - maxLines + 1)
+        for index = first, #lines do out[#out + 1] = lines[index] end
+        return out
+    end
+    local function latestCrashDump()
+        if type(io) ~= 'table' or type(io.popen) ~= 'function' then return nil end
+        local winDir = ue4ssDir:gsub('/', '\\')
+        local okOpen, pipe = pcall(io.popen, 'dir /b /o-d "' .. winDir .. '\\crash_*.dmp" 2>nul')
+        if not okOpen or not pipe then return nil end
+        local latest = nil
+        for line in pipe:lines() do
+            local name = trim(line)
+            if name ~= '' then latest = name; break end
+        end
+        pcall(function() pipe:close() end)
+        return latest
+    end
+
+    pcall(os.remove, previousJournalPath)
+    pcall(os.rename, journalPath, previousJournalPath)
+    U.setJournal(journalPath)
+    local dateOk, dateText = pcall(os.date, '%Y-%m-%d %H:%M:%S')
+    U.log('session start v' .. VERSION .. ' ' .. (dateOk and tostring(dateText) or tostring(os.time())))
+    local latestCrash = latestCrashDump()
+    local previousCrash = readSmall(lastCrashFile)
+    if latestCrash ~= nil and latestCrash ~= previousCrash then
+        U.log('CRASH: previous session left a UE4SS crash dump: ' .. latestCrash)
+        local history = readTail(previousJournalPath, maxJournal)
+        if #history > 0 then
+            U.log('CRASH: last Outlaw Menu activity before crash (' .. #history .. ' lines):')
+            for _, line in ipairs(history) do U.log('CRASH: ' .. line) end
+        else
+            U.log('CRASH: no previous Outlaw Menu action journal was available')
+        end
+        writeSmall(lastCrashFile, latestCrash)
+    elseif latestCrash ~= nil then
+        U.log('journal: no new UE4SS crash dump since previous launch (latest ' .. latestCrash .. ')')
+    else
+        U.log('journal: crash detection active (no crash_*.dmp found in ue4ss folder)')
+    end
     local log = U.log
 
     -- New feature modules are authored separately. Load them defensively so a
@@ -1689,8 +1770,20 @@ local function start()
 
     local writeNoclipConfig
 
+    local function describeActionValue(value)
+        if type(value) == 'table' then
+            local name = value.action or value.id
+            if name == nil then return 'table' end
+            if value.key ~= nil then
+                return tostring(name) .. ' target=' .. tostring(value.key)
+            end
+            return tostring(name)
+        end
+        return tostring(value)
+    end
+
     local function handleAction(action, value)
-        log('action ' .. tostring(action) .. ' value=' .. tostring(value))
+        log('action ' .. tostring(action) .. ' value=' .. describeActionValue(value))
         local function setResult(ok, message)
             S.message = tostring(message or '')
             S.messageIsError = not ok
@@ -2214,12 +2307,7 @@ local function start()
             hideEspOverlay()
             return
         end
-        local stateOk, aimState = pcall(function()
-            return type(aimbot.state) == 'function' and aimbot.state() or nil
-        end)
-        local espOn = stateOk and type(aimState) == 'table' and type(aimState.toggles) == 'table'
-            and aimState.toggles.esp == true
-        if not espOn then
+        if type(aimbot.espEnabled) == 'function' and not aimbot.espEnabled() then
             hideEspOverlay()
             return
         end
@@ -2522,7 +2610,7 @@ local function start()
         end
     end
 
-    LoopInGameThreadWithDelay(250, function()
+    LoopInGameThreadWithDelay(500, function()
         if not S.enabled then return end
         local ok, err = pcall(updateVisible)
         if not ok then reportError('update', err) end
@@ -2551,10 +2639,13 @@ local function start()
     -- build has no frame-based delayed actions.
     local function updateCombatNoclip()
         if not S.enabled then return end
-        local ok, err = pcall(Noclip.updateCombat)
-        if not ok then reportError('combat-noclip', err) end
+        if type(Noclip.isCombatActive) ~= 'function' or Noclip.isCombatActive() then
+            local ok, err = pcall(Noclip.updateCombat)
+            if not ok then reportError('combat-noclip', err) end
+        end
         local players = S.Players
-        if players ~= nil and type(players.attachTick) == 'function' then
+        if players ~= nil and type(players.attachTick) == 'function'
+            and (type(players.isAttached) ~= 'function' or players.isAttached()) then
             local okAttach, errAttach = pcall(players.attachTick)
             if not okAttach then reportError('players-attach', errAttach) end
         end
@@ -2579,7 +2670,7 @@ local function start()
     -- Fast re-apply for values the game resets every frame (FOV / player time
     -- dilation). The game eases CineCamera.FieldOfView ~20% back toward 110
     -- every tick, so re-apply close to frame rate while FOV/slow-motion is active.
-    LoopInGameThreadWithDelay(16, function()
+    LoopInGameThreadWithDelay(33, function()
         if not S.enabled then return end
         local cheats = S.Cheats
         if cheats == nil or type(cheats.fastTick) ~= 'function' then return end

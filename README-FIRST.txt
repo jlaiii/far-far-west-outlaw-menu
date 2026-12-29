@@ -1,5 +1,5 @@
 ====================================================================
- OUTLAW MENU v0.5.16  -  Far Far West
+ OUTLAW MENU v0.5.17  -  Far Far West
  Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
 ====================================================================
 
@@ -88,11 +88,16 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
     follow them at all times - look around and shoot while attached; click
     DETACH to stop). Team controls: AUTO REVIVE toggle, AUTO HEAL toggle, REVIVE
     ALL, HEAL ALL, BRING ALL TO ME, FREEZE ALL (prank), GIFT 10 EACH ALL (10
-    Gold + 10 Souls + 10 Uranium at every friend),
+    Gold + 10 Souls + 10 Uranium at every friend; 5 s cooldown and blocked at
+    300+ pickup actors in the world),
     CLEAR BUFFS ALL. Actions use Server RPCs on your own PlayerState, so the host
     processes them and all players see the result (works as host or guest;
     verified as a guest). Actions are rate-limited so rapid clicks cannot
     flood the host.
+  - STABILITY (v0.5.17): actions.log / actions-prev.log hold a per-session
+    action journal; startup reports a newer ue4ss\crash_*.dmp with the last
+    25 journal lines in UE4SS.log. Idle polling was reduced; GIFT 10 EACH ALL
+    has a 5 s cooldown and is blocked at 300+ pickup actors in the world.
   - PROPS: 14-prop spawner with navigation, quick spawn and clear.
   - TELEPORT: Teleport to Look (default key J, rebindable), Teleport to
     Objective and Teleport to Boss in missions.

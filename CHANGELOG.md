@@ -1,5 +1,36 @@
 # Outlaw Menu changelog
 
+## 0.5.17 — 2026-12-29
+
+Stability update after the user's 05:12 crash while toggling features and spamming PLAYERS actions.
+
+### Added
+
+- **Crash journal & report:** `Util.lua` `U.setJournal(path)` appends every `[OutlawMenu]` log line to `ue4ss/Mods/OutlawMenu/actions.log`. `main.lua` rotates it to `actions-prev.log` each launch, finds the newest `ue4ss/crash_*.dmp` (`io.popen dir /b /o-d`), compares it with `last-crash.txt`, and on a newer dump logs `CRASH: previous session left a UE4SS crash dump: <file>` plus the last 25 `actions-prev.log` lines prefixed `CRASH:`. Without a new dump it logs `journal: no new UE4SS crash dump since previous launch (latest ...)`.
+- **Action log fix:** `playerAction` lines now log `value=<action> target=<key>` (previously `value=table: 0x...`).
+
+### Changed (crash/load reduction)
+
+- `Players.lua`: `giftAll` cooldown 2 s → **5 s**; `GIFT_ALL_MAX_WORLD_PICKUPS = 300` — before starting, counts `BP_Pickable_Gold_C` / `BP_Pickable_Soul_C` / `BP_Pickable_Fuel_C` via `FindAllOf`; at/over 300 it logs `giftAll blocked: N pickup actors already in world (limit 300)` and refuses with "Too many pickups on the ground (N). Collect some before gifting again."
+- `main.lua`: menu refresh loop 250 ms → **500 ms**; spell/ammo `fastTick` loop 16 ms → **33 ms**; ESP overlay checks `Aimbot.espEnabled()` instead of calling `aimbot.state()` every 100 ms; per-frame combat/attach loop skips `Noclip.updateCombat` / `Players.attachTick` unless active.
+- `DropLoop.lua`: `M.tick` returns before `context()` when inactive and no tracked pickups (was doing controller/pawn/playerState lookups 20×/s while idle).
+- `Noclip.lua`: `updateBoost` probes freecam state at 5×/s while boost is inactive (was every 50 ms with a full controller/pawn/PlayerState/`FindFirstOf('BP_Freecam_C')` lookup); full 50 ms cadence resumes when a freecam is active/boosted.
+- `Aimbot.lua`: added `A.espEnabled()`.
+
+### Crash investigation (2026-12-29 05:12)
+
+- Crash dump `ue4ss/crash_2026_12_29_05_12_38.3569781.dmp` (38 MB): access violation `0xc0000005` at `UE4SS.dll+0xc77550` (Lua table lookup path, corrupted table/key pointer; stack shows Lua VM frames), 1.4 s after `spawned joker jokerCdrAcid at Пиво`. Earlier dumps at 03:54 / 04:21 were also inside UE4SS's Lua runtime.
+- Session activity before the crash: `noSpellCd`, `freezeAi` (on/off), `rapidFire`, `infiniteAmmo`, `infiniteDash`, `selfRevive`, `autoHeal`, `autoRevive`, combat noclip (on/off), 14 successful `giftAll` drops (~840 pickup actors), two boss spawns (`F_Activate_Location_Server`), gift pack, Joker spawn; menu was open. v0.5.17 limits pickup buildup (cap + cooldown) and cuts idle polling, and records the last actions for future dumps; it does not patch UE4SS itself.
+
+### Verified live (v0.5.17 dev build + DevTest, solo, 2026-12-29 05:20–05:23 local)
+
+- Lua syntax: all 18 scripts pass `tools/check_lua.py`; startup `Outlaw Menu v0.5.17 loaded: 14 tabs ...`.
+- First launch on the new build: `session start v0.5.17 ...`; `CRASH: previous session left a UE4SS crash dump: crash_2026_12_29_05_12_38.3569781.dmp`; `CRASH: no previous Outlaw Menu action journal was available`; wrote `last-crash.txt`.
+- Second launch: `journal: no new UE4SS crash dump since previous launch (latest crash_2026_12_29_05_12_38.3569781.dmp)`; earlier `actions.log` rotated to `actions-prev.log`; actions (`toggleCheat`, `playerTeam`, `playerAction`) appended to `actions.log` including module results.
+- Simulated newer dump (`crash_2026_12_29_05_25_00.0000000.dmp` copied for the test, then removed): startup logged `CRASH: last Outlaw Menu activity before crash (25 lines):` with the previous session's last action/journal lines.
+- `playerteam:giftAll` solo: `No friends could receive gifts.`; second click 2 s later: `Please wait 2.9 s before using that again.` (5 s cooldown works); pickup counter executed without error.
+- Not re-tested live in co-op after these changes: 300-pickup cap refusal with friends, attach/combat noclip/noclip boost/idle loop behavior in a mission, and gift-10 completion (unchanged since v0.5.16 live verification).
+
 ## 0.5.16 — 2026-12-29
 
 Changes the PLAYERS team gift from **GIFT 500 EACH ALL** to **GIFT 10 EACH ALL**: **10 Gold + 10 Souls + 10 Uranium pickups at every friend** (30 per friend). v0.5.15 (auto smart aim / auto shoot / sentry turret) was removed before release and is not present; v0.5.16 is based on clean v0.5.14.

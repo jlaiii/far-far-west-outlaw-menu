@@ -1,3 +1,39 @@
+# Outlaw Menu v0.5.17 — test evidence
+
+**Date:** 29 December 2026  
+**Mod:** Outlaw Menu v0.5.17 (source on GitHub `main`; GitHub Release v0.5.17)  
+**Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4  
+**Scope:** Crash journal/report, action log fix, PLAYERS gift-all cooldown 5 s + 300-pickup world cap, idle-loop reductions.
+
+## Results summary (v0.5.17 dev build)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 18 `OutlawMenu/Scripts/*.lua` pass `tools/check_lua.py`. |
+| Startup / crash report | **Pass** — first launch: `session start v0.5.17`, `CRASH: previous session left a UE4SS crash dump: crash_2026_12_29_05_12_38.3569781.dmp`, `CRASH: no previous Outlaw Menu action journal was available`; `last-crash.txt` written. Second launch: `journal: no new UE4SS crash dump since previous launch (latest ...)`; previous `actions.log` rotated to `actions-prev.log`. |
+| Journal content | **Pass** — `actions.log` captured action + module result lines (`action toggleCheat value=infiniteAmmo`, `action playerTeam value=autoHeal`, `[Players] autoHeal true/false`) and DevTest lines. |
+| Crash-with-tail path | **Pass** — simulated newer `crash_2026_12_29_05_25_00.0000000.dmp` (copy, removed after test): startup logged `CRASH: last Outlaw Menu activity before crash (25 lines):` followed by the previous session's journal tail. |
+| Action log format | **Pass** — `action playerAction value=freeze` (no more `value=table: 0x...`; menu clicks include `target=<key>`). |
+| Gift cooldown + counter | **Pass** — `playerteam:giftAll` solo failed cleanly with `No friends could receive gifts.` (FindAllOf pickup counter ran without error); same command 2 s later returned `Please wait 2.9 s before using that again.` (5 s cooldown). |
+| Not re-tested live | 300-pickup cap refusal with friends; attach/combat noclip/noclip boost/aim assist after idle-loop changes in a mission; gift-10 completion (unchanged since v0.5.16). |
+| Crash analysis | `crash_2026_12_29_05_12_38.3569781.dmp`: `0xc0000005` at `UE4SS.dll+0xc77550` (Lua table lookup; garbage table pointer bytes `...tPlaye`); 1.4 s after `spawned joker jokerCdrAcid at Пиво`; session had 14 gift-all drops (~840 pickup actors), 2 boss spawns, gift pack, combat noclip on/off, autoHeal/autoRevive/selfRevive, infiniteAmmo/noSpellCd/rapidFire/infiniteDash. Earlier dumps at 03:54/04:21 also inside UE4SS Lua runtime. |
+
+### Key live log lines (2026-12-29 05:20–05:23 local)
+
+```
+05:20:51 [Lua] [OutlawMenu] session start v0.5.17 2026-12-29 05:20:51
+05:20:52 [Lua] [OutlawMenu] CRASH: previous session left a UE4SS crash dump: crash_2026_12_29_05_12_38.3569781.dmp
+05:20:52 [Lua] [OutlawMenu] CRASH: no previous Outlaw Menu action journal was available
+05:21:25 [Lua] [OutlawMenu] session start v0.5.17 2026-12-29 05:21:25
+05:21:25 [Lua] [OutlawMenu] journal: no new UE4SS crash dump since previous launch (latest crash_2026_12_29_05_12_38.3569781.dmp)
+05:21:25 [Lua] [OutlawMenu] Outlaw Menu v0.5.17 loaded: 14 tabs, ...
+05:21:57 [Lua] [OutlawMenu] CRASH: previous session left a UE4SS crash dump: crash_2026_12_29_05_25_00.0000000.dmp
+05:21:57 [Lua] [OutlawMenu] CRASH: last Outlaw Menu activity before crash (25 lines):
+05:22:09 [Lua] [OutlawMenu] DevTest playerteam giftAll ok=false message=Please wait 2.9 s before using that again.
+```
+
+---
+
 # Outlaw Menu v0.5.16 — test evidence
 
 **Date:** 29 December 2026  

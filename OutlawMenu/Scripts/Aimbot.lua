@@ -2618,6 +2618,10 @@ local function espInternal(viewport)
     return entries
 end
 
+function A.espEnabled()
+    return settings.esp == true
+end
+
 function A.espEntries(viewport)
     if settings.esp ~= true then return {} end
     local ok, entries = pcall(espInternal, viewport)
