@@ -293,6 +293,17 @@ Select-String -Path $log -Pattern 'OutlawMenu\]|\[Cheats\]|\[Aimbot\]|\[DropLoop
   `CanvasView.Renderer:hide(abandon=true)` skipped `SetVisibility(2)` /
   `RemoveFromParent` on the PlayerController-owned UMG host; old host remained
   attached across level travel.
+- **Weapons & Spells Anywhere (v0.5.19, default ON):** in the saloon
+  `BP_Player_Lobby_C.canUseWeapons` and `AC_PlayerItems.isInShootingRange`
+  must be true; pressing Q should spawn `BP_Item_SpellCast_*` and LMB should
+  equip/fire the weapon (muzzle flash). Toggling it OFF must restore
+  `canUseWeapons=false` and the empty item. If saloon casting breaks, check
+  these two fields first (`F_CanCastSpellHere` / `F_ThrowSpellInLobbyMessage`).
+- **Freeze / gift toggles (v0.5.19):** `KEEP FROZEN`/`FREEZE ALL` re-apply
+  `UO_Buff_PlayerFrozen_C` every 2.4 s and remove it on OFF; verify with
+  `instinfo:BP_Manager_Buffs_C|BuffList` (`Items=<array n=1>`) after >3 s
+  and `n=0` after OFF. `GIFT 20 EACH` toggle drops 20×3 per friend, repeats
+  every 5 s, pauses at the 300-pickup cap, and OFF stops future repeats.
 - **Idle loop cost (v0.5.17):** menu refresh 500 ms (was 250 ms), spell/ammo
   fast tick 33 ms (was 16 ms), ESP overlay skips `aimbot.state()` unless ESP
   is on, Drop Loop returns before `context()` when off, Noclip boost probe

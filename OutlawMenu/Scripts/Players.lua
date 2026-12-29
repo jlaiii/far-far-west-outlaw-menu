@@ -71,6 +71,7 @@ local COOLDOWNS = {
     explosion = 1.5,
     attach = 0.8,
     detach = 0.4,
+    freezeHold = 0.3,
     reviveAll = 1.0,
     healAll = 1.0,
     bringAll = 1.5,
@@ -80,10 +81,11 @@ local COOLDOWNS = {
 }
 local lastUsed = {}
 
-local GIFT_ALL_COUNT = 10
+local GIFT_ALL_COUNT = 20
 local GIFT_ALL_TYPES = { 'gold', 'souls', 'uranium' }
 local GIFT_ALL_BATCH = 8 -- per type per friend per 300 ms tick (~80 pickups/s/friend)
 local GIFT_ALL_MAX_WORLD_PICKUPS = 300 -- refuse new gift drops when the ground already holds this many
+local FREEZE_HOLD_INTERVAL = 2.4 -- freeze buff lasts 3 s; re-apply just before it expires
 local GIFT_ALL_PICKUP_CLASSES = { 'BP_Pickable_Gold_C', 'BP_Pickable_Soul_C', 'BP_Pickable_Fuel_C' }
 
 local function countWorldPickups()
@@ -126,14 +128,20 @@ local attach = {
 local team = {
     autoRevive = false,
     autoHeal = false,
+    freezeAll = false,      -- persistent FREEZE ALL toggle
+    freezeAllLast = nil,
+    giftAll = false,        -- persistent GIFT 20 EACH ALL toggle
+    giftAllBlockedAt = nil,
+    giftAllBlockedLoggedAt = nil,
+    freezeHold = {},        -- PlayerState key -> { at = os.clock(), name = ... }
     revives = 0,
     heals = 0,
     reviveLast = {}, -- keyed by PlayerState key
     healLast = {},
     pending = {},    -- key -> { at = os.clock(), name = ..., source = ... }
 }
--- Batched GIFT 10 EACH TO ALL job (10 Gold + 10 Souls + 10 Uranium at each
--- friend; pumped 8 per type per tick so it finishes in two ticks).
+-- Batched GIFT 20 EACH TO ALL job (20 Gold + 20 Souls + 20 Uranium at each
+-- friend; pumped 8 per type per tick so it finishes in three ticks).
 local giftAllJob = nil
 local function giftAllRemaining()
     if not giftAllJob then return 0 end
@@ -438,6 +446,7 @@ local function buildSnapshot()
             location = loc,
             distance = distance,
             revivable = status == 'down',
+            freezeHeld = team.freezeHold[key] ~= nil,
         }
     end
     table.sort(players, function(a, b)
@@ -473,6 +482,7 @@ local function publicPlayer(entry)
         distance = entry.distance,
         hasPawn = entry.status ~= 'none' and entry.status ~= 'other',
         revivable = entry.revivable,
+        freezeHeld = team.freezeHold[entry.key] ~= nil,
     }
 end
 
@@ -985,7 +995,7 @@ local function actionDamage(snap, entry, amount)
     return true, string.format('BONK! Sent %d damage to %s.', damage, entry.name)
 end
 
-local function addBuffTo(snap, entry, buffId)
+local function addBuffTo(snap, entry, buffId, quiet)
     if entry.isLocal then return false, 'Select a friend, not yourself.' end
     if not U.valid(entry.pawn) then return false, entry.name .. ' has no active character yet.' end
     local buff = BUFFS[buffId]
@@ -1009,9 +1019,27 @@ local function addBuffTo(snap, entry, buffId)
         log('buff ' .. tostring(buffId) .. ' on ' .. entry.name .. ' failed: ' .. table.concat(tried, ','))
         return false, 'Could not apply ' .. buff.label .. ' (' .. table.concat(tried, ',') .. ').'
     end
-    log(string.format('buff %s applied to %s via F_AddBuff_Server (%s)', tostring(buffId), entry.name,
-        table.concat(tried, ',')))
+    if not quiet then
+        log(string.format('buff %s applied to %s via F_AddBuff_Server (%s)', tostring(buffId), entry.name,
+            table.concat(tried, ',')))
+    end
     return true, buff.label .. ' applied to ' .. entry.name .. '.'
+end
+
+local function removeBuffFrom(snap, entry, buffId)
+    if entry.isLocal then return false end
+    if not U.valid(entry.pawn) then return false end
+    local buff = BUFFS[buffId]
+    if not buff then return false end
+    local buffClass = classFor(buff.path)
+    local fn = U.field(snap.ctx.playerState, 'F_RemoveBuff_Server')
+    if not buffClass or not fn then return false end
+    local ok, err = pcall(fn, snap.ctx.playerState, entry.pawn, buffClass)
+    if not ok then
+        log(string.format('remove buff %s from %s failed: %s', tostring(buffId), entry.name, tostring(err)))
+        return false
+    end
+    return true
 end
 
 local function removeAllBuffs(snap, entry)
@@ -1282,6 +1310,27 @@ local function actionLaunch(snap, entry)
     return true, 'Launched ' .. entry.name .. ' up!'
 end
 
+local function actionFreezeHold(snap, entry)
+    if entry.isLocal then return false, 'Select a friend, not yourself.' end
+    local key = entry.key
+    if team.freezeHold[key] then
+        team.freezeHold[key] = nil
+        local removed = false
+        if U.valid(entry.pawn) then removed = removeBuffFrom(snap, entry, 'frozen') end
+        log(string.format('freezeHold OFF for %s removed=%s', entry.name, tostring(removed)))
+        return true, 'Stopped keeping ' .. entry.name .. ' frozen' .. (removed and '.' or ' (buff will expire shortly).')
+    end
+    if not U.valid(entry.pawn) then return false, entry.name .. ' has no active character yet.' end
+    if entry.status == 'down' then return false, entry.name .. ' is down.' end
+    local ok, msg = addBuffTo(snap, entry, 'frozen')
+    team.freezeHold[key] = { at = os.clock(), name = entry.name }
+    log(string.format('freezeHold ON for %s applied=%s', entry.name, tostring(ok)))
+    if not ok then
+        return true, 'Keeping ' .. entry.name .. ' frozen (will retry): ' .. tostring(msg)
+    end
+    return true, 'Keeping ' .. entry.name .. ' frozen (reapplies every 2.4 s).'
+end
+
 local ACTIONS = {
     teleport = actionTeleport,
     bring = actionBring,
@@ -1298,6 +1347,7 @@ local ACTIONS = {
     dropUranium = function(snap, entry) return actionDrop(snap, entry, 'uranium') end,
     gift = actionGiftPack,
     freeze = actionBuff('frozen'),
+    freezeHold = actionFreezeHold,
     clearBuffs = actionClearBuffs,
     lowGravity = actionBuff('lowGravity'),
     speedBoost = actionBuff('speedBoost'),
@@ -1607,6 +1657,57 @@ function M.team(id)
         log('autoHeal ' .. tostring(team.autoHeal))
         return true, message
     end
+    if id == 'freezeAll' then
+        if team.freezeAll then
+            team.freezeAll = false
+            team.freezeAllLast = nil
+            local snap = buildSnapshot()
+            local removed = 0
+            for _, entry in ipairs(snap.players) do
+                if not entry.isLocal and U.valid(entry.pawn) then
+                    if removeBuffFrom(snap, entry, 'frozen') then removed = removed + 1 end
+                end
+            end
+            log(string.format('freezeAll toggle OFF removed=%d', removed))
+            return true, 'Freeze All: OFF.'
+        end
+        local ready, waitMessage = cooldownReady('freezeAll')
+        if not ready then return false, waitMessage end
+        local snap = buildSnapshot()
+        local count, failed = 0, 0
+        for _, entry in ipairs(snap.players) do
+            if not entry.isLocal and entry.status ~= 'down' and U.valid(entry.pawn) then
+                local ok = addBuffTo(snap, entry, 'frozen')
+                if ok then count = count + 1 else failed = failed + 1 end
+            end
+        end
+        if count == 0 then return false, 'No friends could be frozen.' end
+        team.freezeAll = true
+        team.freezeAllLast = os.clock()
+        log(string.format('freezeAll toggle ON frozen=%d failed=%d (reapplies every %.1f s)',
+            count, failed, FREEZE_HOLD_INTERVAL))
+        return true, string.format('Freeze All: ON - keeping %d friend%s frozen.', count, count == 1 and '' or 's')
+    end
+    if id == 'giftAll' then
+        if team.giftAll then
+            team.giftAll = false
+            team.giftAllBlockedAt = nil
+            team.giftAllBlockedLoggedAt = nil
+            log('giftAll toggle OFF')
+            return true, 'Gift ' .. GIFT_ALL_COUNT .. ' Each All: OFF.'
+        end
+        local ready, waitMessage = cooldownReady('giftAll')
+        if not ready then return false, waitMessage end
+        local ok, passed, message = pcall(actionGiftAll)
+        if not ok then return false, 'Action failed: ' .. tostring(passed) end
+        if passed == false then return false, message or 'Could not start the gift drop.' end
+        team.giftAll = true
+        team.giftAllBlockedAt = nil
+        team.giftAllBlockedLoggedAt = nil
+        log('giftAll toggle ON (GIFT ' .. GIFT_ALL_COUNT .. ' EACH; repeats every '
+            .. tostring(COOLDOWNS.giftAll) .. ' s)')
+        return true, 'Gift ' .. GIFT_ALL_COUNT .. ' Each All: ON - repeating automatically while under the pickup limit.'
+    end
     local ready, waitMessage = cooldownReady(id)
     if not ready then return false, waitMessage end
     if id == 'reviveAll' then
@@ -1621,16 +1722,6 @@ function M.team(id)
     end
     if id == 'bringAll' then
         local ok, passed, message = pcall(actionBringAll)
-        if not ok then return false, 'Action failed: ' .. tostring(passed) end
-        return passed ~= false, message or 'Done.'
-    end
-    if id == 'freezeAll' then
-        local ok, passed, message = pcall(actionFreezeAll)
-        if not ok then return false, 'Action failed: ' .. tostring(passed) end
-        return passed ~= false, message or 'Done.'
-    end
-    if id == 'giftAll' then
-        local ok, passed, message = pcall(actionGiftAll)
         if not ok then return false, 'Action failed: ' .. tostring(passed) end
         return passed ~= false, message or 'Done.'
     end
@@ -1650,14 +1741,20 @@ function M.resetAll()
     if attach.active then detachAttach('resetAll') end
     team.autoRevive = false
     team.autoHeal = false
+    team.freezeAll = false
+    team.freezeAllLast = nil
+    team.giftAll = false
+    team.giftAllBlockedAt = nil
+    team.giftAllBlockedLoggedAt = nil
+    team.freezeHold = {}
     team.reviveLast = {}
     team.healLast = {}
     team.pending = {}
     lastUsed = {}
     lastJokerAt = -math.huge
     giftAllJob = nil
-    log('resetAll: auto toggles OFF, gift drop cancelled, attach detached, cooldowns cleared')
-    return true, 'Players auto toggles, gift drop, attach and cooldowns reset.'
+    log('resetAll: auto/freeze/gift toggles OFF, freeze holds cleared, gift drop cancelled, attach detached, cooldowns cleared')
+    return true, 'Players toggles, freeze holds, gift drop, attach and cooldowns reset.'
 end
 
 function M.attachTick()
@@ -1681,9 +1778,69 @@ function M.tick()
         end
     end
     local hasPending = next(team.pending) ~= nil
-    if not hasPending and not team.autoRevive and not team.autoHeal then return end
+    local hasFreezeHold = next(team.freezeHold) ~= nil
+    local hasWork = hasPending or team.autoRevive or team.autoHeal or team.freezeAll or team.giftAll or hasFreezeHold
+    if not hasWork then return end
     local snap = buildSnapshot()
     local now = os.clock()
+
+    -- Persistent FREEZE (hold): re-apply the 3 s freeze buff every 2.4 s.
+    if hasFreezeHold then
+        for key, hold in pairs(team.freezeHold) do
+            local entry = snap.byKey[key]
+            if not entry or entry.isLocal then
+                team.freezeHold[key] = nil
+                log(string.format('freezeHold ended for %s: player left the session', tostring(hold.name)))
+            elseif entry.status ~= 'down' and U.valid(entry.pawn) then
+                if now - (hold.at or 0) >= FREEZE_HOLD_INTERVAL then
+                    hold.at = now
+                    local ok = addBuffTo(snap, entry, 'frozen', true)
+                    if not ok then hold.at = now - (FREEZE_HOLD_INTERVAL - 1.2) end
+                end
+            end
+        end
+    end
+
+    -- Persistent FREEZE ALL toggle: refresh every friend's freeze buff.
+    if team.freezeAll and now - (team.freezeAllLast or 0) >= FREEZE_HOLD_INTERVAL then
+        team.freezeAllLast = now
+        local count, failed = 0, 0
+        for _, entry in ipairs(snap.players) do
+            if not entry.isLocal and entry.status ~= 'down' and U.valid(entry.pawn) then
+                if addBuffTo(snap, entry, 'frozen', true) then count = count + 1 else failed = failed + 1 end
+            end
+        end
+        if failed > 0 then
+            log(string.format('freezeAll hold refreshed=%d failed=%d', count, failed))
+        end
+    end
+
+    -- Persistent GIFT 20 EACH ALL toggle: repeat the batched drop every 5 s
+    -- while the world pickup count is under the safety cap.
+    if team.giftAll and not giftAllJob then
+        local cooldown = COOLDOWNS.giftAll or 5.0
+        if now - (lastUsed.giftAll or -math.huge) >= cooldown then
+            if not team.giftAllBlockedAt or now - team.giftAllBlockedAt >= 2.0 then
+                local existing = countWorldPickups()
+                if existing >= GIFT_ALL_MAX_WORLD_PICKUPS then
+                    team.giftAllBlockedAt = now
+                    if now - (team.giftAllBlockedLoggedAt or -math.huge) >= 8.0 then
+                        team.giftAllBlockedLoggedAt = now
+                        log(string.format('giftAll auto waiting: %d pickup actors on ground (limit %d)',
+                            existing, GIFT_ALL_MAX_WORLD_PICKUPS))
+                    end
+                else
+                    team.giftAllBlockedAt = nil
+                    lastUsed.giftAll = now
+                    local ok, passed, message = pcall(actionGiftAll)
+                    if not ok or passed == false then
+                        log('giftAll auto start failed: ' .. tostring(passed or message))
+                    end
+                end
+            end
+        end
+    end
+
     if hasPending then
         for key, pending in pairs(team.pending) do
             local entry = snap.byKey[key]

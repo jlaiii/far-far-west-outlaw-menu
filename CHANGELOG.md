@@ -1,5 +1,28 @@
 # Outlaw Menu changelog
 
+## 0.5.19 — 2026-12-29
+
+Adds saloon weapon/spell freedom, persistent freeze toggles and a repeating 20-each gift toggle.
+
+### Added / changed
+
+- **COMBAT → Weapons & Spells Anywhere (ON by default):** forces `BP_Player_Lobby_C.canUseWeapons = true`, `AC_PlayerItems.isInShootingRange = true`, `canUseSpells`, `canUseWepA`, `canUseWepB`, `canUseGrenades = true`; re-applied on the 150 ms cheat tick; originals saved per pawn and restored ON→OFF. Default ON so gun and spells work in the saloon at spawn; turning it OFF restores saloon limits.
+- **PLAYERS → KEEP FROZEN: ON/OFF** (selected friend): ON applies `UO_Buff_PlayerFrozen_C` and re-applies every 2.4 s (buff lasts 3 s) from the 300 ms players tick; OFF calls `F_RemoveBuff_Server` for the frozen buff; auto-stops if the player leaves.
+- **PLAYERS → FREEZE ALL: ON/OFF** team toggle: ON freezes every friend and re-applies every 2.4 s; OFF removes the frozen buff from every friend and stops refreshing.
+- **PLAYERS → GIFT 20 EACH: ON/OFF** team toggle: amount changed **10 → 20** (20 Gold + 20 Souls + 20 Uranium per friend, 60 per friend, 3 ticks ~0.9 s); ON starts immediately and auto-repeats every 5 s under the 300-pickup world cap; at the cap it logs `giftAll auto waiting` at most every 8 s and resumes when pickups are collected; OFF stops future repeats (in-flight batch finishes). `lastUsed.giftAll` is set even if an auto attempt fails (e.g. during host level transition), so it retries on the next 5 s cooldown.
+- `Players.lua` `addBuffTo(..., quiet)` suppresses refresh log spam; `removeBuffFrom` added. `buildState`/`state` include `freezeAll`, `giftAll`, `giftCount`; player entries include `freezeHeld`. `resetAll` clears freeze holds/toggles and the gift toggle.
+- `main.lua`: COMBAT tab now 10 toggles (2 columns, still fits above ACTIONS); PLAYERS tab shows KEEP FROZEN/FREEZE ALL/GIFT 20 EACH ON-OFF buttons; README/site/README-FIRST updated.
+
+### Verified live (v0.5.19 dev build + DevTest, co-op as GUEST, 2026-12-29 06:10–06:17 local)
+
+- **Startup/syntax:** all 18 scripts pass `tools/check_lua.py`; `Outlaw Menu v0.5.19 loaded`.
+- **Saloon weapons/spells (L_Lobby, friend present):** with the toggle default ON, `v04combat` showed `BP_Player_Lobby_C.canUseWeapons=true`, `AC_PlayerItems.isInShootingRange=true`; Q spawned `BP_Item_SpellCast_Voodoo_HealArea_C` (actors `0 → 1`, no "shooting range" message); LMB equipped `BP_Item_Winchester_C`. Earlier manual-field test produced a real muzzle flash in the saloon with the same fields. `cheat:weaponsAnywhere` OFF → `canUseWeapons=false` + `BP_Item_Empty_C`; ON again → `true`.
+- **KEEP FROZEN:** `playeract:freezeHold` ON for friend speidgames → `freezeHold ON ... applied=true`; `BP_Manager_Buffs_C.BuffList` `Items=<array n=1>` after ~3 s and still `n=1` after ~8 s (refresh works past the 3 s buff); toggle OFF → `freezeHold OFF ... removed=true`, Items `n=0`.
+- **FREEZE ALL toggle:** `playerteam:freezeAll` → `freezeAll toggle ON frozen=1 failed=0 (reapplies every 2.4 s)`; Items `n=1` after ~8 s; OFF → `freezeAll toggle OFF removed=1`, Items `n=0`.
+- **GIFT 20 EACH toggle:** in `L_Map_Desert` (friends Kubaben, KunilingusMaximus): ON → `[Players] giftAll start friends=2 each gold=20 souls=20 uranium=20 batch=8/type/tick` → `complete spawned=120 failed=0 elapsed=0.9s ... g=20 s=20 u=20`; auto-repeat ~5 s later `start friends=1 ...` → `complete spawned=60 ... KunilingusMaximus g=20 s=20 u=20`; another repeat followed; OFF → `giftAll toggle OFF` and no further starts (in-flight batch completed). During the host's lobby→mission transition one auto attempt logged `giftAll auto start failed: No friends could receive gifts.` and did not crash; 300-pickup cap was not reached in this short test.
+- **UI:** screenshots `%TEMP%\ffw-v0519-players.png` (KEEP FROZEN: OFF, FREEZE ALL: OFF, GIFT 20 EACH: OFF, 3-column action grid, 2×4 team grid) and `%TEMP%\ffw-v0519-combat.png` (10 toggles incl. `Weapons & Spells Anywhere: ON`, ACTIONS below) verified at 2560×1440.
+- **Not live-tested:** 300-pickup cap refusal live, host (non-guest) saloon, friend-side visual confirmation of persistent freeze (checked via replicated BuffList count).
+
 ## 0.5.18 — 2026-12-29
 
 Fixes the menu staying open / glitching when the host starts a mission.

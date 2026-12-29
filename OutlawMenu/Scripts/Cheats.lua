@@ -69,6 +69,7 @@ local TOGGLE_LABELS = {
     noRecoil = 'No Recoil',
     rapidFire = 'Rapid Fire',
     noSpellCd = 'No Spell CD',
+    weaponsAnywhere = 'Weapons & Spells Anywhere',
     freezeAi = 'Freeze AI',
     thirdPerson = '3rd Person',
     stats60 = 'Stats Cap +60',
@@ -77,10 +78,12 @@ local TOGGLE_LABELS = {
 }
 local TOGGLE_ORDER = {
     'god', 'infiniteDash', 'noReload', 'infiniteAmmo', 'noRecoil', 'rapidFire', 'noSpellCd',
-    'freezeAi', 'thirdPerson', 'stats60', 'lowGravity', 'youNormalSpeed',
+    'weaponsAnywhere', 'freezeAi', 'thirdPerson', 'stats60', 'lowGravity', 'youNormalSpeed',
 }
 local toggleState = {}
-for _, id in ipairs(TOGGLE_ORDER) do toggleState[id] = { on = false } end
+-- Weapons & Spells Anywhere is ON by default so gun/spells work in the saloon
+-- as soon as you spawn in; the other combat toggles start OFF.
+for _, id in ipairs(TOGGLE_ORDER) do toggleState[id] = { on = (id == 'weaponsAnywhere') } end
 
 -- Values shown on the Movement tab. slowMotion is stored as a 0.2..1.0 factor;
 -- the UI renders <=1 as a percentage and passes +/-10 deltas.
@@ -559,6 +562,14 @@ local function toggleAvailability(id, ctx)
                 return { available = false, reason = 'Spell cooldown fields not found on this game build.' }
             end
         end
+    elseif id == 'weaponsAnywhere' then
+        local items = U.field(pawn, 'AC_PlayerItems')
+        if not U.valid(items) then
+            return { available = false, reason = 'Player items component is not available.' }
+        end
+        if not hasBoolField(pawn, 'canUseWeapons') or not hasBoolField(items, 'isInShootingRange') then
+            return { available = false, reason = 'Weapon/spell lobby fields not found on this game build.' }
+        end
     elseif id == 'freezeAi' then
         -- BP_Enemy_C and BP_Enemy_TrainingTarget_C are verified on 0.4.0.2.
     elseif id == 'thirdPerson' then
@@ -865,6 +876,62 @@ local function applyNoSpellCd(on, ctx)
             if not writeStructNumber(ps, 'playerRuntimeStats', field, 0.0) then
                 return false, 'Could not write spell cooldown.'
             end
+        end
+    end
+    return true
+end
+
+-- Weapons & Spells Anywhere: force the lobby-only gate fields so the gun and
+-- spells work in the saloon. Live-verified fields: BP_Player_Lobby_C.canUseWeapons
+-- (false in the saloon) and AC_PlayerItems.isInShootingRange (false outside the
+-- shooting range; F_CanCastSpellHere/F_ThrowSpellInLobbyMessage gate on it).
+-- Originals are saved per pawn and restored when the toggle is turned OFF.
+local weaponsAnywhere = {}
+local WEAPONS_ANYWHERE_ITEM_FIELDS = {
+    'isInShootingRange', 'canUseSpells', 'canUseWepA', 'canUseWepB', 'canUseGrenades',
+}
+
+local function applyWeaponsAnywhere(on, ctx)
+    local pawn = ctx and ctx.pawn
+    if not U.valid(pawn) then
+        if on then return false, 'No local player is ready.' end
+        return true
+    end
+    local items = U.field(pawn, 'AC_PlayerItems')
+    if not U.valid(items) then
+        if on then return false, 'Player items component is not available.' end
+        return true
+    end
+    local key = objectKey(pawn)
+    if weaponsAnywhere.pawnKey ~= key then
+        local record = { pawnKey = key, pawn = pawn, items = items,
+            canUseWeapons = U.field(pawn, 'canUseWeapons') }
+        for _, field in ipairs(WEAPONS_ANYWHERE_ITEM_FIELDS) do
+            record[field] = U.field(items, field)
+        end
+        weaponsAnywhere = record
+    else
+        weaponsAnywhere.pawn = pawn
+        weaponsAnywhere.items = items
+    end
+    if on then
+        if not writeBool(pawn, 'canUseWeapons', true) then
+            return false, 'Could not set canUseWeapons.'
+        end
+        for _, field in ipairs(WEAPONS_ANYWHERE_ITEM_FIELDS) do
+            if hasBoolField(items, field) then writeBool(items, field, true) end
+        end
+        return true
+    end
+    local record = weaponsAnywhere
+    weaponsAnywhere = {}
+    if U.valid(record.pawn) and type(record.canUseWeapons) == 'boolean' then
+        writeBool(record.pawn, 'canUseWeapons', record.canUseWeapons)
+    end
+    if U.valid(record.items) then
+        for _, field in ipairs(WEAPONS_ANYWHERE_ITEM_FIELDS) do
+            local original = record[field]
+            if type(original) == 'boolean' then writeBool(record.items, field, original) end
         end
     end
     return true
@@ -1894,6 +1961,10 @@ local function applyToggleOn(id, ctx)
         local ok, msg = applyNoSpellCd(true, ctx)
         if not ok then return false, msg end
         return true, 'No Spell CD: ON.'
+    elseif id == 'weaponsAnywhere' then
+        local ok, msg = applyWeaponsAnywhere(true, ctx)
+        if not ok then return false, msg end
+        return true, 'Weapons & Spells Anywhere: ON (gun and spells usable in the saloon).'
     elseif id == 'freezeAi' then
         local ok, msg = applyFreezeAi(true, ctx)
         if not ok then return false, msg end
@@ -1952,6 +2023,9 @@ local function applyToggleOff(id, ctx)
         return true, 'Rapid Fire: OFF.'
     elseif id == 'noSpellCd' then
         return true, 'No Spell CD: OFF.'
+    elseif id == 'weaponsAnywhere' then
+        applyWeaponsAnywhere(false, ctx)
+        return true, 'Weapons & Spells Anywhere: OFF (saloon restrictions restored).'
     elseif id == 'freezeAi' then
         local ok, msg = applyFreezeAi(false, ctx)
         if not ok then return false, msg end
@@ -2537,6 +2611,10 @@ local function tickInternal()
     if toggleState.noSpellCd.on then
         local ok, message = applyNoSpellCd(true, ctx)
         if not ok then logOnce('noSpellCd', 'noSpellCd: ' .. tostring(message), 5) end
+    end
+    if toggleState.weaponsAnywhere.on and U.valid(ctx.pawn) then
+        local ok, message = applyWeaponsAnywhere(true, ctx)
+        if not ok then logOnce('weaponsAnywhere', 'weaponsAnywhere: ' .. tostring(message), 5) end
     end
     if toggleState.freezeAi.on then
         local ok, message = applyFreezeAi(true, ctx)

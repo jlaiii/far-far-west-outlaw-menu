@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Client-side cheats for offline play and co-op with friends (host or guest).
 -- Use online only with friends in their lobby. See README.md for details.
-local VERSION = '0.5.18'
+local VERSION = '0.5.19'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -48,6 +48,7 @@ local COMBAT_TOGGLES = {
     { id = 'noRecoil', label = 'No Recoil' },
     { id = 'rapidFire', label = 'Rapid Fire' },
     { id = 'noSpellCd', label = 'No Spell Cooldown' },
+    { id = 'weaponsAnywhere', label = 'Weapons & Spells Anywhere' },
     { id = 'freezeAi', label = 'Freeze Enemies' },
     { id = 'selfRevive', label = 'Self Revive' },
 }
@@ -763,7 +764,7 @@ local function start()
             end
 
         elseif activeTab == 'combat' then
-            -- COMBAT: 9 cheats toggles (2 columns) + one-shot actions.
+            -- COMBAT: 10 cheats toggles (2 columns) + one-shot actions.
             local cheats = m.cheats
             local toggles = (cheats and type(cheats.toggles) == 'table') and cheats.toggles or {}
             local avail = cheats ~= nil and cheats.available ~= false
@@ -1361,6 +1362,9 @@ local function start()
                 local teamBtnW = math.floor((innerL - 8) / 2)
                 local autoReviveOn = pl.autoRevive == true
                 local autoHealOn = pl.autoHeal == true
+                local freezeAllOn = pl.freezeAll == true
+                local giftAllOn = pl.giftAll == true
+                local giftCount = tonumber(pl.giftCount) or 20
                 local teamDisabled = pl.hasOtherPlayers ~= true
                 local function teamButton(id, caption, col, row, teamId, selected, enabled, color)
                     std('team-' .. id, caption, cx + 14 + col * (teamBtnW + 8), 428 + row * 36,
@@ -1374,17 +1378,23 @@ local function start()
                 teamButton('revive-all', 'REVIVE ALL', 0, 1, 'reviveAll', false, not teamDisabled)
                 teamButton('heal-all', 'HEAL ALL', 1, 1, 'healAll', false, not teamDisabled)
                 teamButton('bring-all', 'BRING ALL TO ME', 0, 2, 'bringAll', false, not teamDisabled)
-                teamButton('freeze-all', 'FREEZE ALL (PRANK)', 1, 2, 'freezeAll', false, not teamDisabled, '#5A3C2F')
-                teamButton('gift-all', 'GIFT 10 EACH ALL', 0, 3, 'giftAll', false, not teamDisabled)
+                teamButton('freeze-all', 'FREEZE ALL: ' .. (freezeAllOn and 'ON' or 'OFF'), 1, 2, 'freezeAll',
+                    freezeAllOn, freezeAllOn or not teamDisabled,
+                    freezeAllOn and '#B48B49' or '#5A3C2F')
+                teamButton('gift-all', 'GIFT ' .. tostring(giftCount) .. ' EACH: ' .. (giftAllOn and 'ON' or 'OFF'),
+                    0, 3, 'giftAll', giftAllOn, giftAllOn or not teamDisabled,
+                    giftAllOn and '#B48B49' or '#44363B')
                 teamButton('clear-buffs-all', 'CLEAR BUFFS ALL', 1, 3, 'clearBuffsAll', false, not teamDisabled)
-                text(string.format('Auto-revive %s  Auto-heal %s  Revives %d  Heals %d',
+                text(string.format('Auto-revive %s  Auto-heal %s  Freeze-all %s  Gift-all %s',
                     autoReviveOn and 'ON' or 'OFF', autoHealOn and 'ON' or 'OFF',
-                    tonumber(pl.revives) or 0, tonumber(pl.heals) or 0),
+                    freezeAllOn and 'ON' or 'OFF', giftAllOn and 'ON' or 'OFF'),
                     cx + 14, 578, innerL, 11, '#BCB1A3')
+                text(string.format('Revives %d  Heals %d', tonumber(pl.revives) or 0, tonumber(pl.heals) or 0),
+                    cx + 14, 594, innerL, 10, '#BCB1A3')
                 local giftLeft = tonumber(pl.giftAllRemaining) or 0
                 if giftLeft > 0 then
                     text(string.format('Gift drop in progress: %d pickups left', giftLeft),
-                        cx + 14, 596, innerL, 10, '#E2B969')
+                        cx + 14, 608, innerL, 10, '#E2B969')
                 end
             end
 
@@ -1426,6 +1436,7 @@ local function start()
                 local canGift = notSelf and hasPawn
                 local canBuff = canGift and selected.status ~= 'down'
                 local canBoss = canGift and pl.inMission == true
+                local freezeHeld = selected.freezeHeld == true
                 local attachActive = pl.attachActive == true
                 local attachHere = attachActive and pl.attachTargetKey == selected.key
                 local canAttach = notSelf and hasPawn and selected.status ~= 'down' and not attachHere
@@ -1443,7 +1454,8 @@ local function start()
                 playerButton('bring', 'BRING TO ME', 1, 0, 'bring', canMove)
                 playerButton('heal', 'HEAL TO FULL', 2, 0, 'heal', canHeal)
                 playerButton('revive', 'REVIVE', 0, 1, 'revive', canRevive, canRevive and '#B48B49' or '#44363B')
-                playerButton('freeze', 'FREEZE (3s)', 1, 1, 'freeze', canBuff, '#5A3C2F')
+                playerButton('freeze', 'KEEP FROZEN: ' .. (freezeHeld and 'ON' or 'OFF'), 1, 1, 'freezeHold', canBuff,
+                    freezeHeld and '#B48B49' or '#5A3C2F')
                 playerButton('clearbuffs', 'CLEAR BUFFS', 2, 1, 'clearBuffs', canBuff)
                 playerButton('lowgravity', 'LOW GRAVITY', 0, 2, 'lowGravity', canBuff)
                 playerButton('speed', 'SPEED BOOST', 1, 2, 'speedBoost', canBuff)
@@ -1476,7 +1488,7 @@ local function start()
                     hint = 'Boss spawn is mission-only. Buffs, pranks and gifts work anywhere.'
                 end
                 text(hint, rx + 14, 540, innerR, 10, '#E2B969', { wrap = true, height = 16 })
-                text('All actions use Server RPCs on YOUR PlayerState, so the host processes them and every player sees the result. Presses are rate-limited. Freeze/Low Gravity/Speed/Voodoo/Shroom apply the game\'s own player buffs (CLEAR BUFFS removes them); SPAWN BOSS uses your mission\'s boss spawner at their position; GIFT PACK drops Gold, Souls, Uranium and the selected Joker pickup at them; GIFT 10 EACH ALL drops 10 Gold, 10 Souls and 10 Uranium pickups at every friend; ATTACH TO PLAYER puts you on the selected friend\'s head and follows them (look around and shoot; DETACH to stop).',
+                text('All actions use Server RPCs on YOUR PlayerState, so the host processes them and every player sees the result. Presses are rate-limited. Freeze/Low Gravity/Speed/Voodoo/Shroom apply the game\'s own player buffs (CLEAR BUFFS removes them); KEEP FROZEN and FREEZE ALL re-apply freeze every 2.4 s while ON; SPAWN BOSS uses your mission\'s boss spawner at their position; GIFT PACK drops Gold, Souls, Uranium and the selected Joker pickup at them; GIFT ' .. tostring(giftCount) .. ' EACH ALL repeats automatically every 5 s while ON (also on click); ATTACH TO PLAYER puts you on the selected friend\'s head and follows them (look around and shoot; DETACH to stop).',
                     rx + 14, 560, innerR, 10, '#BCB1A3', { wrap = true, height = 66 })
             end
 

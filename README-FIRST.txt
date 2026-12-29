@@ -1,5 +1,5 @@
 ====================================================================
- OUTLAW MENU v0.5.18  -  Far Far West
+ OUTLAW MENU v0.5.19  -  Far Far West
  Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
 ====================================================================
 
@@ -35,7 +35,9 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
     UNLOCKS (Unlock All Challenges / Unlock All Difficulties).
   - JOKERS: browse 153 collectible Jokers and spawn the selected one
     in a mission (DIRECT to the run, or GROUND pickup in front of you).
-  - COMBAT: God Mode, Infinite Dash, No Reload, Infinite Ammo, No Recoil,
+  - COMBAT: WEAPONS & SPELLS ANYWHERE (ON by default — your gun and spells
+    work in the saloon and anywhere; turn it OFF to restore saloon
+    restrictions), God Mode, Infinite Dash, No Reload, Infinite Ammo, No Recoil,
     RAPID FIRE, No Spell Cooldown, Freeze Enemies, SELF REVIVE; actions
     Kill All Enemies, Heal to Full, Refill Ammo, Reset Spell Cooldowns.
     RAPID FIRE caps your weapon's shot delay at 0.07 s (about 14 shots
@@ -87,9 +89,11 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
     EXPLOSION FX, ATTACH TO PLAYER (stand on the selected friend's head and
     follow them at all times - look around and shoot while attached; click
     DETACH to stop). Team controls: AUTO REVIVE toggle, AUTO HEAL toggle, REVIVE
-    ALL, HEAL ALL, BRING ALL TO ME, FREEZE ALL (prank), GIFT 10 EACH ALL (10
-    Gold + 10 Souls + 10 Uranium at every friend; 5 s cooldown and blocked at
-    300+ pickup actors in the world),
+    ALL, HEAL ALL, BRING ALL TO ME, FREEZE ALL toggle (keeps all friends frozen;
+    re-applies every 2.4 s), GIFT 20 EACH ALL toggle (20 Gold + 20 Souls + 20
+    Uranium at every friend; ON starts immediately and repeats every 5 s,
+    blocked at 300+ pickup actors in the world). Selected-player KEEP FROZEN:
+    ON/OFF keeps that friend frozen the same way (OFF removes the frozen buff),
     CLEAR BUFFS ALL. Actions use Server RPCs on your own PlayerState, so the host
     processes them and all players see the result (works as host or guest;
     verified as a guest). Actions are rate-limited so rapid clicks cannot
@@ -100,6 +104,8 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
    has a 5 s cooldown and is blocked at 300+ pickup actors in the world.
    v0.5.18: if the host starts a mission (level/world changes) while the menu
    is open, the menu closes itself and removes the old host widget cleanly.
+   v0.5.19: Weapons & Spells Anywhere ON by default; Keep Frozen / Freeze All
+   toggles; Gift 20 Each All toggle (10 -> 20 each).
   - PROPS: 14-prop spawner with navigation, quick spawn and clear.
   - TELEPORT: Teleport to Look (default key J, rebindable), Teleport to
     Objective and Teleport to Boss in missions.
@@ -122,6 +128,8 @@ IN GAME
                                Space/Left Ctrl, R boost (not rebindable)
   No Spell Cooldown toggle:    COMBAT tab, NO SPELL COOLDOWN: ON
                                (spam Q/E/C spells with no cooldowns)
+  Use gun/spells in saloon:    COMBAT tab, WEAPONS & SPELLS ANYWHERE: ON
+                               (ON by default; OFF restores saloon limits)
   Self Revive:                 COMBAT tab, SELF REVIVE: ON; automatic
                                — you revive immediately on a lethal hit
                                (3s protection, no prompt, no time freeze)

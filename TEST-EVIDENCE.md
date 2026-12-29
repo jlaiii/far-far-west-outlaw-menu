@@ -1,3 +1,45 @@
+# Outlaw Menu v0.5.19 — test evidence
+
+**Date:** 29 December 2026  
+**Mod:** Outlaw Menu v0.5.19 (source on GitHub `main`; GitHub Release v0.5.19)  
+**Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4  
+**Scope:** Weapons & Spells Anywhere default ON (saloon gun/spells), KEEP FROZEN and FREEZE ALL toggles, GIFT 20 EACH auto-repeat toggle (10 → 20 each).
+
+## Results summary (v0.5.19 dev build, co-op GUEST)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 18 `OutlawMenu/Scripts/*.lua` pass `tools/check_lua.py`; startup `Outlaw Menu v0.5.19 loaded`. |
+| Weapons & Spells Anywhere (default ON) | **Pass (L_Lobby)** — default ON set `BP_Player_Lobby_C.canUseWeapons=true` and `AC_PlayerItems.isInShootingRange=true`; Q cast Voodoo Heal Area (`BP_Item_SpellCast_Voodoo_HealArea_C` actors 0→1, no shooting-range message); LMB equipped `BP_Item_Winchester_C`. Earlier manual-field test with identical fields showed a muzzle flash firing in the saloon. OFF → `canUseWeapons=false` + `BP_Item_Empty_C`; ON → true again. |
+| KEEP FROZEN toggle | **Pass (L_Lobby, friend speidgames)** — `freezeHold ON ... applied=true`; `BP_Manager_Buffs_C.BuffList` Items `n=1` at ~3 s and ~8 s (past the 3 s buff; refresh works); OFF → `freezeHold OFF ... removed=true`, Items `n=0`. |
+| FREEZE ALL toggle | **Pass (L_Lobby, friend speidgames)** — `freezeAll toggle ON frozen=1 failed=0 (reapplies every 2.4 s)`; Items `n=1` at ~8 s; OFF → `freezeAll toggle OFF removed=1`, Items `n=0`. |
+| GIFT 20 EACH toggle | **Pass (L_Map_Desert, friends Kubaben + KunilingusMaximus)** — ON: `giftAll start friends=2 each gold=20 souls=20 uranium=20`; `complete spawned=120 failed=0 elapsed=0.9s ... g=20 s=20 u=20`; auto-repeat at +5 s: `start friends=1`, `complete spawned=60 ... g=20 s=20 u=20`; another repeat followed; OFF stopped new drops. One auto attempt during host lobby→mission transition logged `giftAll auto start failed: No friends could receive gifts.` (no crash; retry cooldown). |
+| 300-pickup cap | Not reached in these short runs (logic unchanged from v0.5.17; auto-wait log at most every 8 s). |
+| UI | **Pass** — 2560×1440 screenshots `%TEMP%\ffw-v0519-players.png` (KEEP FROZEN/FREEZE ALL/GIFT 20 EACH labels fit) and `%TEMP%\ffw-v0519-combat.png` (10 toggles incl. Weapons & Spells Anywhere: ON). |
+| Not live-tested | 300-pickup cap refusal live; host (non-guest) saloon; friend-side visual confirmation of persistent freeze (verified through replicated BuffList). |
+
+### Key live log lines (2026-12-29 06:11–06:17 local)
+
+```
+06:10:54 DIAG v04combat[cmd] pawn=BP_Player_Lobby_C ... canUseWeapons=true ... item=BP_Item_Empty_C
+06:11:25 DIAG actors[BP_Item_SpellCast] matched=0
+06:11:29 DIAG actors[BP_Item_SpellCast] matched=1
+06:12:40 [Players] freezeHold ON for speidgames applied=true
+06:13:18 DIAG instinfo val Items=<array n=1>
+06:13:20 [Players] freezeHold OFF for speidgames removed=true
+06:13:23 DIAG instinfo val Items=<array n=0>
+06:13:40 [Players] freezeAll toggle ON frozen=1 failed=0 (reapplies every 2.4 s)
+06:13:48 DIAG instinfo val Items=<array n=1>
+06:13:50 [Players] freezeAll toggle OFF removed=1
+06:16:29 [Players] giftAll start friends=2 each gold=20 souls=20 uranium=20 batch=8/type/tick
+06:16:30 [Players] giftAll complete spawned=120 failed=0 elapsed=0.9s Kubaben g=20 s=20 u=20 failed=0; KunilingusMaximus g=20 s=20 u=20 failed=0
+06:16:34 [Players] giftAll start friends=1 each gold=20 souls=20 uranium=20 batch=8/type/tick
+06:16:35 [Players] giftAll complete spawned=60 failed=0 elapsed=0.9s KunilingusMaximus g=20 s=20 u=20 failed=0
+06:16:40 [Players] giftAll toggle OFF
+```
+
+---
+
 # Outlaw Menu v0.5.18 — test evidence
 
 **Date:** 29 December 2026  
