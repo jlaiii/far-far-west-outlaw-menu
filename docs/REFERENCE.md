@@ -146,7 +146,7 @@ Drops the three in-mission HUD pickups — **Gold**, **Souls** and **Uranium** �
 - Limits: tested in Woodlands and Canyon missions (solo Offline/LAN) with the final build. The loop ran cleanly at 50 pickups/s (amount 5 × all three at 0.30 s) and at 30 pickups/s (amount 1 × all three at 0.10 s); the maximum amount 10 × all three at 0.10 s (300/s) was not stress-tested. The pickups count toward the in-mission Gold/Souls/Uranium HUD and the game settles those through its normal mission-end flow.
 - Built-in **End Game LOSE**, **Reset Save File** and **Open Shader Map** are not exposed (no verified loss function/flag; reset save is destructive; shader map is a developer tool). Built-in **Invincibility**, **Refill ammo**, **Reset spell cooldowns**, **Enemy AI toggle** (= Freeze Enemies), **Reveal map**, **Kill all enemies**, **Teleport to objective/boss**, **God/No Spell CD**, and save actions (gold/souls/XP/tickets/quest tokens/max level/unlock challenges/difficulties) are implemented across COMBAT, WORLD, MISSION, PROGRESS and TELEPORT.
 
-### PLAYERS (v0.5.11)
+### PLAYERS (v0.5.11, expanded in v0.5.12)
 
 Co-op session player list and player-targeted actions. Works offline and in co-op as **host or guest**; use it online only with friends in their lobby (the single small friends-only note stays in SETTINGS and ABOUT).
 
@@ -154,7 +154,8 @@ Co-op session player list and player-targeted actions. Works offline and in co-o
 
 - Everyone in the session is listed with **name** (`BP_PlayerState_C:GetPlayerName()`), **local (you) / host** markers, **health / max health**, **shield**, **status** (Alive / In saloon / DOWN - ghost / No pawn yet) and **distance** from you.
 - Players come from `FindAllOf('BP_PlayerState_C')` (with `BP_GameState_C.PlayerArray` as fallback) and are linked to their `BP_Player_C` / `BP_Player_Lobby_C` / `BP_PlayerGhost_C` pawn (`localPlayerState`/`PlayerState` fields). Up to 4 rows are shown (the game's session cap is 4). Click a name to select that player.
-- Verified live 2026-12-29 in co-op as a guest: 2–3 players listed with real names (`41`, `In the middle of smt`, `Clover`, `NinjaJson`, `Vant_vortex`) and health updates.
+- Verified live 2026-12-29 in co-op as a guest: 2–4 players listed with real names (`41`, `In the middle of smt`, `Clover`, `NinjaJson`, `Vant_vortex`, `Cucumis`, `Vicora`, `xBLACKxFEETx`, `Masimus`, `Mifidron`) and health updates.
+- The right panel uses a 3-column, 8-row action grid (22 actions, font 10, buttons 32 px) and the left panel has the player rows + TEAM grid (8 buttons); the 14-tab bar uses font 10 at 980 px. Verified in a 2560×1440 screenshot (`PLAYERS` tab open in a 3-player saloon).
 
 **Player actions (selected friend; all go through Server RPCs on your own `BP_PlayerState_C`, so the host processes them and every player sees the result)**
 
@@ -169,6 +170,19 @@ Co-op session player list and player-targeted actions. Works offline and in co-o
 | SPAWN PROP ON PLAYER | `F_SpawnActor_Server(selected PROPS prop, transform at target, your pawn, 0)` | Chair spawned on the host (`BP_PhysicObject_Chair_C` live). |
 | LAUNCH PLAYER UP (PRANK) | `F_SetActorLocRot_Server(TargetPawn, target Z + 280, rot)` | Moved the target upward; verified on both sides. |
 | BONK (PRANK -10 HP) | `F_DamageActor_Server(TargetPawn, 10, your pawn, BP_DamageType_Melee_C, 0, sourceLocation)` | Host health dropped (`130 -> 114.7`); used to test heal/auto-heal/auto-revive. |
+| BIG BONK (PRANK -50 HP) | same with 50 damage | Applied; per-hit damage is capped by the game (a 9999 test only removed 25 HP before auto-heal), so this is a stronger prank hit, not a guaranteed knockout. |
+| FREEZE (3s) | `F_AddBuff_Server(TargetPawn, your pawn, UO_Buff_PlayerFrozen_C)` | Applied live as guest (`pawn:ok`); `BP_Manager_Buffs_C.BuffList.Items` on the guest went `n=0 -> n=1` (replicated buff, 3 s, ice material). |
+| CLEAR BUFFS | `F_RemoveBuff_Server(TargetPawn, BuffClass)` for the five player buffs | `removed=5 errors=none` live. |
+| LOW GRAVITY (3.5s) | `F_AddBuff_Server(..., UO_Buff_LowGravityField_C)` | Applied live (`pawn:ok`). |
+| SPEED BOOST (1s) | `F_AddBuff_Server(..., UO_Buff_Speed_VeryFast_Lasting_C)` (Speed 1024, 1 s; re-click to refresh) | Applied live (`pawn:ok`). |
+| VOODOO CURSE (10s) | `F_AddBuff_Server(..., UO_Buff_Voodoo_C)` | Applied live (`pawn:ok`); voodoo material buff. |
+| SHROOM TRIP (1s) | `F_AddBuff_Server(..., UO_Buff_Shroom_C)` | Applied live (`pawn:ok`). |
+| LAUNCH UP (PRANK) | `F_SetActorLocRot_Server(TargetPawn, target Z + 280, rot)` | Moved the target upward (verified on both sides); 2 s cooldown. |
+| SPIN 180 (PRANK) | `F_SetActorRot_Server(TargetPawn, yaw + 180)` | Call succeeded (`spin Cucumis yaw=335`); prank rotation. |
+| DROP URANIUM | `F_SpawnActor_Server(BP_Pickable_Fuel_C, 3 pickups around target, your pawn, 0)` | `dropped 3 Uranium at Cucumis`; used in the GIFT PACK. |
+| GIFT PACK | 2× Gold + 2× Souls + 2× Uranium pickups + `F_SpawnJoker_Server` for the selected Joker (mission only) | `gift pack at Masimus: gold=2 souls=2 uranium=2` (lobby); mission gift at Cucumis added Joker `ACID MASTERY`. |
+| SPAWN BOSS ON PLAYER (mission) | own PS `F_Activate_Location_Server(Target=live BP_BossSpawner_C, Location=target position, Owner=your pawn, 0, nil)` (fallback `F_Activate_Server`) | `L_Map_Desert`: `boss spawner activated on Cucumis via location:ok`. |
+| EXPLOSION FX (PRANK) | `F_Explosion_Server(FName('explosionIce2_BreakFreeze_Large'), target position, your pawn)` (name taken from `UO_Buff_FrozenShatter_C.shatterExplosionName`) | Call succeeded in `L_Map_Desert`/lobby (`explosion FX ... at Cucumis/Masimus`). |
 
 **Team controls**
 
@@ -176,12 +190,20 @@ Co-op session player list and player-targeted actions. Works offline and in co-o
 - **AUTO HEAL: ON/OFF** — while ON, damaged friends are healed to full every 2 s (rate-limited per player). Live-verified: bonk to 120 → auto-heal sent → 130/130 (`heals` counter increments).
 - **REVIVE ALL** — requests a revive for every downed friend (same attempt path).
 - **HEAL ALL** — heals every damaged friend to full (skips full-health players; verified message when nobody needs healing).
-- **BRING ALL TO ME** — moves every friend with a live pawn to points in front of you (same `F_SetActorLocRot_Server` path).
+- **BRING ALL TO ME** — moves every friend with a live pawn to points in front of you (same `F_SetActorLocRot_Server` path). Live in the `L_Lobby` (3 players): moved `Masimus` to `(418.8, 10725.8, 174.0)` and `Mifidron` to `(505.9, 10703.2, 174.0)`.
+- **FREEZE ALL (PRANK)** — applies `UO_Buff_PlayerFrozen_C` to every friend (live: 3 frozen in `L_Map_Desert`, each `F_AddBuff_Server (pawn:ok)`).
+- **GIFT GOLD TO ALL** — spawns 3 Gold pickups at every friend (same spawn path as DROP GOLD).
+- **CLEAR BUFFS ALL** — removes the five player buffs from every friend (`F_RemoveBuff_Server` per class).
 
 **Limits / notes**
 
-- **Rate limits (cooldowns):** teleport 0.5 s, bring/heal/drop/prop 0.8 s, revive 0.6 s, Joker 2 s, launch 2 s, bonk 1.25 s, revive/heal all 1 s, bring all 1.5 s. A live test that spammed LAUNCH six times in 3 s crashed the game (`crash_2026_12_29_03_54_47`); cooldowns plus the lower +280 cm launch height were added afterwards.
+- **Rate limits (cooldowns):** teleport 0.5 s, bring/heal/drop/prop 0.8 s, revive 0.6 s, Joker 2 s, launch 2 s, spin 0.4 s, bonk/big-bonk 1.25 s, freeze/low gravity/speed/shroom 1 s, voodoo 1.5 s, gift 1.5 s, boss 3 s, explosion 1.5 s, revive/heal all 1 s, bring all 1.5 s, freeze/gift/clear-buffs all 2 s. A live test that spammed LAUNCH six times in 3 s crashed the game (`crash_2026_12_29_03_54_47`); cooldowns plus the lower +280 cm launch height were added afterwards.
+- **Location guard (v0.5.12):** `locationOf()` rejects `(0, 0, *)` and out-of-range coordinates. During a live `LAUNCH ALL` test two friends' pawns briefly read `(0, 0, 0)` and were sent to the map origin; `LAUNCH ALL` was removed and the guard prevents any action from using an unplaced/stale pawn position.
+- **Removed after live testing (v0.5.12):** `PUSH` (`F_AddImpulse_Server` produced no pawn movement), `KNOCK OUT` (`F_DamageActor_Server` with 9999 damage only removed ~25 HP due to the per-hit cap; not a knockout) and `LAUNCH ALL` (origin bug above).
+- **Player buffs used:** `UO_Buff_PlayerFrozen_C` (3 s, ice), `UO_Buff_LowGravityField_C` (3.5 s), `UO_Buff_Speed_VeryFast_Lasting_C` (1 s, Speed 1024), `UO_Buff_Voodoo_C` (10 s), `UO_Buff_Shroom_C` (1 s). All have `canBeAppliedToPlayer=true` in their CDOs; enemy-only buffs (Acid/Elec/Fire/Frozen/Ice/FrozenShatter/Pickaxe/JokerMarkAce/EnemySlow) are not exposed. `CLEAR BUFFS` calls `F_RemoveBuff_Server` for those five classes and live returned `removed=5 errors=none`.
+- **`F_AddBuff_Server(Actor, Owner, BuffClass)`** was live-tested with `Owner = own pawn` (`pawn:ok`); the module falls back to own PlayerState then nil if the call errors. The applied buff appears in the replicated `BP_Manager_Buffs_C.BuffList.Items` (verified n=0 → n=1 after FREEZE).
 - **Targeted ghost mapping:** friend pawns are linked via their `localPlayerState`/`PlayerState` fields; `BP_PlayerGhost_C` has a replicated `PlayerState` property that is empty while a map is loading and populated once downed (the local player's ghost is linked through the controller). Live auto-revive confirmed the mapping works when the host was downed.
+- **Actions live-verified as guest across 2026-12-29 sessions:** player list/names in L_Lobby, L_Map_Canyon, L_Map_Desert, L_Map_FarWest; teleport to player, bring, bring-all, launch, spin, heal, auto-heal, revive, auto-revive, bonk, big bonk, gold/souls/uranium/Joker/gift-pack pickups, prop, freeze, clear buffs, low gravity, speed boost, voodoo, shroom, spawn boss (spawner activated `location:ok`) and explosion FX. Host-side use is not separately live-tested; the same functions are Server RPCs on the local PlayerState.
 - Auto-revive/heal run while the menu is open or closed (300 ms tick, cheap when both toggles are OFF and no revive is pending).
 - `F_RevivePlayer` is a **Server RPC**: call it only on your own PlayerState with the target ghost argument. Calling it on the target's PlayerState is dropped by the engine (`No owning connection for actor ...`).
 - Do not treat `isHost` on another player's PlayerState as reliable on a guest: it reads `false` for everyone except the local host. The menu shows your own role (`HOST (server)` / `GUEST (client)`).

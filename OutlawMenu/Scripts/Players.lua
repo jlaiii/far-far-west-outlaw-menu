@@ -52,14 +52,29 @@ local COOLDOWNS = {
     revive = 0.6,
     dropGold = 0.8,
     dropSouls = 0.8,
+    dropUranium = 0.8,
+    gift = 1.5,
     spawnJoker = 2.0,
     spawnProp = 0.8,
     launch = 2.0,
+    spin = 0.4,
     damage = 1.0,
     bonk = 1.25,
+    bigBonk = 1.25,
+    freeze = 1.0,
+    clearBuffs = 1.0,
+    lowGravity = 1.0,
+    speedBoost = 1.0,
+    voodoo = 1.5,
+    shroom = 1.0,
+    boss = 3.0,
+    explosion = 1.5,
     reviveAll = 1.0,
     healAll = 1.0,
     bringAll = 1.5,
+    freezeAll = 2.0,
+    giftAll = 2.0,
+    clearBuffsAll = 2.0,
 }
 local lastUsed = {}
 
@@ -79,7 +94,21 @@ local AUTO_HEAL_INTERVAL = 2.0
 local PICKUPS = {
     gold = { label = 'Gold', path = '/Game/GPE/Assets/BP_Pickable_Gold.BP_Pickable_Gold_C' },
     souls = { label = 'Souls', path = '/Game/GPE/Assets/BP_Pickable_Soul.BP_Pickable_Soul_C' },
+    uranium = { label = 'Uranium', path = '/Game/GPE/Assets/BP_Pickable_Fuel.BP_Pickable_Fuel_C' },
 }
+
+-- Player-applicable buffs (all canBeAppliedToPlayer=true in the game's CDOs).
+-- F_AddBuff_Server(Actor, Owner, BuffClass) on our own PlayerState asks the
+-- buff manager (BP_Manager_Buffs_C) to attach the buff to the target actor.
+local BUFFS = {
+    frozen = { label = 'Freeze (3s)', path = '/Game/Spells/Buffs/UO_Buff_PlayerFrozen.UO_Buff_PlayerFrozen_C' },
+    lowGravity = { label = 'Low Gravity (3.5s)', path = '/Game/Spells/Buffs/UO_Buff_LowGravityField.UO_Buff_LowGravityField_C' },
+    speedBoost = { label = 'Speed Boost', path = '/Game/Spells/Buffs/UO_Buff_Speed_VeryFast_Lasting.UO_Buff_Speed_VeryFast_Lasting_C' },
+    voodoo = { label = 'Voodoo Curse (10s)', path = '/Game/Spells/Buffs/UO_Buff_Voodoo.UO_Buff_Voodoo_C' },
+    shroom = { label = 'Shroom Trip (1s)', path = '/Game/Spells/Buffs/UO_Buff_Shroom.UO_Buff_Shroom_C' },
+}
+local BUFF_ORDER = { 'frozen', 'lowGravity', 'speedBoost', 'voodoo', 'shroom' }
+local EXPLOSION_FX_NAME = 'explosionIce2_BreakFreeze_Large'
 local DEFAULT_PROP = { id = 'chair', label = 'Chair', path = '/Game/Meshes/PhysicObjects/BP_PhysicObject_Chair.BP_PhysicObject_Chair_C' }
 local PICKUP_RADIUS = 80
 local PICKUP_Z_OFFSET = -50
@@ -122,6 +151,11 @@ local function locationOf(actor)
     if not ok then return nil end
     local x, y, z = U.point(loc)
     if x == nil then return nil end
+    -- Reject (0, 0, *) origins: they mean the pawn/actor is not placed
+    -- (loading, pending kill or a stale reference) and moving/spawning there
+    -- would send target players to the map origin (seen in the 04:16 launchAll test).
+    if x == 0 and y == 0 then return nil end
+    if math.abs(x) > 1000000 or math.abs(y) > 1000000 or math.abs(z) > 1000000 then return nil end
     return { X = x, Y = y, Z = z }
 end
 
@@ -423,6 +457,8 @@ local function buildState()
         localName = snap.localEntry and snap.localEntry.name or '',
         isHost = snap.isHost == true,
         hasOtherPlayers = others > 0,
+        inMission = snap.localEntry ~= nil
+            and (snap.localEntry.status == 'alive' or snap.localEntry.status == 'down'),
         autoRevive = team.autoRevive == true,
         autoHeal = team.autoHeal == true,
         revives = team.revives,
@@ -449,6 +485,7 @@ function M.state()
         selectedName = '',
         isHost = false,
         hasOtherPlayers = false,
+        inMission = false,
         autoRevive = team.autoRevive == true,
         autoHeal = team.autoHeal == true,
         revives = team.revives,
@@ -639,6 +676,193 @@ local function actionDamage(snap, entry, amount)
     return true, string.format('BONK! Sent %d damage to %s.', damage, entry.name)
 end
 
+local function addBuffTo(snap, entry, buffId)
+    if entry.isLocal then return false, 'Select a friend, not yourself.' end
+    if not U.valid(entry.pawn) then return false, entry.name .. ' has no active character yet.' end
+    local buff = BUFFS[buffId]
+    if not buff then return false, 'Unknown buff.' end
+    local buffClass = classFor(buff.path)
+    if not buffClass then return false, 'Buff class unavailable.' end
+    local fn = U.field(snap.ctx.playerState, 'F_AddBuff_Server')
+    if not fn then return false, 'The game buff RPC is not available.' end
+    local localPS, localPawn = snap.ctx.playerState, snap.ctx.pawn
+    local tried = {}
+    local function attempt(label, owner)
+        local ok, err = pcall(fn, localPS, entry.pawn, owner, buffClass)
+        tried[#tried + 1] = label .. (ok and ':ok' or (':err=' .. tostring(err)))
+        return ok
+    end
+    -- Owner is the caster reference; try local pawn, then local PlayerState, then nil.
+    local ok = attempt('pawn', localPawn)
+    if not ok then ok = attempt('ps', localPS) end
+    if not ok then ok = attempt('nil', nil) end
+    if not ok then
+        log('buff ' .. tostring(buffId) .. ' on ' .. entry.name .. ' failed: ' .. table.concat(tried, ','))
+        return false, 'Could not apply ' .. buff.label .. ' (' .. table.concat(tried, ',') .. ').'
+    end
+    log(string.format('buff %s applied to %s via F_AddBuff_Server (%s)', tostring(buffId), entry.name,
+        table.concat(tried, ',')))
+    return true, buff.label .. ' applied to ' .. entry.name .. '.'
+end
+
+local function removeAllBuffs(snap, entry)
+    if entry.isLocal then return false, 'Select a friend, not yourself.' end
+    if not U.valid(entry.pawn) then return false, entry.name .. ' has no active character yet.' end
+    local fn = U.field(snap.ctx.playerState, 'F_RemoveBuff_Server')
+    if not fn then return false, 'The game buff-removal RPC is not available.' end
+    local removed = 0
+    local errors = {}
+    for _, buffId in ipairs(BUFF_ORDER) do
+        local buff = BUFFS[buffId]
+        local buffClass = classFor(buff.path)
+        if buffClass then
+            local ok, err = pcall(fn, snap.ctx.playerState, entry.pawn, buffClass)
+            if ok then removed = removed + 1 else errors[#errors + 1] = buffId .. ':' .. tostring(err) end
+        end
+    end
+    log(string.format('clear buffs %s removed=%d errors=%s', entry.name, removed,
+        #errors > 0 and table.concat(errors, ',') or 'none'))
+    if removed == 0 then return false, 'Could not clear buffs: ' .. table.concat(errors, ',') end
+    return true, 'Cleared player buffs from ' .. entry.name .. '.'
+end
+
+local function actionBuff(buffId)
+    return function(snap, entry)
+        return addBuffTo(snap, entry, buffId)
+    end
+end
+
+local function actionClearBuffs(snap, entry)
+    return removeAllBuffs(snap, entry)
+end
+
+local function actionSpin(snap, entry)
+    if entry.isLocal then return false, 'Select a friend, not yourself.' end
+    if not U.valid(entry.pawn) then return false, entry.name .. ' has no active character yet.' end
+    local fn = U.field(snap.ctx.playerState, 'F_SetActorRot_Server')
+    if not fn then return false, 'The game rotation RPC is not available.' end
+    local rot = rotationOf(entry.pawn)
+    rot.Yaw = (tonumber(rot.Yaw) or 0) + 180
+    local ok, err = pcall(fn, snap.ctx.playerState, entry.pawn, rot)
+    if not ok then
+        log('spin ' .. entry.name .. ' failed: ' .. tostring(err))
+        return false, 'Spin failed: ' .. tostring(err)
+    end
+    log('spin ' .. entry.name .. ' yaw=' .. string.format('%.0f', rot.Yaw))
+    return true, 'Spun ' .. entry.name .. ' around.'
+end
+
+local function actionGiftPack(snap, entry)
+    if entry.isLocal then return false, 'Select a friend, not yourself.' end
+    if not U.valid(entry.pawn) then return false, entry.name .. ' has no active character yet.' end
+    local loc = entry.location
+    if not loc then return false, 'Could not read ' .. entry.name .. "'s position." end
+    local localPS, localPawn = snap.ctx.playerState, snap.ctx.pawn
+    local counts = { gold = 2, souls = 2, uranium = 2 }
+    local spawned = { gold = 0, souls = 0, uranium = 0 }
+    for _, itemId in ipairs({ 'gold', 'souls', 'uranium' }) do
+        local item = PICKUPS[itemId]
+        local offset = itemId == 'souls' and 40 or (itemId == 'uranium' and 80 or 0)
+        for index = 1, counts[itemId] do
+            local angle = math.rad((index - 1) * (360 / counts[itemId]) + offset)
+            local x = loc.X + math.cos(angle) * PICKUP_RADIUS
+            local y = loc.Y + math.sin(angle) * PICKUP_RADIUS
+            local ok = spawnPickup(localPS, localPawn, item.path, x, y, loc.Z + PICKUP_Z_OFFSET,
+                math.deg(angle))
+            if ok then spawned[itemId] = spawned[itemId] + 1 end
+        end
+    end
+    local jokerText = ''
+    local inMission = snap.localEntry ~= nil
+        and (snap.localEntry.status == 'alive' or snap.localEntry.status == 'down')
+    local jokers = attached.Jokers
+    local card = nil
+    if inMission and jokers and type(jokers.state) == 'function' then
+        local okState, jstate = pcall(jokers.state)
+        card = okState and type(jstate) == 'table' and jstate.selected or nil
+    end
+    if type(card) == 'table' and type(card.id) == 'string' and type(card.rarity) == 'number' then
+        local now = os.clock()
+        if now - lastJokerAt >= 2 then
+            local fn = U.field(localPS, 'F_SpawnJoker_Server')
+            if fn then
+                local fx, fy = forwardOf(entry.pawn)
+                local position = { X = loc.X + fx * 130, Y = loc.Y + fy * 130, Z = loc.Z - 30 }
+                local ok = pcall(fn, localPS, position, card.rarity, FName(card.id), true)
+                if ok then
+                    lastJokerAt = now
+                    jokerText = ', Joker "' .. tostring(card.name or card.id) .. '"'
+                end
+            end
+        end
+    end
+    local total = spawned.gold + spawned.souls + spawned.uranium
+    if total == 0 then return false, 'Could not drop pickups at ' .. entry.name .. '.' end
+    log(string.format('gift pack at %s: gold=%d souls=%d uranium=%d%s', entry.name, spawned.gold,
+        spawned.souls, spawned.uranium, jokerText))
+    return true, string.format('Gift pack dropped at %s (Gold %d, Souls %d, Uranium %d%s).', entry.name,
+        spawned.gold, spawned.souls, spawned.uranium, jokerText)
+end
+
+local function inMissionFor(snap)
+    return snap.localEntry ~= nil
+        and (snap.localEntry.status == 'alive' or snap.localEntry.status == 'down')
+end
+
+local function actionBoss(snap, entry)
+    if entry.isLocal then return false, 'Select a friend, not yourself.' end
+    if not U.valid(entry.pawn) then return false, entry.name .. ' has no active character yet.' end
+    if not inMissionFor(snap) then return false, 'Boss can only be spawned in a mission.' end
+    local spawners = liveInstances('BP_BossSpawner_C')
+    local spawner = spawners[1]
+    if not spawner then return false, 'No boss spawner in this mission.' end
+    local loc = entry.location
+    if not loc then return false, 'Could not read ' .. entry.name .. "'s position." end
+    local localPS, localPawn = snap.ctx.playerState, snap.ctx.pawn
+    local tried = {}
+    local moved = false
+    local fnLoc = U.field(localPS, 'F_Activate_Location_Server')
+    if fnLoc then
+        local ok, err = pcall(fnLoc, localPS, spawner, loc, localPawn, 0, nil)
+        tried[#tried + 1] = 'location' .. (ok and ':ok' or (':err=' .. tostring(err)))
+        moved = moved or ok
+    else
+        tried[#tried + 1] = 'location:missing'
+    end
+    if not moved then
+        local fnAct = U.field(localPS, 'F_Activate_Server')
+        if fnAct then
+            local ok, err = pcall(fnAct, localPS, spawner, 0, 0.0, localPawn)
+            tried[#tried + 1] = 'activate' .. (ok and ':ok' or (':err=' .. tostring(err)))
+            moved = moved or ok
+        else
+            tried[#tried + 1] = 'activate:missing'
+        end
+    end
+    if not moved then
+        log('boss on ' .. entry.name .. ' failed: ' .. table.concat(tried, ','))
+        return false, 'Could not activate the boss spawner (' .. table.concat(tried, ',') .. ').'
+    end
+    log(string.format('boss spawner activated on %s via %s', entry.name, table.concat(tried, ',')))
+    return true, 'Boss spawn requested on ' .. entry.name .. '!'
+end
+
+local function actionExplosion(snap, entry)
+    if entry.isLocal then return false, 'Select a friend, not yourself.' end
+    if not U.valid(entry.pawn) then return false, entry.name .. ' has no active character yet.' end
+    local loc = entry.location
+    if not loc then return false, 'Could not read ' .. entry.name .. "'s position." end
+    local fn = U.field(snap.ctx.playerState, 'F_Explosion_Server')
+    if not fn then return false, 'The game explosion RPC is not available.' end
+    local ok, err = pcall(fn, snap.ctx.playerState, FName(EXPLOSION_FX_NAME), loc, snap.ctx.pawn)
+    if not ok then
+        log('explosion at ' .. entry.name .. ' failed: ' .. tostring(err))
+        return false, 'Explosion failed: ' .. tostring(err)
+    end
+    log('explosion FX ' .. EXPLOSION_FX_NAME .. ' at ' .. entry.name)
+    return true, 'Explosion FX at ' .. entry.name .. '.'
+end
+
 local function actionDrop(snap, entry, itemId)
     local item = PICKUPS[itemId]
     if not item then return false, 'Unknown pickup.' end
@@ -760,6 +984,18 @@ local ACTIONS = {
     spawnProp = actionProp,
     launch = actionLaunch,
     damage = actionDamage,
+    spin = actionSpin,
+    bigBonk = function(snap, entry) return actionDamage(snap, entry, 50) end,
+    dropUranium = function(snap, entry) return actionDrop(snap, entry, 'uranium') end,
+    gift = actionGiftPack,
+    freeze = actionBuff('frozen'),
+    clearBuffs = actionClearBuffs,
+    lowGravity = actionBuff('lowGravity'),
+    speedBoost = actionBuff('speedBoost'),
+    voodoo = actionBuff('voodoo'),
+    shroom = actionBuff('shroom'),
+    boss = actionBoss,
+    explosion = actionExplosion,
 }
 
 local function cooldownReady(id)
@@ -869,7 +1105,60 @@ local function actionHealAll()
     end
     team.heals = team.heals + healed
     if healed == 0 then return false, 'No friends need healing right now.' end
+    log(string.format('healAll sent=%d skipped=%d', healed, skipped))
     return true, string.format('Healing sent to %d friend%s.', healed, healed == 1 and '' or 's')
+end
+
+local function actionFreezeAll()
+    local snap = buildSnapshot()
+    local count, failed = 0, 0
+    for _, entry in ipairs(snap.players) do
+        if not entry.isLocal and U.valid(entry.pawn) then
+            local ok = addBuffTo(snap, entry, 'frozen')
+            if ok then count = count + 1 else failed = failed + 1 end
+        end
+    end
+    if count == 0 then return false, 'No friends could be frozen.' end
+    log(string.format('freezeAll frozen=%d failed=%d', count, failed))
+    return true, string.format('Froze %d friend%s for 3 s%s.', count, count == 1 and '' or 's',
+        failed > 0 and (' (' .. failed .. ' failed)') or '')
+end
+
+local function actionClearBuffsAll()
+    local snap = buildSnapshot()
+    local count = 0
+    for _, entry in ipairs(snap.players) do
+        if not entry.isLocal and U.valid(entry.pawn) then
+            if removeAllBuffs(snap, entry) then count = count + 1 end
+        end
+    end
+    if count == 0 then return false, 'No friends could be cleared.' end
+    log(string.format('clearBuffsAll cleared=%d', count))
+    return true, string.format('Cleared buffs from %d friend%s.', count, count == 1 and '' or 's')
+end
+
+local function actionGiftAll()
+    local snap = buildSnapshot()
+    local localPS, localPawn = snap.ctx.playerState, snap.ctx.pawn
+    local count, failed = 0, 0
+    for _, entry in ipairs(snap.players) do
+        if not entry.isLocal and U.valid(entry.pawn) and entry.location then
+            local loc = entry.location
+            local spawned = 0
+            for index = 1, 3 do
+                local angle = math.rad((index - 1) * 120)
+                local ok = spawnPickup(localPS, localPawn, PICKUPS.gold.path,
+                    loc.X + math.cos(angle) * PICKUP_RADIUS, loc.Y + math.sin(angle) * PICKUP_RADIUS,
+                    loc.Z + PICKUP_Z_OFFSET, math.deg(angle))
+                if ok then spawned = spawned + 1 end
+            end
+            if spawned > 0 then count = count + 1 else failed = failed + 1 end
+        end
+    end
+    if count == 0 then return false, 'No friends could receive gold.' end
+    log(string.format('giftAll friends=%d failed=%d', count, failed))
+    return true, string.format('Dropped 3 Gold at %d friend%s%s.', count, count == 1 and '' or 's',
+        failed > 0 and (' (' .. failed .. ' failed)') or '')
 end
 
 local function actionBringAll()
@@ -897,6 +1186,7 @@ local function actionBringAll()
         if ok then moved = moved + 1 end
     end
     if moved == 0 then return false, 'Could not bring any friends.' end
+    log(string.format('bringAll moved=%d', moved))
     return true, string.format('Asked the game to bring %d friend%s to you.', moved, moved == 1 and '' or 's')
 end
 
@@ -929,6 +1219,21 @@ function M.team(id)
     end
     if id == 'bringAll' then
         local ok, passed, message = pcall(actionBringAll)
+        if not ok then return false, 'Action failed: ' .. tostring(passed) end
+        return passed ~= false, message or 'Done.'
+    end
+    if id == 'freezeAll' then
+        local ok, passed, message = pcall(actionFreezeAll)
+        if not ok then return false, 'Action failed: ' .. tostring(passed) end
+        return passed ~= false, message or 'Done.'
+    end
+    if id == 'giftAll' then
+        local ok, passed, message = pcall(actionGiftAll)
+        if not ok then return false, 'Action failed: ' .. tostring(passed) end
+        return passed ~= false, message or 'Done.'
+    end
+    if id == 'clearBuffsAll' then
+        local ok, passed, message = pcall(actionClearBuffsAll)
         if not ok then return false, 'Action failed: ' .. tostring(passed) end
         return passed ~= false, message or 'Done.'
     end

@@ -13,7 +13,7 @@ debug, extend or fork the mod. Read it first, then the docs it links to.
 | --- | --- |
 | `OutlawMenu/Scripts/main.lua` | Entry point: menu shell, 14 tabs (draw commands), click routing, actions, hotkeys, runtime loops, startup. |
 | `OutlawMenu/Scripts/DropLoop.lua` | Mission Item Drop Loop (v0.5.7). Good template for a mission-only module. |
-| `OutlawMenu/Scripts/Players.lua` | PLAYERS tab (v0.5.11): co-op session player list (names via `PlayerState:GetPlayerName`, health, distance) + player-targeted Server RPC actions (teleport to/bring/heal/revive/drop/Joker/prop/launch/bonk) and team toggles (AUTO REVIVE, AUTO HEAL, Revive All, Heal All, Bring All). Rate-limited. |
+| `OutlawMenu/Scripts/Players.lua` | PLAYERS tab (v0.5.11, expanded v0.5.12): co-op session player list (names via `PlayerState:GetPlayerName`, health, distance) + player-targeted Server RPC actions (teleport to/bring/heal/revive/freeze/low gravity/speed/voodoo/shroom/clear buffs/launch/spin/bonk/big bonk/drop gold-souls-uranium/Joker/prop/gift pack/spawn boss/explosion FX) and team toggles (AUTO REVIVE, AUTO HEAL, Revive All, Heal All, Bring All, Freeze All, Gift Gold to All, Clear Buffs All). Rate-limited; rejects (0,0,*) target positions. |
 | `OutlawMenu/Scripts/Cheats.lua` | COMBAT toggles/actions, movement/character values, fast re-apply tick, reset-all. |
 | `OutlawMenu/Scripts/Noclip.lua` | Free-camera Noclip and Combat Noclip (frame-synced camera-look flight). |
 | `OutlawMenu/Scripts/Aimbot.lua` | Aim assist, All Crits, Ricochet Auto-Aim, Bow Homing probe, ESP. |

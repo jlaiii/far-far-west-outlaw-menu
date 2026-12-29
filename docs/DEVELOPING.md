@@ -292,15 +292,26 @@ Example: add a small "MyFeature" panel on an existing tab.
   `F_SetActorLocRot_Server(TargetPawn, loc, rot)` moves another player (bring,
   launch); `F_HealPlayer_Server(TargetPS, amount, ownPS, true)` heals another
   player; `F_RevivePlayer(Ghost)` is itself a Server RPC — call it only on
-  your own PlayerState with the downed ghost; `F_DamageActor_Server(TargetPawn,
+  your own PlayerState with the downed ghost;   `F_DamageActor_Server(TargetPawn,
   dmg, ownPawn, BP_DamageType_Melee_C, 0, sourceLoc)` is the "BONK" prank;
   `F_SpawnActor_Server` / `F_SpawnJoker_Server` spawn pickups/props at the
-  target. Calling a Server RPC on another player's PlayerState/pawn is dropped
-  by the engine (`No owning connection for actor ...`). Rate-limit everything:
-  spamming remote `F_SetActorLocRot_Server` (6 launches in 3 s) crashed the
-  game in the 2026-12-29 live test. Ghost linking on a guest uses the pawn's
-  `localPlayerState`/`PlayerState` field (`BP_PlayerGhost_C.PlayerState` is
-  populated once downed).
+  target; `F_AddBuff_Server(TargetPawn, ownPawn, UO_Buff_*_C)` / `F_RemoveBuff_Server`
+  apply/clear player buffs (PlayerFrozen 3 s, LowGravityField 3.5 s,
+  Speed_VeryFast_Lasting 1 s, Voodoo 10 s, Shroom 1 s — all
+  `canBeAppliedToPlayer=true`; replicated in `BP_Manager_Buffs_C.BuffList`);
+  `F_SetActorRot_Server(TargetPawn, rot)` spins; `F_Activate_Location_Server`
+  with `Target=BP_BossSpawner_C` spawns the boss at the target;
+  `F_Explosion_Server(FName('explosionIce2_BreakFreeze_Large'), loc, ownPawn)`
+  plays explosion FX. Calling a Server RPC on another player's
+  PlayerState/pawn is dropped by the engine (`No owning connection for actor
+  ...`). Rate-limit everything: spamming remote `F_SetActorLocRot_Server`
+  (6 launches in 3 s) crashed the game in the 2026-12-29 live test; also
+  reject `(0, 0, *)` pawn locations (`locationOf` guard) so a loading/stale
+  pawn is never sent to the map origin. Removed after live tests:
+  `F_AddImpulse_Server` (no pawn movement), 9999-damage "knockout"
+  (per-hit damage cap ~25), and LAUNCH ALL (origin bug). Ghost linking on a
+  guest uses the pawn's `localPlayerState`/`PlayerState` field
+  (`BP_PlayerGhost_C.PlayerState` is populated once downed).
 - **Some values are reset by the game every frame.** The camera eases
   `CineCamera.FieldOfView` back toward 110, and time dilation / No Spell
   Cooldown / Infinite Ammo need constant re-application: that is what

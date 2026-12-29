@@ -1,5 +1,39 @@
 # Outlaw Menu changelog
 
+## 0.5.12 — 2026-12-29
+
+Expands the **PLAYERS** tab with player buffs, more pranks/gifts and more team controls; live-verified as a guest in 4-player co-op sessions. Source on GitHub `main`; packaged as GitHub Release `v0.5.12`.
+
+### New / changed — PLAYERS tab (`Players.lua`, `main.lua`)
+
+- **Player buffs** via own-PS `F_AddBuff_Server(TargetPawn, ownPawn, UO_Buff_*_C)` and `F_RemoveBuff_Server(TargetPawn, BuffClass)`:
+  - **FREEZE (3s)** — `UO_Buff_PlayerFrozen_C` (ice material; replicated `BP_Manager_Buffs_C.BuffList.Items` went `n=0 -> n=1` on the guest).
+  - **LOW GRAVITY (3.5s)** — `UO_Buff_LowGravityField_C`.
+  - **SPEED BOOST (1s, Speed 1024)** — `UO_Buff_Speed_VeryFast_Lasting_C`.
+  - **VOODOO CURSE (10s)** — `UO_Buff_Voodoo_C`.
+  - **SHROOM TRIP (1s)** — `UO_Buff_Shroom_C`.
+  - **CLEAR BUFFS** — removes the five player buffs from the target (`removed=5 errors=none` live).
+- **New pranks / gifts:**
+  - **BIG BONK -50** — `F_DamageActor_Server` with 50 (the game caps per-hit damage around 25; a 9999 test only removed 25 HP).
+  - **SPIN 180** — `F_SetActorRot_Server(TargetPawn, yaw + 180)`.
+  - **DROP URANIUM** — 3 `BP_Pickable_Fuel_C` pickups around the target.
+  - **GIFT PACK** — 2× Gold + 2× Souls + 2× Uranium pickups plus the selected Joker pickup (mission only).
+  - **SPAWN BOSS ON PLAYER (mission)** — own PS `F_Activate_Location_Server(Target=live BP_BossSpawner_C, Location=target position, Owner=ownPawn, 0, nil)` (fallback `F_Activate_Server`).
+  - **EXPLOSION FX** — `F_Explosion_Server(FName('explosionIce2_BreakFreeze_Large'), targetPos, ownPawn)` (name from `UO_Buff_FrozenShatter_C.shatterExplosionName`).
+- **Team controls (8 buttons):** AUTO REVIVE, AUTO HEAL, REVIVE ALL, HEAL ALL, BRING ALL TO ME, **FREEZE ALL (PRANK)**, **GIFT GOLD TO ALL**, **CLEAR BUFFS ALL**. Team actions now log their counts.
+- **UI:** PLAYERS right panel is a **3-column × 8-row grid** (22 buttons, font 10, 32 px high); left panel = player rows + 2×4 TEAM grid; verified at 2560×1440.
+- **Safety / limits:** `locationOf()` rejects `(0, 0, *)` and out-of-range positions after `LAUNCH ALL` sent two friends to the map origin when their pawns briefly read `(0, 0, 0)`. **Removed after live tests:** `PUSH` (`F_AddImpulse_Server` produced no pawn movement), `KNOCK OUT` (9999 damage only removed ~25 HP), `LAUNCH ALL` (origin bug). Cooldowns added for every new action (spin 0.4 s; freeze/low gravity/speed/shroom 1 s; voodoo/gift/explosion 1.5 s; boss 3 s; freeze/gift/clear-buffs-all 2 s).
+- `VERSION = '0.5.12'`; README / `docs/REFERENCE.md` / AGENTS / DEVELOPING / TESTING / `docs/index.html` / `release/README-FIRST.txt` updated.
+
+### Verified live (v0.5.12 dev build + DevTest, co-op as GUEST, 2026-12-29 04:09–04:21 local)
+
+- **Lua syntax:** all 18 `OutlawMenu/Scripts/*.lua` + `tools/DevTest.lua` pass `tools/check_lua.py`.
+- **Startup:** `Outlaw Menu v0.5.12 loaded: 14 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.`; no module load errors.
+- **L_Map_Desert (4 players: Cucumis, Vicora, xBLACKxFEETx, local 41):** `buff frozen/lowGravity/speedBoost/voodoo/shroom applied to Cucumis via F_AddBuff_Server (pawn:ok)`; `BP_Manager_Buffs_C.BuffList` Items `n=0 -> n=1` immediately after single freeze and `n=2` with two active buffs (replicated to guest); `clear buffs Cucumis removed=5 errors=none`; `explosion FX ... at Cucumis`; `boss spawner activated on Cucumis via location:ok`; `spin Cucumis yaw=335`; `dropped 3 Uranium at Cucumis`; `gift pack at Cucumis: gold=2 souls=2 uranium=2, Joker "ACID MASTERY"`; `bonk Vant_vortex`/`bonk Cucumis -10 hp`; auto-heal (user toggled ON) healed `xBLACKxFEETx +7` repeatedly while damaged.
+- **L_Lobby (3 players: Masimus, Mifidron, local 41):** user + DevTest exercised BONK -10, GIFT PACK (×5, `gold=2 souls=2 uranium=2`), EXPLOSION FX, SHROOM TRIP, VOODOO CURSE, DROP SOULS/GOLD/URANIUM, FREEZE (BuffList `n=2`), CLEAR BUFFS (`removed=5`), BRING ALL TO ME (`move bringAll Masimus at (418.8,10725.8,174.0)`, `Mifidron at (505.9,10703.2,174.0)`); PLAYERS tab screenshot at 2560×1440 shows all 22 actions + 8 team buttons readable.
+- **Negative results / fixes:** `PUSH` moved nothing; `KNOCK OUT` 9999 dmg only removed 25 HP (auto-heal +25); `LAUNCH ALL` read two pawns as `(0,0,0)` and sent them to `(0,0,280)` (pawns recovered) → removed + origin guard added; `BRING ALL` after the guard moved both friends to valid points.
+- **Cleanup:** live `OutlawMenu` replaced with clean v0.5.12 (18 scripts, no DevTest/test-command/config; clean v0.5.11 backup at `%TEMP%\ffw-mod-clean-v0511`); saves backed up to `%TEMP%\ffw-save-pre-v0512` and left as played; running game left open.
+
 ## 0.5.11 — 2026-12-29
 
 Adds the **PLAYERS** tab (14th tab): co-op session player list and player-targeted actions plus team toggles, all through Server RPCs on your own PlayerState so the host processes them and everyone sees the result. Live-verified as a guest in several friends' missions. Source on GitHub `main`; packaged as GitHub Release `v0.5.11`.

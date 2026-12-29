@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Client-side cheats for offline play and co-op with friends (host or guest).
 -- Use online only with friends in their lobby. See README.md for details.
-local VERSION = '0.5.11'
+local VERSION = '0.5.12'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -1242,7 +1242,7 @@ local function start()
             local gap = 14
             local rx = cx + leftW + gap
             local rightW = cw - leftW - gap
-            local panelH = 520
+            local panelH = 540
             local innerL = leftW - 28
             local innerR = rightW - 28
             panel(cx, 100, leftW, panelH)
@@ -1276,26 +1276,30 @@ local function start()
                     cx + 14, 336, innerL, 11, pl.isHost and '#7BC47F' or '#E2B969', { wrap = true, height = 30 })
                 text('Actions go through your PlayerState Server RPCs - the host processes them and every player sees the result.',
                     cx + 14, 364, innerL, 11, '#BCB1A3', { wrap = true, height = 44 })
-                text('TEAM', cx + 14, 412, 80, 13, '#E2B969')
+                text('TEAM', cx + 14, 406, 80, 13, '#E2B969')
                 local teamBtnW = math.floor((innerL - 8) / 2)
                 local autoReviveOn = pl.autoRevive == true
                 local autoHealOn = pl.autoHeal == true
-                std('team-auto-revive', 'AUTO REVIVE: ' .. (autoReviveOn and 'ON' or 'OFF'),
-                    cx + 14, 436, teamBtnW, 36, 'playerTeam', 'autoRevive', true, autoReviveOn, 11,
-                    autoReviveOn and '#B48B49' or '#44363B')
-                std('team-auto-heal', 'AUTO HEAL: ' .. (autoHealOn and 'ON' or 'OFF'),
-                    cx + 14 + teamBtnW + 8, 436, teamBtnW, 36, 'playerTeam', 'autoHeal', true, autoHealOn, 11,
-                    autoHealOn and '#B48B49' or '#44363B')
-                std('team-revive-all', 'REVIVE ALL', cx + 14, 478, teamBtnW, 36, 'playerTeam', 'reviveAll',
-                    pl.hasOtherPlayers == true, false, 11, '#44363B')
-                std('team-heal-all', 'HEAL ALL', cx + 14 + teamBtnW + 8, 478, teamBtnW, 36, 'playerTeam', 'healAll',
-                    pl.hasOtherPlayers == true, false, 11, '#44363B')
-                std('team-bring-all', 'BRING ALL TO ME', cx + 14, 520, innerL, 36, 'playerTeam', 'bringAll',
-                    pl.hasOtherPlayers == true, false, 11, '#44363B')
+                local teamDisabled = pl.hasOtherPlayers ~= true
+                local function teamButton(id, caption, col, row, teamId, selected, enabled, color)
+                    std('team-' .. id, caption, cx + 14 + col * (teamBtnW + 8), 428 + row * 36,
+                        teamBtnW, 30, 'playerTeam', teamId, enabled == true, selected == true, 10,
+                        color or '#44363B')
+                end
+                teamButton('auto-revive', 'AUTO REVIVE: ' .. (autoReviveOn and 'ON' or 'OFF'), 0, 0,
+                    'autoRevive', autoReviveOn, true, autoReviveOn and '#B48B49' or '#44363B')
+                teamButton('auto-heal', 'AUTO HEAL: ' .. (autoHealOn and 'ON' or 'OFF'), 1, 0,
+                    'autoHeal', autoHealOn, true, autoHealOn and '#B48B49' or '#44363B')
+                teamButton('revive-all', 'REVIVE ALL', 0, 1, 'reviveAll', false, not teamDisabled)
+                teamButton('heal-all', 'HEAL ALL', 1, 1, 'healAll', false, not teamDisabled)
+                teamButton('bring-all', 'BRING ALL TO ME', 0, 2, 'bringAll', false, not teamDisabled)
+                teamButton('freeze-all', 'FREEZE ALL (PRANK)', 1, 2, 'freezeAll', false, not teamDisabled, '#5A3C2F')
+                teamButton('gift-all', 'GIFT GOLD TO ALL', 0, 3, 'giftAll', false, not teamDisabled)
+                teamButton('clear-buffs-all', 'CLEAR BUFFS ALL', 1, 3, 'clearBuffsAll', false, not teamDisabled)
                 text(string.format('Auto-revive %s  Auto-heal %s  Revives %d  Heals %d',
                     autoReviveOn and 'ON' or 'OFF', autoHealOn and 'ON' or 'OFF',
                     tonumber(pl.revives) or 0, tonumber(pl.heals) or 0),
-                    cx + 14, 564, innerL, 11, '#BCB1A3')
+                    cx + 14, 578, innerL, 11, '#BCB1A3')
             end
 
             panel(rx, 100, rightW, panelH)
@@ -1334,36 +1338,51 @@ local function start()
                     and (selected.health == nil or selected.maxHealth == nil or selected.health < selected.maxHealth)
                 local canRevive = notSelf and selected.revivable == true
                 local canGift = notSelf and hasPawn
+                local canBuff = canGift and selected.status ~= 'down'
+                local canBoss = canGift and pl.inMission == true
                 local jstate = m.jokers
                 local canJoker = canGift and jstate ~= nil and jstate.available ~= false
                     and type(jstate.selected) == 'table' and type(jstate.selected.rarity) == 'number'
-                local colW = math.floor((innerR - 10) / 2)
-                local ry = 244
+                local colW = math.floor((innerR - 16) / 3)
+                local ry = 232
                 local function playerButton(id, caption, col, row, actionId, enabled, color)
-                    std('player-' .. id, caption, rx + 14 + col * (colW + 10), ry + row * 48, colW, 40,
-                        'playerAction', { id = actionId, key = selected.key }, enabled == true, false, 12,
+                    std('player-' .. id, caption, rx + 14 + col * (colW + 8), ry + row * 38, colW, 32,
+                        'playerAction', { id = actionId, key = selected.key }, enabled == true, false, 10,
                         color or '#44363B')
                 end
-                playerButton('teleport', 'TELEPORT TO PLAYER', 0, 0, 'teleport', canMove, '#44363B')
-                playerButton('bring', 'BRING PLAYER TO ME', 1, 0, 'bring', canMove, '#44363B')
-                playerButton('heal', 'HEAL TO FULL', 0, 1, 'heal', canHeal, '#44363B')
-                playerButton('revive', 'REVIVE PLAYER', 1, 1, 'revive', canRevive,
-                    canRevive and '#B48B49' or '#44363B')
-                playerButton('gold', 'DROP GOLD AT PLAYER', 0, 2, 'dropGold', canGift, '#44363B')
-                playerButton('souls', 'DROP SOULS AT PLAYER', 1, 2, 'dropSouls', canGift, '#44363B')
-                playerButton('joker', 'DROP SELECTED JOKER', 0, 3, 'spawnJoker', canJoker, '#44363B')
-                playerButton('prop', 'SPAWN PROP ON PLAYER', 1, 3, 'spawnProp', canGift, '#44363B')
-                playerButton('launch', 'LAUNCH PLAYER UP (PRANK)', 0, 4, 'launch', canMove, '#5A3C2F')
-                playerButton('bonk', 'BONK (PRANK -10 HP)', 1, 4, 'bonk', canMove, '#5A3C2F')
+                playerButton('teleport', 'TELEPORT TO', 0, 0, 'teleport', canMove)
+                playerButton('bring', 'BRING TO ME', 1, 0, 'bring', canMove)
+                playerButton('heal', 'HEAL TO FULL', 2, 0, 'heal', canHeal)
+                playerButton('revive', 'REVIVE', 0, 1, 'revive', canRevive, canRevive and '#B48B49' or '#44363B')
+                playerButton('freeze', 'FREEZE (3s)', 1, 1, 'freeze', canBuff, '#5A3C2F')
+                playerButton('clearbuffs', 'CLEAR BUFFS', 2, 1, 'clearBuffs', canBuff)
+                playerButton('lowgravity', 'LOW GRAVITY', 0, 2, 'lowGravity', canBuff)
+                playerButton('speed', 'SPEED BOOST', 1, 2, 'speedBoost', canBuff)
+                playerButton('voodoo', 'VOODOO CURSE', 2, 2, 'voodoo', canBuff, '#5A3C2F')
+                playerButton('shroom', 'SHROOM TRIP', 0, 3, 'shroom', canBuff, '#5A3C2F')
+                playerButton('bonk', 'BONK -10', 1, 3, 'bonk', canMove, '#5A3C2F')
+                playerButton('bigbonk', 'BIG BONK -50', 2, 3, 'bigBonk', canMove, '#5A3C2F')
+                playerButton('launch', 'LAUNCH UP', 0, 4, 'launch', canMove, '#5A3C2F')
+                playerButton('spin', 'SPIN 180', 1, 4, 'spin', canMove, '#5A3C2F')
+                playerButton('prop', 'SPAWN PROP', 2, 4, 'spawnProp', canGift)
+                playerButton('joker', 'DROP JOKER', 0, 5, 'spawnJoker', canJoker)
+                playerButton('gold', 'DROP GOLD', 1, 5, 'dropGold', canGift)
+                playerButton('souls', 'DROP SOULS', 2, 5, 'dropSouls', canGift)
+                playerButton('uranium', 'DROP URANIUM', 0, 6, 'dropUranium', canGift)
+                playerButton('gift', 'GIFT PACK', 1, 6, 'gift', canGift)
+                playerButton('boss', 'SPAWN BOSS', 2, 6, 'boss', canBoss, canBoss and '#5A3C2F' or '#44363B')
+                playerButton('explosion', 'EXPLOSION FX', 0, 7, 'explosion', canGift, '#5A3C2F')
                 local hint = ''
                 if selected.isLocal then
                     hint = 'Select a friend to unlock the player actions.'
                 elseif not hasPawn then
                     hint = tostring(selected.name) .. ' has no active character right now.'
+                elseif not pl.inMission then
+                    hint = 'Boss spawn is mission-only. Buffs, pranks and gifts work anywhere.'
                 end
-                text(hint, rx + 14, 492, innerR, 11, '#E2B969', { wrap = true, height = 18 })
-                text('TELEPORT TO PLAYER puts you next to them. BRING, HEAL, REVIVE, DROP, JOKER, PROP, LAUNCH and BONK send requests through your PlayerState Server RPCs - the host processes them and every player sees the result. Presses are rate-limited so rapid clicks cannot flood the host.',
-                    rx + 14, 518, innerR, 11, '#BCB1A3', { wrap = true, height = 56 })
+                text(hint, rx + 14, 540, innerR, 10, '#E2B969', { wrap = true, height = 16 })
+                text('All actions use Server RPCs on YOUR PlayerState, so the host processes them and every player sees the result. Presses are rate-limited. Freeze/Low Gravity/Speed/Voodoo/Shroom apply the game\'s own player buffs (CLEAR BUFFS removes them); SPAWN BOSS uses your mission\'s boss spawner at their position; GIFT PACK drops Gold, Souls, Uranium and the selected Joker pickup at them.',
+                    rx + 14, 560, innerR, 10, '#BCB1A3', { wrap = true, height = 66 })
             end
 
         elseif activeTab == 'props' then

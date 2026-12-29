@@ -1,5 +1,5 @@
 ====================================================================
- OUTLAW MENU v0.5.11  -  Far Far West
+ OUTLAW MENU v0.5.12  -  Far Far West
  Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
 ====================================================================
 
@@ -78,14 +78,18 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
     1/2/5/10), then DROP LOOP: ON. It drops the real in-game pickups on
     the ground around you and the game picks them up (nothing is added
     straight to your totals). Mission only; stops when you leave.
-  - PLAYERS (v0.5.11): co-op session player list (names, health, distance).
+  - PLAYERS (v0.5.12): co-op session player list (names, health, distance).
     Select a friend: TELEPORT TO PLAYER, BRING PLAYER TO ME, HEAL TO FULL,
-    REVIVE PLAYER, DROP GOLD, DROP SOULS, DROP SELECTED JOKER, SPAWN PROP ON
-    PLAYER, LAUNCH PLAYER UP (prank), BONK (prank -10 HP). Team controls:
-    AUTO REVIVE toggle, AUTO HEAL toggle, REVIVE ALL, HEAL ALL, BRING ALL TO
-    ME. Actions use Server RPCs on your own PlayerState, so the host processes
-    them and all players see the result (works as host or guest; verified as
-    a guest). Actions are rate-limited so rapid clicks cannot flood the host.
+    REVIVE PLAYER, FREEZE (3s), CLEAR BUFFS, LOW GRAVITY, SPEED BOOST, VOODOO
+    CURSE, SHROOM TRIP, LAUNCH UP, SPIN 180, BONK -10, BIG BONK -50, DROP GOLD,
+    DROP SOULS, DROP URANIUM, DROP SELECTED JOKER, GIFT PACK (gold+souls+
+    uranium+Joker), SPAWN PROP ON PLAYER, SPAWN BOSS ON PLAYER (mission),
+    EXPLOSION FX. Team controls: AUTO REVIVE toggle, AUTO HEAL toggle, REVIVE
+    ALL, HEAL ALL, BRING ALL TO ME, FREEZE ALL (prank), GIFT GOLD TO ALL, CLEAR
+    BUFFS ALL. Actions use Server RPCs on your own PlayerState, so the host
+    processes them and all players see the result (works as host or guest;
+    verified as a guest). Actions are rate-limited so rapid clicks cannot
+    flood the host.
   - PROPS: 14-prop spawner with navigation, quick spawn and clear.
   - TELEPORT: Teleport to Look (default key J, rebindable), Teleport to
     Objective and Teleport to Boss in missions.

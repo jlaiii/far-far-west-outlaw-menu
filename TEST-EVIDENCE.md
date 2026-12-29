@@ -1,3 +1,54 @@
+# Outlaw Menu v0.5.12 — test evidence
+
+**Date:** 29 December 2026  
+**Mod:** Outlaw Menu v0.5.12 (source on GitHub `main`; GitHub Release v0.5.12)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Scope:** PLAYERS tab expansion — player buffs (Freeze / Low Gravity / Speed Boost / Voodoo / Shroom / Clear Buffs), Big Bonk, Spin 180, Drop Uranium, Gift Pack, Spawn Boss on Player, Explosion FX, team Freeze All / Gift Gold All / Clear Buffs All; 3-column action grid; origin location guard; removed dead/risky actions.
+
+## Results summary (v0.5.12)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 18 `OutlawMenu/Scripts/*.lua` + `tools/DevTest.lua` pass `tools/check_lua.py`. |
+| Startup log | **Pass** — `Outlaw Menu v0.5.12 loaded: 14 tabs, ... mission controls, players, teleport, ...`; no module errors. |
+| Buffs (as guest) | **Pass** — `buff frozen/lowGravity/speedBoost/voodoo/shroom applied to <name> via F_AddBuff_Server (pawn:ok)`; `BP_Manager_Buffs_C.BuffList.Items` (`instinfo:BP_Manager_Buffs_C|BuffList`) went `n=0 -> n=1` immediately after `freeze` and `n=2` with two active buffs (buff list is replicated from host); `clear buffs <name> removed=5 errors=none`. Player-applicable CDO buffs confirmed: PlayerFrozen 3s, LowGravityField 3.5s, Speed_VeryFast_Lasting 1s (Speed 1024), Voodoo 10s, Shroom 1s (all `canBeAppliedToPlayer=true`). |
+| New pranks/gifts | **Pass** — `gift pack at Masimus: gold=2 souls=2 uranium=2` (lobby, ×5 from user clicks) and `gift pack at Cucumis: gold=2 souls=2 uranium=2, Joker "ACID MASTERY"` (mission); `dropped 3 Uranium at Cucumis`; `explosion FX explosionIce2_BreakFreeze_Large at Cucumis/Masimus`; `boss spawner activated on Cucumis via location:ok` (`L_Map_Desert`, live `BP_BossSpawner_C`); `spin Cucumis yaw=335`; `bonk ... -10 hp` (Masimus/Cucumis/Vant_vortex). |
+| Team controls | **Pass** — FREEZE ALL applied to 3 friends (`L_Map_Desert`: 3× `buff frozen applied ... (pawn:ok)`); GIFT GOLD TO ALL / BRING ALL TO ME / CLEAR BUFFS ALL wired and logged; BRING ALL moved `Masimus` to `(418.8, 10725.8, 174.0)` and `Mifidron` to `(505.9, 10703.2, 174.0)` in `L_Lobby`; `clear buffs`/`auto-heal` verified in earlier v0.5.11 session (auto-heal healed xBLACKxFEETx +7 repeatedly at 04:15). |
+| UI layout | **Pass** — 2560×1440 screenshot of PLAYERS tab in a 3-player saloon: 14-tab bar fits (font 10), left player rows + 8 TEAM buttons, right selected player + 22 buttons in 3×8 grid, bottom message bar (`Gift pack dropped at Masimus ...`). |
+| Negative findings / removals | `F_AddImpulse_Server` ("PUSH") produced no pawn movement; 9999-damage "KNOCK OUT" only removed ~25 HP (per-hit damage cap; auto-heal +25) — both removed. `LAUNCH ALL` read two pawns as `(0,0,0)` and sent them to `(0,0,280)` (they recovered; `players` briefly showed status=none) — removed; `locationOf()` now rejects `(0,0,*)` and coordinates >1e6. |
+| Live sessions | **Pass (guest)** — 04:14–04:16 `L_Map_Desert` host xBLACKxFEETx (4 players: Cucumis, Vicora, xBLACKxFEETx, 41); 04:18–04:20 `L_Lobby` host Mifidron (3 players: Masimus, Mifidron, 41). Host-side use not separately live-tested (Server RPCs on local PlayerState). |
+| Cleanup | **Pass** — live `OutlawMenu` = clean v0.5.12 (18 scripts, no `DevTest.lua`/`test-command.txt`/`config.txt`; clean v0.5.11 backup at `%TEMP%\ffw-mod-clean-v0511`); saves backed up to `%TEMP%\ffw-save-pre-v0512` and left as played; running game left open. |
+
+### Key live log lines (2026-12-29 04:14–04:21 local)
+
+```
+04:14:38 [Lua] [OutlawMenu] [Players] buff frozen applied to Cucumis via F_AddBuff_Server (pawn:ok)
+04:14:41 [Lua] [OutlawMenu] DIAG instinfo val Items=<array n=0>
+04:15:35 [Lua] [OutlawMenu] [Players] buff frozen applied to Cucumis via F_AddBuff_Server (pawn:ok)
+04:15:35 [Lua] [OutlawMenu] DIAG instinfo val Items=<array n=1>
+04:14:50 [Lua] [OutlawMenu] [Players] clear buffs Cucumis removed=5 errors=none
+04:15:41 [Lua] [OutlawMenu] [Players] explosion FX explosionIce2_BreakFreeze_Large at Cucumis
+04:15:52 [Lua] [OutlawMenu] [Players] boss spawner activated on Cucumis via location:ok
+04:15:59 [Lua] [OutlawMenu] [Players] bonk Cucumis -9999 hp via F_DamageActor_Server
+04:15:59 [Lua] [OutlawMenu] [Players] heal Cucumis +25 via F_HealPlayer_Server
+04:16:10 [Lua] [OutlawMenu] [Players] buff frozen applied to Cucumis via F_AddBuff_Server (pawn:ok)
+04:16:10 [Lua] [OutlawMenu] [Players] buff frozen applied to Vicora via F_AddBuff_Server (pawn:ok)
+04:16:10 [Lua] [OutlawMenu] [Players] buff frozen applied to xBLACKxFEETx via F_AddBuff_Server (pawn:ok)
+04:16:18 [Lua] [OutlawMenu] [Players] move launchAll Cucumis via F_SetActorLocRot_Server at (0.0,0.0,280.0)
+04:19:14 [Lua] [OutlawMenu] [Players] explosion FX explosionIce2_BreakFreeze_Large at Masimus
+04:19:22 [Lua] [OutlawMenu] [Players] buff shroom applied to Masimus via F_AddBuff_Server (pawn:ok)
+04:19:26 [Lua] [OutlawMenu] [Players] buff voodoo applied to Masimus via F_AddBuff_Server (pawn:ok)
+04:19:33 [Lua] [OutlawMenu] [Players] dropped 3 Uranium at Masimus
+04:19:33 [Lua] [OutlawMenu] [Players] gift pack at Masimus: gold=2 souls=2 uranium=2
+04:20:22 [Lua] [OutlawMenu] [Players] move bringAll Masimus via F_SetActorLocRot_Server at (418.8,10725.8,174.0)
+04:20:22 [Lua] [OutlawMenu] [Players] move bringAll Mifidron via F_SetActorLocRot_Server at (505.9,10703.2,174.0)
+04:20:25 [Lua] [OutlawMenu] [Players] buff frozen applied to Masimus via F_AddBuff_Server (pawn:ok)
+04:20:26 [Lua] [OutlawMenu] [Players] clear buffs Masimus removed=5 errors=none
+```
+
+---
+
 # Outlaw Menu v0.5.11 — test evidence
 
 **Date:** 29 December 2026  
