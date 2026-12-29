@@ -1,3 +1,35 @@
+# Outlaw Menu v0.5.9 — test evidence
+
+**Date:** 29 December 2026  
+**Mod:** Outlaw Menu v0.5.9 (source update on GitHub `main`, not packaged as a release)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Scope:** new 13th **ABOUT** tab (mod summary, GitHub + website links, author jlaiii, made-with-AI note, disclaimer) and the GitHub Pages website in `docs/` (plus repo About/homepage links).
+
+## Results summary (v0.5.9)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 17 `OutlawMenu/Scripts/*.lua` and `tools/DevTest.lua` passed `tools/check_lua.py` after the final edits. |
+| ABOUT tab render (offline saloon, dev build, 2560×1440) | **Pass** — startup log `Outlaw Menu v0.5.9 loaded: 13 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.`; `tab:about` → `action tab value=about` / `DevTest tab activeTab=about`; `STATE menu activeTab=about visible=true captureKey=false message= messageIsError=false moduleLoadErrors=none ...`. 13 tab buttons fit the tab bar (font 11) with ABOUT highlighted; all five panels (OUTLAW MENU summary, MADE WITH AI, LINKS, PROJECT, FAN PROJECT / DISCLAIMER) are readable with no overlap or clipping. Screenshot `docs/screenshots/tab-about.jpg` (2560×1440 JPEG q85, 213,590 bytes; repo copy `screenshots/tab-about.jpg`). |
+| ABOUT tab content | **Pass** — shows `github.com/jlaiii/far-far-west-outlaw-menu`, `jlaiii.github.io/far-far-west-outlaw-menu`, `jlaiii - github.com/jlaiii`, "DeepSeek" / "OMP", "Everything here - the mod code, docs and this menu - was built with AI", and the fan-project disclaimer. |
+| Startup log / tab count | **Pass** — `Outlaw Menu v0.5.9 loaded. Insert or F8 opens the menu.` then `Outlaw Menu v0.5.9 loaded: 13 tabs, ...`; no `[OutlawMenu] ERROR` lines. |
+| GitHub Pages site (local preview, headless Chromium) | **Pass** — desktop 1365×768 and mobile 390×844: title `Outlaw Menu — Far Far West mod menu`, 13 feature cards, 6 gallery shots, 13/13 images loaded after scroll; sections (hero, features, showcase, install, about, footer) render; mobile `document.documentElement.scrollWidth == window.innerWidth == 390` after fixing the hero/particle overflow; nav/section highlighting, reveal animations, counters and gallery rotation work. Files: `docs/index.html`, `styles.css`, `script.js`, `site-img/*.jpg`, `.nojekyll`. |
+| Clean up / restore | **Pass** — live `OutlawMenu` restored from `%TEMP%\ffw-mod-clean-v057-b` (20 files, 17 scripts, no `DevTest.lua`, `test-command.txt` or `config.txt`); game closed. No save files were written in this round (menu opened and tab switched only). |
+
+### Details from the live dev log (2026-12-29 02:50–02:56 local)
+
+```
+02:50:38 [Lua] [OutlawMenu] Outlaw Menu v0.5.9 loaded. Insert or F8 opens the menu.
+02:50:38 [Lua] [OutlawMenu] Outlaw Menu v0.5.9 loaded: 13 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.
+02:52:56 [Lua] [OutlawMenu] DevTest auto-opened the menu in BP_Player_Lobby_C /Game/Levels/L_Lobby.L_Lobby:PersistentLevel.BP_Player_Lobby_C_2147479819
+02:53:54 [Lua] [OutlawMenu] action tab value=about
+02:53:54 [Lua] [OutlawMenu] DevTest tab activeTab=about
+02:53:56 [Lua] [OutlawMenu] STATE menu activeTab=about visible=true captureKey=false message= messageIsError=false moduleLoadErrors=none
+```
+
+---
+
 # Outlaw Menu v0.5.8 — test evidence
 
 **Date:** 29 December 2026  

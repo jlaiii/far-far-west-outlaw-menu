@@ -4,7 +4,8 @@ An in-game tabbed mod menu for **Far Far West** with Gold/Souls and resource pre
 
 ![Outlaw Menu](screenshots/tab-resources.jpg)
 
-- **Version:** 0.5.8 (source on GitHub; latest packaged release is v0.5.7)
+- **Version:** 0.5.9 (source on GitHub; latest packaged release is v0.5.7)
+- **Website:** [jlaiii.github.io/far-far-west-outlaw-menu](https://jlaiii.github.io/far-far-west-outlaw-menu/) (GitHub Pages — screenshots, features, quick start)
 - **Tested game build:** Far Far West **0.4.0.2 — CL 5353 — Steam build 27610343** (Unreal Engine 5.8.4)
 - **Type:** UE4SS Lua mod
 - **Loader used for testing:** UE4SS v3.0.1-1183 with the Far Far West 0.4.0.2 signature set
@@ -15,9 +16,9 @@ An in-game tabbed mod menu for **Far Far West** with Gold/Souls and resource pre
 
 ## Features
 
-The menu has twelve tabs: **RESOURCES, PROGRESS, JOKERS, COMBAT, AIM & ESP, MOVEMENT, CHARACTER, WORLD, MISSION, PROPS, TELEPORT, SETTINGS**. The original v0.1.0/v0.2.0/v0.3.0 features are preserved, the Nexus 145/149/150 feature sets are combined where the 0.4.0.2 build exposes working mechanics, and the game's built-in cheat-menu features are reimplemented in their proper categories (COMBAT, PROGRESS, WORLD, MISSION). See [Built-in cheat-menu features](#built-in-cheat-menu-features).
+The menu has thirteen tabs: **RESOURCES, PROGRESS, JOKERS, COMBAT, AIM & ESP, MOVEMENT, CHARACTER, WORLD, MISSION, PROPS, TELEPORT, SETTINGS, ABOUT**. The original v0.1.0/v0.2.0/v0.3.0 features are preserved, the Nexus 145/149/150 feature sets are combined where the 0.4.0.2 build exposes working mechanics, and the game's built-in cheat-menu features are reimplemented in their proper categories (COMBAT, PROGRESS, WORLD, MISSION). See [Built-in cheat-menu features](#built-in-cheat-menu-features).
 
-Screenshots of every tab are in [`docs/screenshots`](screenshots) (`tab-resources.jpg` through `tab-settings.jpg`).
+Screenshots of every tab are in [`docs/screenshots`](screenshots) (`tab-resources.jpg` through `tab-about.jpg`).
 
 ### RESOURCES
 
@@ -171,6 +172,13 @@ Drops the three in-mission HUD pickups — **Gold**, **Souls** and **Uranium** �
 - **RESET ALL CHEATS** — turns off cheat toggles, restores movement values, resets atmosphere/props/Rainbow Trail and stops storm events.
 - Client-side/offline notes, menu keys, and the version line.
 
+### ABOUT (v0.5.9)
+
+- **About the mod** — a short description of Outlaw Menu (13-tab mod menu for Far Far West 0.4.0.2).
+- **Links** — GitHub (`github.com/jlaiii/far-far-west-outlaw-menu`), website (`jlaiii.github.io/far-far-west-outlaw-menu`) and author (`jlaiii`).
+- **Made with AI** — says plainly that the mod, docs and menu were fully made with AI using **DeepSeek** (DeepSeek Harness, DeepSeek V4.1-Flash) and **OMP** (the coding agent harness), and that this is a test / fun project.
+- **Fan-project disclaimer** — not affiliated with Evil Raptor, Fireshine Games, Nexus Mods or DeepSeek; offline / own hosted session only.
+
 ![Aimbot tab](screenshots/menu-aimbot.jpg)
 
 ![ESP overlay in a mission](screenshots/mission-esp.jpg)
@@ -231,7 +239,7 @@ Back up your saves in `%LOCALAPPDATA%\FarFarWest\Saved\SaveGames` before first u
 | **Shift** (in free-camera Noclip) | Game's own descend key (not used by the mod) |
 | **NOCLIP: ON** (button) | Remove the freecam; your character appears at the camera's current spot and facing |
 | **COMBAT NOCLIP** (MOVEMENT tab) | Toggle flying as your real character with weapons/spells/HUD active |
-| **F8 / Insert** | Open/close Outlaw Menu (12 tabs; see Features) |
+| **F8 / Insert** | Open/close Outlaw Menu (13 tabs; see Features) |
 | **Noclip / Combat Noclip keys** (SETTINGS tab) | Rebind the Noclip toggle or Combat Noclip toggle hotkey |
 | **Teleport key** (TELEPORT tab) | Rebind the Teleport-to-Look hotkey |
 | **RESET ALL CHEATS** (SETTINGS tab) | Reset cheat toggles, movement values, atmosphere, props and Rainbow Trail |
@@ -391,7 +399,7 @@ The file is created the first time you change a key or speed preset. You can als
 - **Built-in cheat-menu features:** verified live in Woodlands/saloon — Finish Objective (`hasFinishedMainObjective=true`), Call Extraction (`BP_TrainExtraction_C` including streamed objective sublevel), Spawn Boss (`BP_BossSpawner_C.F_Activate`, new Cryptic enemies), Spawn Modifier (`modifierMirage` verified; only loaded modifier name discovered on this build, dynamic discovery of other `BP_Modifier_*` classes is implemented), Add 10 Uranium, Start/Stop Storm Event (spawn, `eventRunning=true`, stops/cleans), Reveal Map, End Mission WIN (leaderboard), Return to Saloon, Unlock All Challenges/Difficulties (save writes; backups restored after test), Refill Ammo, Reset Spell Cooldowns, No Spell Cooldown spam, Freeze Enemies, God Mode, Kill All, Teleport Objective/Boss. **Add Disturbance Level** calls the game function but showed no visible effect offline (reported honestly). **End Game LOSE** has no verified loss function/flag, **Reset Save File** is destructive and omitted, and **Open Shader Map** is a developer tool omitted. Lobby shop/journal/list/recording/debug buttons are not gameplay cheats.
 - **Self Revive (v0.5.8):** automatic when the COMBAT toggle is ON (no prompt window, no Y/N keys, no solo time freeze). Verified solo in Woodlands: auto-revived 40 ms after a forced death, health restored to 130/130, 3 s protection applied and cleared (`invincible` true → false), mission continued; also auto-revived a real enemy kill (boss active). Co-op as a client was observed working in the 2026-12-29 user session log (old prompt build); the automatic build was not re-tested in a second live client. Self Revive is a COMBAT toggle, off by default. A failed revive is not retried every tick (logged via `lastError`).
 - Aimbot has no line-of-sight check. Special-class target filters (pigs/bells/gifts) were not observed live in the saloon; weakspot bones were verified for saloon training targets only. In the latest mission run no enemy was inside the aim FOV at the objective/boss areas, so HOLD `targetName` stayed nil; toggles, params and previous v0.2.0 HOLD/ALWAYS mission behavior were retained.
-- Mission testing covered **Woodlands (Easy), offline** only. Other maps, ground-pickup, multiplayer clients and the 760×560 minimum window layout (not visually resized; 12 tabs verified at 2560×1440) are untested. A transient benign log line `[Aimbot] class discovery failed: nil` can appear while ESP is enabled during mission travel; it self-corrects on the next class refresh.
+- Mission testing covered **Woodlands (Easy), offline** only. Other maps, ground-pickup, multiplayer clients and the 760×560 minimum window layout (not visually resized; 13 tabs verified at 2560×1440) are untested. The ABOUT tab (v0.5.9) is text and links only. A transient benign log line `[Aimbot] class discovery failed: nil` can appear while ESP is enabled during mission travel; it self-corrects on the next class refresh.
 - Prop spawning/clearing worked in saloon and Woodlands; the 30-prop cap and multiplayer replication were not exercised. Weather/time presets were verified in saloon and Woodlands with visual screenshots and readbacks; other maps were not tested. Storm Event was tested in Woodlands; saloon honestly says enter a mission first.
 - The menu language is English only (no RU toggle).
 - Gold and Souls can only be set to the four preset amounts shown in the menu (10K, 100K, 1M, 999M); there is no custom-amount entry.
@@ -400,7 +408,7 @@ The file is created the first time you change a key or speed preset. You can als
 
 ## Troubleshooting
 
-- **Menu does not appear:** check that `ue4ss\Mods\OutlawMenu` exists, that UE4SS loaded successfully in `ue4ss\UE4SS.log`, and that the game is the 0.4.0.2 / CL 5353 build. The log should contain `Outlaw Menu v0.5.8 loaded: 12 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.` and `menu key bound: Insert`.
+- **Menu does not appear:** check that `ue4ss\Mods\OutlawMenu` exists, that UE4SS loaded successfully in `ue4ss\UE4SS.log`, and that the game is the 0.4.0.2 / CL 5353 build. The log should contain `Outlaw Menu v0.5.9 loaded: 13 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.` and `menu key bound: Insert`.
 - **Removed from an online session / "The ban hammer has spoken!" / "Connection Lost" while using the drop loop:** that is the game removing your client from someone else's online lobby, not a mod crash (the Far Far West game log shows `kick_received` and `ConnectionLost`; no crash dump is written). The Mission Item Drop Loop spawns pickups with Server RPCs and is meant for offline play or your own hosted session only. v0.5.8+ blocks the loop when you are a guest in someone else's session (the MISSION panel tells you so); on v0.5.7 and earlier, do not use it in a lobby you did not host. The same offline/own-hosted rule applies to the other cheats.
 - **Installer did not find the game / failed:** make sure you extracted the whole ZIP (including `INSTALL-OUTLAW-MENU.bat`, `install-outlaw-menu.ps1` and `ue4ss`), then double-click `INSTALL-OUTLAW-MENU.bat` again. If automatic detection fails, paste the Win64 folder path (the folder containing `FarFarWest-Win64-Shipping.exe`) when prompted. Previous files are backed up in `Win64\OutlawMenu-Backups\`.
 - **Self Revive does nothing / I still die:** make sure **COMBAT → SELF REVIVE: ON**. v0.5.8+ revives automatically — there is no YES/NO prompt or Y/N keys any more. It only triggers in a mission before the DEFEAT leaderboard opens (`hasFinishedMission=false`); if the mission already ended, revive is no longer possible by design.
@@ -440,6 +448,7 @@ Back up `%LOCALAPPDATA%\FarFarWest\Saved\SaveGames` before changing values. The 
 | `screenshots/tab-props.jpg` | **PROPS** - 14-prop spawner, quick spawn, clear |
 | `screenshots/tab-teleport.jpg` | **TELEPORT** - Teleport to Look/J (rebindable), Objective, Boss |
 | `screenshots/tab-settings.jpg` | **SETTINGS** - Noclip and Combat Noclip toggle keybinds, menu keys, Reset All Cheats |
+| `screenshots/tab-about.jpg` | **ABOUT** (v0.5.9) - mod summary, GitHub + website links, author jlaiii, made-with-AI note, disclaimer |
 
 ### Feature screenshots
 
@@ -463,7 +472,7 @@ Back up `%LOCALAPPDATA%\FarFarWest\Saved\SaveGames` before changing values. The 
 | `screenshots/menu-noclip-on.jpg` | Noclip active with the menu open (v0.1.0) |
 | `screenshots/noclip-freecam.jpg` | Noclip freecam view (v0.1.0) |
 
-All 12 `tab-*.jpg` screenshots were re-captured live at 2560×1440 from the v0.5.6 build. In v0.5.7 only the **MISSION** tab changed (new Mission Item Drop Loop panel), so `tab-mission.jpg` was re-captured from the clean v0.5.7 build; the other 11 tab screenshots remain valid because the menu header shows only the game build (`FAR FAR WEST 0.4.0.2`) and no mod version, and the SETTINGS footer no longer shows a version either. In v0.5.8 the COMBAT note text changed (auto Self Revive; God Mode guest reason) but `tab-combat.jpg` was not re-captured — the buttons and layout are unchanged. The old `selfrevive-prompt.jpg` screenshot was removed from the repository because the prompt was removed in v0.5.8. Older feature screenshots from earlier versions remain for preserved features.
+All 12 `tab-*.jpg` screenshots were re-captured live at 2560×1440 from the v0.5.6 build. In v0.5.7 only the **MISSION** tab changed (new Mission Item Drop Loop panel), so `tab-mission.jpg` was re-captured from the clean v0.5.7 build; the other 11 tab screenshots remain valid because the menu header shows only the game build (`FAR FAR WEST 0.4.0.2`) and no mod version, and the SETTINGS footer no longer shows a version either. In v0.5.8 the COMBAT note text changed (auto Self Revive; God Mode guest reason) but `tab-combat.jpg` was not re-captured — the buttons and layout are unchanged. v0.5.9 adds the **ABOUT** tab (`tab-about.jpg`, captured live from the v0.5.9 dev build); the existing 12 tab screenshots are unchanged apart from the extra tab button in the tab bar. The old `selfrevive-prompt.jpg` screenshot was removed from the repository because the prompt was removed in v0.5.8. Older feature screenshots from earlier versions remain for preserved features.
 
 ## Developing, forking and AI agents
 
@@ -480,6 +489,7 @@ To modify the mod: copy `OutlawMenu/` into `ue4ss/Mods/OutlawMenu/` (see `docs/T
 ## Credits and licenses
 
 - **Outlaw Menu code:** MIT, Copyright (c) 2026 jlaiii. See `LICENSE`.
+- **Made with AI:** the mod code, docs, tests and this menu were fully made with AI using **DeepSeek** (DeepSeek Harness, DeepSeek V4.1-Flash) and **OMP** (the coding agent harness). It is a test and fun project, not a commercial product.
 - **CanvasView and MousePanel:** adapted from FFWTools (MIT). See `licenses/FFWTools-MIT.txt`.
 - **JokerData catalog and patterns:** generated from / adapted from FFWTrainer (MIT), https://github.com/ohhhhhhhhha/far-far-west-desktop-trainer. See `licenses/FFWTrainer-MIT.txt` and `THIRD-PARTY-NOTICES.md`.
 - **UE4SS:** MIT, by the [UE4SS team](https://github.com/UE4SS-RE/RE-UE4SS). The WithUE4SS archive contains a UE4SS v3.0.1-1183 runtime. Its license is in `licenses/UE4SS-MIT.txt`.

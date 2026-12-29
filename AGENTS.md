@@ -1,6 +1,6 @@
 # AGENTS.md — Outlaw Menu (Far Far West)
 
-Outlaw Menu is an in-game 12-tab mod menu for **Far Far West 0.4.0.2**
+Outlaw Menu is an in-game 13-tab mod menu for **Far Far West 0.4.0.2**
 (Steam build 27610343, Unreal Engine 5.8.4). It is a **UE4SS Lua mod**:
 plain Lua scripts in `OutlawMenu/Scripts/` (no build step, MIT licensed).
 
@@ -11,7 +11,7 @@ debug, extend or fork the mod. Read it first, then the docs it links to.
 
 | Path | What it is |
 | --- | --- |
-| `OutlawMenu/Scripts/main.lua` | Entry point: menu shell, 12 tabs (draw commands), click routing, actions, hotkeys, runtime loops, startup. |
+| `OutlawMenu/Scripts/main.lua` | Entry point: menu shell, 13 tabs (draw commands), click routing, actions, hotkeys, runtime loops, startup. |
 | `OutlawMenu/Scripts/DropLoop.lua` | Newest feature module (v0.5.7 Mission Item Drop Loop). **Best template for a new module.** |
 | `OutlawMenu/Scripts/Cheats.lua` | COMBAT toggles/actions, movement/character values, fast re-apply tick, reset-all. |
 | `OutlawMenu/Scripts/Noclip.lua` | Free-camera Noclip and Combat Noclip (frame-synced camera-look flight). |
@@ -28,6 +28,7 @@ debug, extend or fork the mod. Read it first, then the docs it links to.
 | `docs/DEVELOPING.md` | Architecture, module contract, step-by-step "add a feature", conventions and pitfalls. |
 | `docs/TESTING.md` | How to install a dev copy, drive the game with DevTest, read the log, clean up. |
 | `README.md` | User manual, plus **"How each feature works"** (the game classes, fields and functions behind every feature). |
+| `docs/index.html`, `docs/styles.css`, `docs/script.js` | GitHub Pages project website (`https://jlaiii.github.io/far-far-west-outlaw-menu/`), served from `main` `/docs`; `docs/site-img/` holds its image copies. |
 | `CHANGELOG.md`, `TEST-EVIDENCE.md` | What changed in each version, and exactly what was verified live (and what was not). |
 
 ## Hard rules

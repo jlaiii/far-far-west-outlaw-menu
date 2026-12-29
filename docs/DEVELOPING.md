@@ -46,7 +46,7 @@ player pawn exists. `tools/DevTest.lua` in this repo is that helper.
 **Never include it in a release archive.**
 
 At the end `start()` logs
-`Outlaw Menu v<version> loaded: 12 tabs, cheats, self revive, progress,
+`Outlaw Menu v<version> loaded: 13 tabs, cheats, self revive, progress,
 jokers, aimbot, world, mission controls, teleport, combat noclip ready.`
 
 ## 2. UI pipeline
@@ -371,3 +371,21 @@ For every user-visible change update:
   table and what was not tested;
 - `docs/screenshots/tab-*.jpg` in the upstream project (published here as
   `screenshots/tab-*.jpg`) - only the tab whose layout or text changed.
+
+## 10. Website (GitHub Pages)
+
+The project website is served from this repository's `docs/` folder
+(`main` -> `/docs`, `.nojekyll`), at
+<https://jlaiii.github.io/far-far-west-outlaw-menu/>:
+
+- `docs/index.html` - single page (hero, 13 feature cards, screenshot gallery,
+  quick start, made-with-AI section, footer);
+- `docs/styles.css`, `docs/script.js` - animations and interactions (scroll
+  reveal, counters, gallery, tilt/spotlight, nav highlight); no external JS/CSS;
+- `docs/site-img/` - local copies of `screenshots/` used by the page;
+- `docs/DEVELOPING.md`, `docs/TESTING.md` - these guides (linked from
+  `AGENTS.md`, also served as plain markdown).
+
+When a menu tab/screenshot or a major feature changes, update the matching
+cards/text and refresh `docs/site-img/` copies (`tab-about.jpg`, `tab-combat.jpg`,
+`tab-mission.jpg`, `mission-esp.jpg`, `tab-jokers.jpg`, `tab-resources.jpg`).

@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Value changes are client-side and intended for offline games or your
 -- own hosted session. See README.md for controls, limitations and credits.
-local VERSION = '0.5.8'
+local VERSION = '0.5.9'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -35,6 +35,7 @@ local TAB_ORDER = {
     { id = 'props', label = 'PROPS' },
     { id = 'teleport', label = 'TELEPORT' },
     { id = 'settings', label = 'SETTINGS' },
+    { id = 'about', label = 'ABOUT' },
 }
 
 -- Combat tab lists these toggles in this exact order (2-column grid).
@@ -1383,8 +1384,64 @@ local function start()
             text('Resets cheat toggles and movement values.', rx + 14, 334, inner, 12, '#8F8595',
                 { wrap = true, height = 20 })
 
-            text('Outlaw Menu | Resources, Progress, Jokers, Combat, Aim & ESP, Movement, Character, World, Mission, Props, Teleport, Settings',
+            text('Outlaw Menu | Resources, Progress, Jokers, Combat, Aim & ESP, Movement, Character, World, Mission, Props, Teleport, Settings, About',
                 cx + 4, 452, cw - 8, 12, '#8F8595')
+
+        elseif activeTab == 'about' then
+            -- ABOUT: project summary, links, author, AI-made note, disclaimer.
+            local colGap = 14
+            local colW = math.floor((cw - colGap) / 2)
+            local lx, rx = cx, cx + colW + colGap
+            local inner = colW - 28
+
+            panel(lx, 100, colW, 248)
+            text('OUTLAW MENU', lx + 14, 112, inner, 24, '#E2B969')
+            text('An all-in-one 13-tab mod menu for Far Far West 0.4.0.2.', lx + 14, 150, inner, 13, '#F4E7CA',
+                { wrap = true, height = 22 })
+            text('Resources, progress, jokers, combat cheats, aim & ESP, movement, character, world, mission controls, props, teleport and settings - in one clean in-game menu.',
+                lx + 14, 180, inner, 12, '#BCB1A3', { wrap = true, height = 64 })
+            text('A free fan project, made for fun and to test what AI can build.',
+                lx + 14, 264, inner, 12, '#BCB1A3', { wrap = true, height = 40 })
+
+            panel(lx, 364, colW, 228)
+            text('MADE WITH AI', lx + 14, 372, inner, 15, '#E2B969')
+            text('Everything here - the mod code, docs and this menu - was built with AI:',
+                lx + 14, 398, inner, 12, '#F4E7CA', { wrap = true, height = 40 })
+            text('DeepSeek', lx + 14, 444, inner, 13, '#E2B969')
+            text('Model and tooling (DeepSeek Harness, DeepSeek V4.1-Flash)', lx + 14, 464, inner, 12, '#BCB1A3',
+                { wrap = true, height = 20 })
+            text('OMP', lx + 14, 494, inner, 13, '#E2B969')
+            text('Coding agent harness that planned, built and shipped it', lx + 14, 514, inner, 12, '#BCB1A3',
+                { wrap = true, height = 20 })
+            text('Genuinely a test + fun project. Use it, fork it, improve it.', lx + 14, 546, inner, 12, '#8F8595',
+                { wrap = true, height = 20 })
+
+            panel(rx, 100, colW, 188)
+            text('LINKS', rx + 14, 108, inner, 15, '#E2B969')
+            text('GITHUB', rx + 14, 136, inner, 10, '#8F8595')
+            text('github.com/jlaiii/far-far-west-outlaw-menu', rx + 14, 152, inner, 13, '#F4E7CA')
+            text('WEBSITE', rx + 14, 180, inner, 10, '#8F8595')
+            text('jlaiii.github.io/far-far-west-outlaw-menu', rx + 14, 196, inner, 13, '#F4E7CA')
+            text('AUTHOR', rx + 14, 224, inner, 10, '#8F8595')
+            text('jlaiii  -  github.com/jlaiii', rx + 14, 240, inner, 13, '#F4E7CA')
+
+            panel(rx, 302, colW, 150)
+            text('PROJECT', rx + 14, 310, inner, 15, '#E2B969')
+            text('Source, issues and releases: GitHub (public, MIT licensed).', rx + 14, 336, inner, 12, '#BCB1A3',
+                { wrap = true, height = 20 })
+            text('Website: GitHub Pages - screenshots, features and install notes.', rx + 14, 360, inner, 12, '#BCB1A3',
+                { wrap = true, height = 20 })
+            text('13 tabs, version-free header, mouse + keyboard controls.', rx + 14, 384, inner, 12, '#BCB1A3',
+                { wrap = true, height = 20 })
+            text('Latest packaged release: see GitHub releases / Nexus Mods.', rx + 14, 408, inner, 12, '#8F8595',
+                { wrap = true, height = 20 })
+
+            panel(rx, 466, colW, 116)
+            text('FAN PROJECT / DISCLAIMER', rx + 14, 474, inner, 15, '#E2B969')
+            text('Not affiliated with Evil Raptor, Fireshine Games, Nexus Mods or DeepSeek.',
+                rx + 14, 500, inner, 12, '#BCB1A3', { wrap = true, height = 36 })
+            text('Offline games or your own hosted session only - be fair to other players.',
+                rx + 14, 542, inner, 12, '#F4E7CA', { wrap = true, height = 36 })
         end
 
         -- Footer: existing message line + hint line.
@@ -2382,7 +2439,7 @@ local function start()
     end
 
     log(MOD_NAME .. ' v' .. VERSION .. ' loaded. Insert or F8 opens the menu.')
-    log(MOD_NAME .. ' v' .. VERSION .. ' loaded: 12 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.')
+    log(MOD_NAME .. ' v' .. VERSION .. ' loaded: 13 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.')
 end
 
 local ok, err = xpcall(start, traceback)

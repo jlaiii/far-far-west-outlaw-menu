@@ -109,7 +109,7 @@ Core / state
 | Command | Effect |
 | --- | --- |
 | `open` / `close` | Show/hide the menu. |
-| `tab:<id>` | Switch tab: `resources`, `progress`, `jokers`, `combat`, `aimbot`, `movement`, `character`, `world`, `mission`, `props`, `teleport`, `settings`. |
+| `tab:<id>` | Switch tab: `resources`, `progress`, `jokers`, `combat`, `aimbot`, `movement`, `character`, `world`, `mission`, `props`, `teleport`, `settings`, `about`. |
 | `state` | Dump menu, noclip/combat noclip, cheats, progress, jokers, aimbot, world, teleport, self revive state (large; the main verification tool). |
 | `read` | Log current Gold/Souls. |
 | `invdump` / `invrefresh` | Dump the runtime inventory rows / call the game's inventory-cache and HUD refresh. |

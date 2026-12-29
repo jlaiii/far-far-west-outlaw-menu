@@ -1,5 +1,30 @@
 # Outlaw Menu changelog
 
+## 0.5.9 — 2026-12-29
+
+Adds the **ABOUT** tab (13th tab) and a **GitHub Pages website**. Source update on GitHub (`main`) only — not packaged as a release archive, not uploaded to Nexus; the latest packaged release is still v0.5.7.
+
+### New
+
+- **ABOUT tab (13th tab, `main.lua`):** a two-column page showing
+  - the mod summary (`OUTLAW MENU` — an all-in-one 13-tab mod menu for Far Far West 0.4.0.2, made for fun and to test what AI can build);
+  - the **MADE WITH AI** note: everything (mod code, docs, menu) was built with AI using **DeepSeek** (DeepSeek Harness, DeepSeek V4.1-Flash) and **OMP** (the coding agent harness);
+  - **LINKS**: GitHub `github.com/jlaiii/far-far-west-outlaw-menu`, website `jlaiii.github.io/far-far-west-outlaw-menu`, author `jlaiii - github.com/jlaiii`;
+  - **PROJECT** (GitHub/MIT source, GitHub Pages site, 13 tabs) and a **FAN PROJECT / DISCLAIMER** (not affiliated with Evil Raptor, Fireshine Games, Nexus Mods or DeepSeek; offline / own hosted session only).
+  - `TAB_ORDER` gained `{ id = 'about', label = 'ABOUT' }`; the tab bar auto-sizes (69 px per tab at 980 px, font 11) and still fits one row at 2560×1440. The SETTINGS footer text now includes `About`. `VERSION` bumped to `0.5.9`; startup log says `13 tabs`.
+- **GitHub Pages website** in `docs/` (source: `main` /docs, published at <https://jlaiii.github.io/far-far-west-outlaw-menu/>):
+  - `docs/index.html`, `docs/styles.css`, `docs/script.js`, `docs/site-img/*.jpg`, `docs/.nojekyll`.
+  - Single-page dark site in the menu's palette (gold/bronze on ink): animated hero (shimmering title, floating screenshot frame, particles, tilt on mouse), infinite feature marquee, 13 feature cards with scroll-reveal + spotlight hover, auto-rotating screenshot showcase with thumbnails, 3-step install guide with links to GitHub Releases / Nexus Mods / README, "Made with AI" (DeepSeek + OMP) section, footer, scroll progress bar, back-to-top, sticky nav with active-section highlight, mobile menu, `prefers-reduced-motion` support. No external JS/CSS dependencies; images are local copies of the repo screenshots.
+  - `docs/screenshots/tab-about.jpg` (also published as `screenshots/tab-about.jpg` in the repo) captured live from the v0.5.9 dev build.
+- **Repo metadata:** the GitHub repository About/description and homepage now point at the website; README top has a Website link and a "Made with AI" credit.
+
+### Verified live (v0.5.9 dev build with DevTest + headless browser, 2026-12-29 02:50–03:05 local)
+
+- **Lua syntax:** all 17 `OutlawMenu/Scripts/*.lua` and `tools/DevTest.lua` pass `tools/check_lua.py`.
+- **ABOUT tab (offline saloon, dev build):** log `Outlaw Menu v0.5.9 loaded: 13 tabs, ...`; `tab:about` → `action tab value=about` / `DevTest tab activeTab=about`; `STATE menu activeTab=about visible=true moduleLoadErrors=none`; screenshot captured with the game focused at 2560×1440 (13 tab buttons fit the bar, ABOUT highlighted, all five panels readable) → `tab-about.jpg` (213,590 bytes).
+- **Website:** served locally and opened in headless Chromium at desktop 1365×768 and mobile 390×844 — all sections render, 13/13 images load, gallery rotates, no horizontal overflow on mobile (`scrollWidth == innerWidth == 390`), counters animate.
+- **Clean up:** live mod folder restored to the clean v0.5.7 release (20 files, 17 scripts, no DevTest/test-command/config); game closed.
+
 ## 0.5.8 — 2026-12-29
 
 Source update on GitHub (`main`) only — not packaged as a release archive, not uploaded to Nexus. Fixes three reported problems: the Mission Item Drop Loop getting a guest removed from a matchmade online session, God Mode half-applying as a guest ("regens my health but I can still be killed"), and Self Revive needing a YES/NO prompt instead of reviving automatically.
