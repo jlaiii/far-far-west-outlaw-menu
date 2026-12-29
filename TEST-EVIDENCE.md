@@ -16,6 +16,7 @@
 | Batching | **Pass** — 10 per type per friend at 8/type/tick finishes in 2 ticks (~0.6 s); 60 total spawn RPCs for 2 friends, all succeeded (`failed=0`). Re-click guard, progress line and RESET ALL cancel unchanged. |
 | UI | **Pass** — 2560×1440 screenshot `%TEMP%\ffw-v0516-gift10.png`: `GIFT 10 EACH ALL` button fits the TEAM grid; `ATTACH TO PLAYER` / `DETACH` still present; bottom hint shows 10 Gold / 10 Souls / 10 Uranium per friend. |
 | Removed v0.5.15 features | **Pass** — workspace/live scripts contain 0 `autoSmart` / `autoShoot` / `sentry` / `SENTRY TURRET` references; no sentry hotkey/config; Aimbot tick remains 50 ms. |
+| GitHub Release `v0.5.16` | **Published** — release id 502257637, tag `v0.5.16` at commit `551f319`, name `Outlaw Menu v0.5.16`, `make_latest=true`; API `/releases/latest` returns `v0.5.16`; assets: `OutlawMenu-v0.5.16-ModOnly.zip` (13,047,644 B, `sha256:c4082533…`), `OutlawMenu-v0.5.16-WithUE4SS.zip` (21,788,095 B, `sha256:baec05ef…`), `SHA256SUMS.txt` (198 B) — all HTTP 200. Build checks PASS. Pages `built` for `551f319`; live site shows `Outlaw Menu v0.5.16` + `Gift 10 Each to All`; live README Version 0.5.16. Live `OutlawMenu` folder = clean v0.5.16 (18 scripts, no DevTest/test-command; `Players.lua`/`main.lua` SHA-256 match workspace; backup `%TEMP%\ffw-mod-clean-v0516`). |
 
 ### Key live log lines (2026-12-29 05:00–05:01 local)
 
