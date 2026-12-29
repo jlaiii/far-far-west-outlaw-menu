@@ -235,9 +235,9 @@ Co-op session player list and player-targeted actions. Works offline and in co-o
 - **RESET ALL MOD OPTIONS** — resets every tab (Combat, Aim & ESP, Self Revive, World, Drop Loop, PLAYERS team toggles) to defaults and saves the cleared profile; hotkeys/Noclip speed are preserved.
 - **CLIENT-SIDE / CO-OP MOD** note, menu keys, and the version line.
 
-### ABOUT (v0.5.9)
+### ABOUT (v0.5.9; current version line v0.5.22)
 
-- **About the mod** — a short description of Outlaw Menu (14-tab mod menu for Far Far West 0.4.0.2).
+- **About the mod** — shows **`Version <current>`** (e.g. `Version 0.5.22`) and a short description of Outlaw Menu (14-tab mod menu for Far Far West 0.4.0.2).
 - **Links** — GitHub (`github.com/jlaiii/far-far-west-outlaw-menu`), website (`jlaiii.github.io/far-far-west-outlaw-menu`) and author (`jlaiii`).
 - **Made with AI** — says plainly that the mod, docs and menu were fully made with AI using **DeepSeek** (DeepSeek Harness, DeepSeek V4.1-Flash) and **OMP** (the coding agent harness), and that this is a test / fun project.
 - **Fan-project disclaimer** — not affiliated with Evil Raptor, Fireshine Games, Nexus Mods or DeepSeek; play offline or co-op with friends, only in friends' lobbies online.
@@ -400,6 +400,10 @@ world.timeOfDay=dusk
 ```
 
 The file is created the first time you change a key/speed preset or press **SAVE MOD SETTINGS**. You can also edit it while the game is closed: supported key ids include `N`, `H`, `J`, `K`, `F3` (or `none` to leave a hotkey unbound); `noclipSpeed` must be a valid preset (5/6/8/10/12/15). Strings are percent-encoded (`%XX`) and `players.freezeHoldNames.N` stores one player name per index. Delete the file, or put unsupported values in it, to go back to defaults **N / J / H / 5×** (and no saved profile). Existing v0.5.20-and-older configs without `profileVersion`/sections still load their hotkeys and start with default toggles until you press SAVE MOD SETTINGS.
+
+## Startup loaded toast (v0.5.22)
+
+When the game boots, Outlaw Menu shows a small click-through toast at the bottom-left (`x=24`, `y=viewportHeight-210`, 372×66 panel with gold accent) reading **`OUTLAW MENU v<version> LOADED`** and `Mod menu ready - press INSERT or F8 to open`. It appears as soon as a PlayerController/world exists at boot (it is visible on the boot notice/title screen), stays **15 seconds**, then disappears (logs `startup toast shown: ...` and `startup toast hidden after 15 s`). It uses its own passive CanvasView (HitTestInvisible, zOrder 9950) so it never blocks clicks or gameplay and sits below the main menu (9960).
 
 ## Notes and limitations
 

@@ -304,6 +304,13 @@ Select-String -Path $log -Pattern 'OutlawMenu\]|\[Cheats\]|\[Aimbot\]|\[DropLoop
   `instinfo:BP_Manager_Buffs_C|BuffList` (`Items=<array n=1>`) after >3 s
   and `n=0` after OFF. `GIFT 20 EACH` toggle drops 20×3 per friend, repeats
   every 5 s, pauses at the 300-pickup cap, and OFF stops future repeats.
+- **Startup toast + ABOUT version (v0.5.22):** restart the game and watch
+  for `startup toast shown: Outlaw Menu v0.5.22 loaded (bottom-left, 15 s)`
+  in `UE4SS.log`; screenshot within 15 s should show the bottom-left panel
+  `OUTLAW MENU v0.5.22 LOADED` / `Mod menu ready - press INSERT or F8 to
+  open` on the boot/title notice screen. After the 15 s window the log
+  reads `startup toast hidden after 15 s` and the panel is gone. Open
+  `tab:about` and check the `Version 0.5.22` line under `OUTLAW MENU`.
 - **Saved mod profile / hotkeys (v0.5.21):** DevTest commands
   `modsave` (action `saveSettings`), `modclear` (action `clearKeybinds`) and
   `modprofile` (logs hotkey labels + compact module states as

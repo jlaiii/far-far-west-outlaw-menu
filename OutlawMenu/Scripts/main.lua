@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Client-side mod options for offline play and co-op with friends (host or guest).
 -- Use online only with friends in their lobby. See README.md for details.
-local VERSION = '0.5.21'
+local VERSION = '0.5.22'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -1677,13 +1677,14 @@ local function start()
             local inner = colW - 28
 
             panel(lx, 100, colW, 248)
-            text('OUTLAW MENU', lx + 14, 112, inner, 24, '#E2B969')
-            text('An all-in-one 14-tab mod menu for Far Far West 0.4.0.2.', lx + 14, 150, inner, 13, '#F4E7CA',
+            text('OUTLAW MENU', lx + 14, 110, inner, 24, '#E2B969')
+            text('Version ' .. VERSION, lx + 14, 148, inner, 13, '#F4E7CA')
+            text('An all-in-one 14-tab mod menu for Far Far West 0.4.0.2.', lx + 14, 170, inner, 12, '#F4E7CA',
                 { wrap = true, height = 22 })
             text('Resources, progress, jokers, combat options, aim & ESP, movement, character, world, mission controls, players, props, teleport and settings - in one clean in-game mod menu.',
-                lx + 14, 180, inner, 12, '#BCB1A3', { wrap = true, height = 64 })
+                lx + 14, 196, inner, 12, '#BCB1A3', { wrap = true, height = 64 })
             text('A free fan project, made for fun and to test what AI can build.',
-                lx + 14, 264, inner, 12, '#BCB1A3', { wrap = true, height = 40 })
+                lx + 14, 272, inner, 12, '#BCB1A3', { wrap = true, height = 40 })
 
             panel(lx, 364, colW, 228)
             text('MADE WITH AI', lx + 14, 372, inner, 15, '#E2B969')
@@ -2343,6 +2344,86 @@ local function start()
         zOrder = 9940,
     })
 
+    -- Startup toast: bottom-left "OUTLAW MENU vX LOADED" for 15 seconds.
+    -- Its own passive CanvasView (HitTestInvisible, above ESP and below the
+    -- menu) appears as soon as a PlayerController/world exists - including on
+    -- the title screen - and never blocks mouse input. The 15 s timer starts
+    -- when it first appears.
+    local TOAST_SECONDS = 15
+    local toastModel = { startup = VERSION }
+    local toastShownAt = nil
+    local toastDone = false
+    local function toastLayout(model, vp)
+        local vpW = math.max(1, tonumber(vp and vp.width) or 1920)
+        local vpH = math.max(1, tonumber(vp and vp.height) or 1080)
+        local scene = {
+            width = vpW,
+            height = vpH,
+            marginX = 0,
+            marginY = 0,
+            dpiScale = (vp and vp.dpiScale) or 1,
+            commands = {},
+            hits = {},
+        }
+        local c = scene.commands
+        local x = 24
+        local w = math.min(372, math.max(220, vpW - 48))
+        local h = 66
+        local y = math.max(24, vpH - 210)
+        local function bar(bx, by, bw, bh, color, alpha)
+            c[#c + 1] = { kind = 'bar', x = bx, y = by, width = bw, height = bh,
+                fraction = 1, color = color, alpha = alpha }
+        end
+        local function text(value, tx, ty, tw, th, size, color)
+            c[#c + 1] = { kind = 'text', text = value, x = tx, y = ty, width = tw, height = th,
+                size = size, color = color }
+        end
+        bar(x, y, w, h, '#17141D', 0.88)
+        bar(x, y, 4, h, '#E2B969', 1)
+        bar(x, y, w, 2, '#E2B969', 0.9)
+        text('OUTLAW MENU v' .. VERSION .. ' LOADED', x + 16, y + 11, w - 28, 22, 15, '#F4E7CA')
+        text('Mod menu ready - press INSERT or F8 to open', x + 16, y + 36, w - 24, 18, 11, '#E2B969')
+        return scene
+    end
+    local toastRenderer = CanvasView.new({
+        getController = localController,
+        layout = toastLayout,
+        passive = true,
+        zOrder = 9950,
+    })
+    S.toastRenderer = toastRenderer
+    local function hideStartupToast()
+        if toastRenderer.attached or toastRenderer.host ~= nil then
+            local ok, err = pcall(function() toastRenderer:render(nil) end)
+            if not ok then reportError('toast', err) end
+        end
+    end
+    local function updateStartupToast()
+        if toastDone then return end
+        if toastShownAt == nil then
+            local ok, rendered = pcall(function() return toastRenderer:render(toastModel) end)
+            if not ok then
+                reportError('toast', rendered)
+                return
+            end
+            if rendered == true and toastRenderer.attached then
+                toastShownAt = os.time()
+                log('startup toast shown: Outlaw Menu v' .. VERSION .. ' loaded (bottom-left, '
+                    .. tostring(TOAST_SECONDS) .. ' s)')
+            end
+            return
+        end
+        if os.time() - toastShownAt >= TOAST_SECONDS then
+            hideStartupToast()
+            pcall(function() toastRenderer:discard(true) end)
+            toastDone = true
+            log('startup toast hidden after ' .. tostring(TOAST_SECONDS) .. ' s')
+            return
+        end
+        local ok, rendered = pcall(function() return toastRenderer:render(toastModel) end)
+        if not ok then reportError('toast', rendered) end
+    end
+
     local espShown = false
     local function hideEspOverlay()
         if espShown or espRenderer.attached then
@@ -2965,6 +3046,17 @@ local function start()
             return
         end
         updateEspOverlay()
+    end)
+    LoopInGameThreadWithDelay(200, function()
+        if not S.enabled then
+            if not toastDone then
+                hideStartupToast()
+                toastDone = true
+            end
+            return
+        end
+        local ok, err = pcall(updateStartupToast)
+        if not ok then reportError('toast', err) end
     end)
 
     S.toggle = toggleMenu

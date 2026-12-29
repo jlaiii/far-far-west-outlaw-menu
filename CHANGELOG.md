@@ -1,5 +1,22 @@
 # Outlaw Menu changelog
 
+## 0.5.22 — 2026-12-29
+
+Startup loaded notice + current version in ABOUT.
+
+### Added / changed
+
+- **Boot toast (`main.lua`):** a passive CanvasView (`toastRenderer`, zOrder 9950, HitTestInvisible) draws a small bottom-left panel at `x=24`, `y=viewportHeight-210` (372×66, dark panel + gold accent stripe/top line) with **`OUTLAW MENU v<version> LOADED`** and `Mod menu ready - press INSERT or F8 to open`. It appears as soon as the game has a PlayerController/world at boot (including the title/boot notice screen), stays **15 seconds** (timer starts when first rendered, counted with `os.time()`), then hides and discards itself. Its 200 ms loop retries if the controller/world is not ready yet and survives title→game transitions while active. Logs `startup toast shown: Outlaw Menu v0.5.22 loaded (bottom-left, 15 s)` and `startup toast hidden after 15 s`.
+- **ABOUT shows current version:** `Version <VERSION>` line added under the title (reads `Version 0.5.22`), with the summary lines shifted to fit the panel.
+- `VERSION = '0.5.22'`; README/site/README-FIRST/REFERENCE updated.
+
+### Verified live (v0.5.22 dev build, 2026-12-29 13:00 local)
+
+- **Lua syntax:** all 18 scripts + DevTest pass `tools/check_lua.py`; startup logged `Outlaw Menu v0.5.22 loaded`.
+- **Boot toast:** launched from main menu; startup log `startup toast shown: Outlaw Menu v0.5.22 loaded (bottom-left, 15 s)` at 13:00:09.8 while the game boot notice ("WHAT'S TO COME / OK, NOW LET ME PLAY PLEASE") was on screen; screenshot `%TEMP%\ffw-v0522-toast.png` shows the panel bottom-left with version/title and subtitle, clear of the game UI. At 13:00:24.2 log `startup toast hidden after 15 s`; screenshot `%TEMP%\ffw-v0522-hidden.png` on the main menu shows no toast.
+- **ABOUT:** opened menu on `tab:about` at the main menu; screenshot `%TEMP%\ffw-v0522-about.png` shows `OUTLAW MENU`, `Version 0.5.22`, tagline and description fit above `MADE WITH AI`.
+- **Not live-tested:** title→saloon transition while the toast is still within its first 15 s; non-16:9 aspect ratios (placement is computed from viewport height).
+
 ## 0.5.21 — 2026-12-29
 
 Saved mod profile, clear-all-hotkeys and mod-menu theming.

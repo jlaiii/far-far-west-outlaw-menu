@@ -1,3 +1,31 @@
+# Outlaw Menu v0.5.22 — test evidence
+
+**Date:** 29 December 2026  
+**Mod:** Outlaw Menu v0.5.22 (source on GitHub `main`; GitHub Release v0.5.22)  
+**Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4  
+**Scope:** bottom-left 15-second startup loaded toast and current mod version in ABOUT.
+
+## Results summary (v0.5.22 dev build)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 18 scripts + DevTest pass `tools/check_lua.py`; startup `Outlaw Menu v0.5.22 loaded`. |
+| Startup toast | **Pass** — log `13:00:09.809 startup toast shown: Outlaw Menu v0.5.22 loaded (bottom-left, 15 s)`; screenshot `%TEMP%\ffw-v0522-toast.png` on the boot notice screen shows the bottom-left panel (`OUTLAW MENU v0.5.22 LOADED` / `Mod menu ready - press INSERT or F8 to open`) with dark panel + gold accent, no overlap with game prompts; passive overlay (HitTestInvisible). |
+| Toast auto-hide | **Pass** — log `13:00:24.165 startup toast hidden after 15 s`; screenshot `%TEMP%\ffw-v0522-hidden.png` on main menu shows no toast remaining. |
+| ABOUT version | **Pass** — opened menu on `tab:about`; screenshot `%TEMP%\ffw-v0522-about.png` shows `Version 0.5.22` under `OUTLAW MENU` with all text fitting the panel. |
+| Not live-tested | Boot-to-saloon transition while toast is within its 15 s window; non-16:9 aspect ratios. |
+| GitHub Release `v0.5.22` | Pending release build/publish. |
+
+### Key live log lines (2026-12-29 13:00 local)
+
+```
+13:00:09.213 Outlaw Menu v0.5.22 loaded: 14 tabs, mod options, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.
+13:00:09.809 startup toast shown: Outlaw Menu v0.5.22 loaded (bottom-left, 15 s)
+13:00:24.165 startup toast hidden after 15 s
+```
+
+---
+
 # Outlaw Menu v0.5.21 — test evidence
 
 **Date:** 29 December 2026  

@@ -1,5 +1,5 @@
 ====================================================================
- OUTLAW MENU v0.5.21  -  Far Far West
+ OUTLAW MENU v0.5.22  -  Far Far West
  Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
 ====================================================================
 
@@ -109,6 +109,9 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
    v0.5.20: Drop Loop stops automatically at 300 pickup actors in the world
    (refuses to restart while at/over the cap); Self Revive pauses runaway
    revive loops (same ghost 3 attempts / 5 revives in 3 s).
+   v0.5.22: boot notice toast at bottom-left for 15 s ("OUTLAW MENU
+   v0.5.22 LOADED - Mod menu ready - press INSERT or F8 to open") and the
+   current mod version shown in the ABOUT tab.
    v0.5.21: SAVE MOD SETTINGS / saved mod profile (toggles, values, aim,
    world, drop loop, team toggles, KEEP FROZEN names, noclip speed and
    hotkeys in config.txt; loaded at startup and re-applied in new games),
