@@ -9,6 +9,7 @@ Startup loaded notice + current version in ABOUT.
 - **Boot toast (`main.lua`):** a passive CanvasView (`toastRenderer`, zOrder 9950, HitTestInvisible) draws a small bottom-left panel at `x=24`, `y=viewportHeight-210` (372×66, dark panel + gold accent stripe/top line) with **`OUTLAW MENU v<version> LOADED`** and `Mod menu ready - press INSERT or F8 to open`. It appears as soon as the game has a PlayerController/world at boot (including the title/boot notice screen), stays **15 seconds** (timer starts when first rendered, counted with `os.time()`), then hides and discards itself. Its 200 ms loop retries if the controller/world is not ready yet and survives title→game transitions while active. Logs `startup toast shown: Outlaw Menu v0.5.22 loaded (bottom-left, 15 s)` and `startup toast hidden after 15 s`.
 - **ABOUT shows current version:** `Version <VERSION>` line added under the title (reads `Version 0.5.22`), with the summary lines shifted to fit the panel.
 - `VERSION = '0.5.22'`; README/site/README-FIRST/REFERENCE updated.
+- **Nexus Mods page 153 updated to v0.5.22** (29 Dec 2026): title `Outlaw Menu - All-in-One Mod Menu`, version 0.5.22, new short + full description (`nexus-upload/DESCRIPTION.bbc`), Main `Outlaw Menu v0.5.22 - With UE4SS (Recommended)` + Optional `Outlaw Menu v0.5.22 - ModOnly (For Existing UE4SS)` uploaded via Update existing file + Archive existing file (v0.5.7 archived), changelogs added; both showed Nexus virus scanning in progress right after upload.
 
 ### Verified live (v0.5.22 dev build, 2026-12-29 13:00 local)
 

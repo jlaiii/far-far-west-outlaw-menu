@@ -1,72 +1,130 @@
-# Outlaw Menu workspace instructions
+# AGENTS.md — Outlaw Menu (Far Far West)
 
-Before editing, read `HANDOFF.md` in this folder. It is the current source of truth
-for the project path, game/install paths, build/test workflow, release rules, known
-limitations, and the previous verified state.
+Outlaw Menu is an in-game 14-tab mod menu for **Far Far West 0.4.0.2**
+(Steam build 27610343, Unreal Engine 5.8.4). It is a **UE4SS Lua mod**:
+plain Lua scripts in `OutlawMenu/Scripts/` (no build step, MIT licensed).
 
-Key rules:
+This file is the entry point for AI coding agents (and humans) who want to
+debug, extend or fork the mod. Read it first, then the docs it links to.
 
-- Work in this project only, not in the DeepSeek Harness checkout.
-- Respect the user's active game session. Do not restart it, steal focus repeatedly,
-  overwrite saves, or change the live install without permission.
-- Never ship `tools\DevTest.lua`, `test-command.txt`, `config.txt`, logs, or crash
-  dumps in the release archives.
-- After testing, restore the clean install and the original Gold/Souls values.
-- Preserve existing features unless the user's request changes them.
-- Update docs/evidence and run `tools\build-release.ps1` before publishing a release.
-- **Publishing needs explicit approval:** do NOT upload to or edit Nexus Mods, GitHub, or otherwise publish online unless the user explicitly asks. Local iteration is the default; the live pages stay as last published until approved.
+## Where things are
 
-Current baseline: **Outlaw Menu v0.5.22 — source on public GitHub `main` `jlaiii/far-far-west-outlaw-menu` (packaged as GitHub Release `v0.5.22`)**; Nexus Mods still has **v0.5.7** (https://www.nexusmods.com/farfarwest/mods/153; newer GitHub releases were not uploaded there), Far Far West **0.4.0.2**. Website: https://jlaiii.github.io/far-far-west-outlaw-menu/ (GitHub Pages from `main` `/docs`). The project
-is not a git repository locally. The **v0.1.0**, **v0.2.0**, **v0.3.0**, **v0.4.0**, **v0.5.0**,
-**v0.5.1**, **v0.5.2**, **v0.5.3**, **v0.5.4**, **v0.5.5**, **v0.5.6** and **v0.5.7** releases/backups remain as rollback points (do not overwrite old zips/desktop folders/backups).
-v0.5.22 (GitHub source): **boot loaded toast + ABOUT version** — `main.lua` creates a second passive CanvasView `toastRenderer` (zOrder 9950, HitTestInvisible) with layout panel bottom-left (`x=24`, `y=viewportHeight-210`, 372×66 dark panel + gold accent) showing `OUTLAW MENU v0.5.22 LOADED` + `Mod menu ready - press INSERT or F8 to open`; 200 ms loop retries until controller/world exists at boot (visible on the boot notice/title screen), stays 15 s (`os.time()` timer starts on first render), then hides/discards; logs `startup toast shown: ...` / `startup toast hidden after 15 s`. ABOUT adds `Version 0.5.22` line under title. Live-verified 13:00 local: toast shown 13:00:09.809 on boot notice screen (`%TEMP%\ffw-v0522-toast.png`), hidden 13:00:24.165 (`%TEMP%\ffw-v0522-hidden.png` no toast), ABOUT screenshot `%TEMP%\ffw-v0522-about.png` shows Version 0.5.22. Not live-tested: transition while toast active, non-16:9 placement. Published: commit `37ae009`, GitHub Release `v0.5.22` (id 502877934), Pages built; clean live install v0.5.22 (18 scripts, no config) running.
-v0.5.21 (GitHub source): **saved mod profile + clear hotkeys + mod-menu theming** — `SETTINGS -> SAVE MOD SETTINGS` (`saveModSettings`/`writeConfig`) writes `config.txt` (`profileVersion=1`, flattened `cheats.*`, `aim.*`, `selfRevive.*`, `world.*`, `drop.*`, `players.*` from each module's `exportSettings()`, plus `noclipSpeed` and hotkeys incl. `none`). Startup parses `config.txt` and calls `importSettings()` per module (Cheats sets flags/values and tick reapplies; SelfRevive/Aimbot hooks/Rainbow/PLAYERS team toggles/KEEP FROZEN names keep pending flags and retry; saved Drop Loop ON starts on next ready mission under the 300-pickup cap). `CLEAR ALL HOTKEYS` (`clearAllKeybinds`) sets Noclip/Teleport/Combat keys to `none` and saves; Insert/F8 stay; nil keys valid and UI shows `Unbound`. `RESET ALL MOD OPTIONS` resets every module (incl. Aimbot) and saves cleared profile keeping hotkeys/speed. PLAYERS buildState/state fixed to include `freezeAll`, `giftAll`, `giftCount`. Theme: header `MOD MENU - FAR FAR WEST 0.4.0.2`, user-facing cheat → mod wording, footer `Save toggles and hotkeys in SETTINGS`. Live-verified 12:46–12:53 local: save + restart restored all tested toggles/values/aim/self revive/rain+dusk/drop settings/auto revives/noclip speed/hotkeys; real mouse clicks Save/Clear/Reset; rebind after clear; friend Альфарий lobby restart restored `freezeHold`, `freezeAll`, `giftAll` (`freezeHold restored ...`, `saved freezeAll toggle restored`, `saved giftAll toggle restored`). DevTest adds `modsave`, `modclear`, `modprofile`. Test `config.txt` removed before clean install.
-v0.5.20 (GitHub source): **crash reduction after 06:23 dump** — `DropLoop.lua` `MAX_WORLD_PICKUPS=300` counts Gold/Souls/Fuel pickup actors before each drop and auto-stops at 300+ (`loop auto-stopped: N pickup actors in world (limit 300)`); `toggleLoop` refuses to start at 300+. `SelfRevive.lua` pauses if the same ghost is still down after 3 attempts or after 5 revives in 3 s (`auto revive paused: ...`); `resetAll` clears the streak. Diagnostics: crash dump 06:23:56 = same `UE4SS.dll+0xc77550` Lua-table AV after DropLoop spawned 810 pickups in 8s on top of ~500 existing pickups (giftAll auto waiting at 506) + 17 self-revives in 8s + movement slider adjusts. Live-verified in `L_Map_Desert`: DropLoop 3 items × 10 / 0.30 s auto-stopped at 321 pickup actors, restart blocked with `Too many pickups on the ground (321)`, game stayed alive; test pickups destroyed with `destroyclass` (99 each). Crash journal on next launch correctly printed the previous crash's last 25 actions. Not live-tested: SelfRevive pause path with a real ghost loop (code only), host case.  
-v0.5.19 (GitHub source): **Weapons & Spells Anywhere** (COMBAT, default ON): sets `BP_Player_Lobby_C.canUseWeapons=true` + `AC_PlayerItems.isInShootingRange=true` + `canUseSpells/canUseWepA/canUseWepB/canUseGrenades=true` on the 150 ms cheat tick, originals restored OFF. **KEEP FROZEN: ON/OFF** per selected friend and **FREEZE ALL: ON/OFF** team toggle re-apply `UO_Buff_PlayerFrozen_C` every 2.4 s and remove it on OFF. **GIFT 20 EACH: ON/OFF** team toggle: amount 10→20, starts immediately and auto-repeats every 5 s under the 300-pickup cap, OFF stops; failed auto attempt still consumes cooldown then retries. Live-verified guest 06:10–06:17: saloon default ON canUseWeapons/isInShootingRange true, Q spell actor 0→1, Winchester equipped, OFF/ON restore; freezeHold Items n=1 at ~8 s → OFF n=0; freezeAll Items n=1 at ~8 s → OFF n=0; giftAll 20 each at 2 friends spawned=120, auto-repeat +5 s spawned=60, OFF stops; UI screenshots ffw-v0519-players/combat. Not tested: 300 cap refusal live, host saloon, friend-side visuals.  
-v0.5.18 (GitHub source): **level-change menu fix** — when the host starts a mission (PlayerController persists while the world changes), old UMG host widget was left on screen because `CanvasView.Renderer:hide(abandon=true)` skipped `SetVisibility(2)`/`RemoveFromParent`; now always cleans a valid host, `MousePanel:hide(abandon)` hides buttons, and `main.lua updateVisible` detects `renderer:isCurrent()==false`, logs `world/controller changed while menu open: menu closed`, clears visible/capture and calls `renderer:discard(true)`. Live-verified as guest 05:37:56: host started mission with menu open → log line, no stuck overlay, menu reopened/closed cleanly afterward (screenshots `%TEMP%\ffw-v0518-transition.png`, `ffw-v0518-open.png`, `ffw-v0518-closed.png`); giftAll 5 s cooldown also confirmed live by repeated clicks (`05:38:42` blocked, `05:38:44` started).
-v0.5.17 (GitHub source): **stability + crash journal** — `Util.lua` `U.setJournal(path)` appends every `[OutlawMenu]` log line to `OutlawMenu/actions.log`; `main.lua` rotates it to `actions-prev.log` at launch, compares the newest `ue4ss/crash_*.dmp` against `last-crash.txt`, and logs `CRASH:` plus the last 25 journal lines when a new dump exists. Fixed table-value action log (`playerAction` prints action/target instead of `table: ...`). PLAYERS `giftAll` cooldown 2 s → 5 s and 300-pickup world cap (`FindAllOf` on Gold/Souls/Fuel pickups). Idle-loop cuts: menu refresh 500 ms, cheats fastTick 33 ms, ESP overlay uses `A.espEnabled()` instead of `aimbot.state()`, DropLoop tick early-returns when inactive+untracked, Noclip boost probes 5×/s when freecam inactive, per-frame combat/attach calls skipped unless active. Live-verified solo dev build: startup crash report of `crash_2026_12_29_05_12_38.3569781.dmp`, journal rotation, action/DevTest lines in `actions.log`, `journal: no new UE4SS crash dump` on next launch, simulated newer dump printed last 25 lines, giftAll cooldown (`Please wait 2.9 s before using that again`) + pickup counter no errors. Root cause of the 05:12 crash: AV at `UE4SS.dll+0xc77550` inside Lua table lookup after 14 gift-all clicks (~840 pickups), 2 boss spawns, gift pack + Joker spawn (reduced triggers, not repaired UE4SS). Runtime files `actions*.log` / `last-crash.txt` never packaged.
-v0.5.16 (GitHub source): **GIFT 10 EACH ALL** (was GIFT 500 EACH ALL in v0.5.13–v0.5.14) — team `giftAll` queues 10 Gold + 10 Souls + 10 Uranium pickups at every friend (30 per friend), pumped 8/type/friend per 300 ms tick so it finishes in 2 ticks (~0.6 s); label/hint/docs updated. Live-verified guest with 2 friends (Nev, PeterB): `giftAll complete spawned=60 failed=0 elapsed=0.6s Nev g=10 s=10 u=10; PeterB g=10 s=10 u=10`; screenshot ffw-v0516-gift10.png. ATTACH TO PLAYER/DETACH and all v0.5.14 features unchanged.
-v0.5.15 (unreleased, removed): AUTO SMART AIM / AUTO SHOOT / SENTRY TURRET were implemented and live-tested in a local dev build, then **removed at the user's request** (game became sluggish; Aimbot was ticking at 16 ms and auto modes logged/scanned constantly). Never pushed or released; code/docs/live install were restored to clean v0.5.14 (Aimbot tick back to 50 ms, no sentry hotkey/config/UI). Do not re-add these features without explicit user approval.
-v0.5.14 (GitHub source): **ATTACH TO PLAYER / DETACH** (PLAYERS tab) — local pawn uses Flying mode + collision off and follows the selected friend's head every frame (`K2_SetActorLocation` at target + halfHeights + 4 cm; 164 cm live), rotation untouched so look/shoot works; DETACH/resetAll/Noclip restore movement+collision; target re-check every 0.3 s with auto-detach if gone/down >1 s. Live-verified as guest in `L_Map_Desert` (target Ryder4Dead): distance 5861→164 cm; followed +280 cm launch (dist stayed 164); fired (ammo 10/113→6/75); held W kept dist 164; friend confirmed seeing attached player on head; detach restored walking (dist 522); screenshot `%TEMP%\ffw-v0514-attach.png`.
-v0.5.13 (GitHub source): **GIFT 500 EACH ALL** (was GIFT GOLD TO ALL) — team `giftAll` now drops **500 Gold + 500 Souls + 500 Uranium pickups at every friend** (1500 per friend; 4500 for 3 friends), queued and pumped from the 300 ms players tick at 8/type/friend/tick (~19 s per friend) on a golden-angle spiral (80–170 cm radius); left panel shows `Gift drop in progress: N pickups left`; re-click rejected; RESET ALL cancels; forward-reference bug fixed. Live-verified guest in `L_Map_Redwood` (host Ces1lly0): `giftAll complete spawned=1500 failed=0 elapsed=19.3s Ces1lly0 g=500 s=500 u=500`; actor scan Gold=537/Souls=51/Fuel=500; screenshot `%TEMP%\ffw-v0513-gift.png`.
-v0.5.12 (GitHub source): **PLAYERS tab expanded**: player buffs via own-PS `F_AddBuff_Server`/`F_RemoveBuff_Server` (FREEZE 3s `UO_Buff_PlayerFrozen_C`, LOW GRAVITY 3.5s, SPEED BOOST 1s, VOODOO CURSE 10s, SHROOM TRIP 1s, CLEAR BUFFS removed=5); BIG BONK -50, SPIN 180 (`F_SetActorRot_Server`), DROP URANIUM, GIFT PACK (2× gold/souls/uranium + selected Joker), SPAWN BOSS ON PLAYER (mission `BP_BossSpawner_C` via `F_Activate_Location_Server` location:ok), EXPLOSION FX (`F_Explosion_Server explosionIce2_BreakFreeze_Large`); team FREEZE ALL / GIFT GOLD TO ALL / CLEAR BUFFS ALL; 3×8 action grid; origin guard (reject `(0,0,*)`); removed PUSH/KNOCK OUT/LAUNCH ALL after live tests. Live-verified as guest in L_Map_Desert (4 players) and L_Lobby (3 players); BuffList.Items n=0->1 after freeze; see CHANGELOG/TEST-EVIDENCE v0.5.12.
-v0.5.11 (GitHub source): **PLAYERS tab (14th tab, `Players.lua`, 18th script)** — co-op player list (names via `PlayerState:GetPlayerName`, health, distance, status) + selected-friend actions (Teleport to Player, Bring to Me, Heal to Full, Revive, Drop Gold/Souls, Drop Selected Joker, Spawn Prop, Launch prank, Bonk -10 HP prank) + team controls (AUTO REVIVE, AUTO HEAL, Revive All, Heal All, Bring All). All actions use Server RPCs on own `BP_PlayerState_C` (`F_SetActorLocRot_Server`, `F_HealPlayer_Server`, `F_RevivePlayer`, `F_DamageActor_Server`, `F_SpawnActor_Server`, `F_SpawnJoker_Server`) with cooldowns; live-verified as a guest in friends' missions, including auto-revive (downed host revived in ~0.3 s). Rapid LAUNCH spam crashed the game (03:54:47) → cooldowns + launch height 280 cm.
-v0.5.10 (GitHub Release `v0.5.10`): **co-op with friends supported as host or guest** — Drop Loop and God Mode no longer block guests; a single small friends-only note lives in SETTINGS (CLIENT-SIDE / CO-OP) and ABOUT ("In online games, use it only with friends in their lobby"); while God Mode is ON, Self Revive's automatic revive also runs as a guest safety net. README is a short front page; full details moved to `docs/REFERENCE.md`. Release zips built with `tools\build-release.ps1` (−SkipDesktop, after adding `docs/REFERENCE.md` to archive docs): `OutlawMenu-v0.5.10-ModOnly.zip` SHA-256 `7CBCA172…` (13,007,678 B), `OutlawMenu-v0.5.10-WithUE4SS.zip` SHA-256 `0EAF9DC3…` (21,748,129 B); `release/README-FIRST.txt` updated to v0.5.10.
-v0.5.9 (GitHub source): 13th **ABOUT** tab (summary, GitHub/website links, author jlaiii, made-with-AI note naming DeepSeek + OMP, disclaimer) and the GitHub Pages website in `docs/` (`index.html` — single static page since the 2026-12-29 simplification — `site-img/`, `.nojekyll`).
-v0.5.8 (GitHub source): **Self Revive** became an automatic toggle (no Y/N popup, no solo time freeze — revive immediately when ON, 0.5 s cooldown, 3 s protection). Docs and evidence: `HANDOFF.md`, `CHANGELOG.md`, `TEST-EVIDENCE.md` v0.5.10/v0.5.9/v0.5.8.
-The v0.5.7 release package is produced by `tools\build-release.ps1` into `release\dist\`
-and the desktop folder `Far Far West - Outlaw Menu v0.5.7`, and includes the one-click
-`INSTALL-OUTLAW-MENU.bat` + `install-outlaw-menu.ps1` installer in both archives.
-Final v0.5.7 zips: `OutlawMenu-v0.5.7-ModOnly.zip` SHA-256 `BE425240…` and
-`OutlawMenu-v0.5.7-WithUE4SS.zip` SHA-256 `8156F002…` (see `HANDOFF.md` for full hashes).
-v0.5.7 adds the MISSION tab **Mission Item Drop Loop** (`DropLoop.lua`): drops real
-Gold/Souls/Uranium pickup actors around the player (GOLD / SOULS / URANIUM toggles,
-DROP LOOP ON/OFF, Drop every 0.10–2.00 s, Amount per drop 1–10 with 1/2/5/10 presets);
-mission-only, auto-stops on mission end, RESET ALL CHEATS resets it. v0.5.6 was
-presentation-only: the menu header/settings no longer show a mod version (screenshots
-stay valid across releases).
-Preserve preset-only Gold/Souls, Noclip 5× default + R boost, rebindable N/J hotkeys
-plus the v0.5.2 **Combat Noclip toggle hotkey** (default H, rebindable in SETTINGS,
-`combatKey=` in config.txt; movement keys stay fixed W/S/A/D, Space/Left Ctrl, R),
-exit-at-camera, no-zoom camera, all 13 tabs (RESOURCES, PROGRESS, JOKERS, COMBAT,
-AIM & ESP, MOVEMENT, CHARACTER, WORLD, MISSION, PROPS, TELEPORT, SETTINGS, ABOUT), the
-built-in cheat-menu feature equivalents (CheatMenu.lua), Combat Noclip jump fix
-(JumpZVelocity/GravityScale/JumpMaxCount zeroed while flying) plus **camera-look 3D
-flight** (v0.5.1: MaxFlySpeed held 0, direct translation along camera look
-pitch+yaw with smoothed velocity; W/S follow look, A/D strafe, Space/Ctrl vertical;
-v0.5.3: frame-synchronized once per rendered frame via `LoopInGameThreadAfterFrames(1)`
-with `GetWorldDeltaSeconds` frame delta, 16 ms fallback), v0.5.4 **Rapid Fire**
-(COMBAT toggle capping weapon `fireRate` at 0.07 s, saved/restored) and **Jump
-Height x0.5–x30** (0.25 steps to x3, then 1× steps), v0.5.5 **Infinite Ammo**
-(COMBAT toggle pinning both weapon slots' mag/reserve ammo to max on the ~16 ms fast
-tick + native refill on the 150 ms tick),
-No Spell Cooldown
-spam, and **Self Revive** from Nexus mod 151 (SelfRevive.lua + COMBAT toggle, automatic
-since v0.5.8: revives immediately when ON via BP_PlayerGhost_C.F_Revive_Server with
-health/shield restore and 3s invincible protection; 0.5 s cooldown; no prompt/key/freeze;
-co-op client revives were observed working in the 2026-12-29 user session log). God Mode works
-offline and in co-op (host or guest; guest gets the Self Revive safety net while God Mode is ON).
-Co-op with friends only — never hard-block guests; keep the friends-only rule as the single small
-SETTINGS/ABOUT note. Unavailable items (Stat Points, Joker Slots, Prestige,
-Giant Heads, Bow Homing, End Game LOSE, Reset Save File, Open Shader Map) must remain
-honest and never be faked.
+| Path | What it is |
+| --- | --- |
+| `OutlawMenu/Scripts/main.lua` | Entry point: menu shell, 14 tabs (draw commands), click routing, actions, hotkeys, runtime loops, startup. |
+| `OutlawMenu/Scripts/DropLoop.lua` | Mission Item Drop Loop (v0.5.7). Good template for a mission-only module. |
+| `OutlawMenu/Scripts/Players.lua` | PLAYERS tab (v0.5.11, expanded v0.5.12–v0.5.14): co-op session player list (names via `PlayerState:GetPlayerName`, health, distance) + player-targeted Server RPC actions (teleport to/bring/heal/revive/freeze/low gravity/speed/voodoo/shroom/clear buffs/launch/spin/bonk/big bonk/drop gold-souls-uranium/Joker/prop/gift pack/spawn boss/explosion FX) + ATTACH TO PLAYER / DETACH (local pawn follows the selected friend's head per frame with Flying mode + collision off, look/shoot kept, movement restored on detach) and team toggles (AUTO REVIVE, AUTO HEAL, Revive All, Heal All, Bring All, Freeze All, Gift 10 Each to All — 10 gold+souls+uranium pickups per friend, batched 8/type in the 300 ms tick (finishes in 2 ticks), Clear Buffs All). Rate-limited; rejects (0,0,*) target positions. |
+| `OutlawMenu/Scripts/Cheats.lua` | COMBAT toggles/actions, movement/character values, fast re-apply tick, reset-all. |
+| `OutlawMenu/Scripts/Noclip.lua` | Free-camera Noclip and Combat Noclip (frame-synced camera-look flight). |
+| `OutlawMenu/Scripts/Aimbot.lua` | Aim assist, All Crits, Ricochet Auto-Aim, Bow Homing probe, ESP. |
+| `OutlawMenu/Scripts/World.lua` | Time of day / weather / atmosphere snapshot, 14-prop spawner, Rainbow Trail, Giant Heads. |
+| `OutlawMenu/Scripts/Teleport.lua` | Teleport to Look (line trace + safe landing), objective/boss teleport. |
+| `OutlawMenu/Scripts/PlayerProgress.lua` | Resource rows, hero/weapon/magic levels. |
+| `OutlawMenu/Scripts/Jokers.lua`, `JokerData.lua` | 153-Joker catalog and spawner. |
+| `OutlawMenu/Scripts/Economy.lua`, `Hud.lua` | Gold/Souls inventory rows, game save call, HUD refresh. |
+| `OutlawMenu/Scripts/CheatMenu.lua` | Re-implementations of the game's built-in cheat-menu features (mission controls etc.). |
+| `OutlawMenu/Scripts/SelfRevive.lua` | Self Revive (COMBAT toggle, automatic since v0.5.8): ghost/lethal detection, `F_Revive_Server` revive RPC, health/shield restore, 3 s protection, 0.5 s revive cooldown. No prompt window, no Y/N keys, no time freeze. |
+| `OutlawMenu/Scripts/CanvasView.lua`, `MousePanel.lua`, `Util.lua` | UMG canvas renderer (v0.5.18 always removes valid host on hide/abandon across level changes), mouse hit-testing, reflection helpers (`U.valid`, `U.field`, `U.text`, `U.log`, `U.setJournal` for `actions.log`). |
+| `tools/DevTest.lua` | Development-only command-file test helper and probe console. **Never ship it in a release archive.** |
+| `docs/DEVELOPING.md` | Architecture, module contract, step-by-step "add a feature", conventions and pitfalls. |
+| `docs/TESTING.md` | How to install a dev copy, drive the game with DevTest, read the log, clean up. |
+| `README.md` | Short front page: what it is, features table, install, controls, co-op note, links. |
+| `docs/REFERENCE.md` | Full reference: detailed feature behaviour, the game classes/fields/functions behind each feature, limitations, troubleshooting, save safety, screenshots. |
+| `docs/index.html` | GitHub Pages project website (`https://jlaiii.github.io/far-far-west-outlaw-menu/`), served from `main` `/docs` — one self-contained static page (inline CSS, no JS, no animations); `docs/site-img/` holds its image copies. |
+| `CHANGELOG.md`, `TEST-EVIDENCE.md` | What changed in each version, and exactly what was verified live (and what was not). |
+
+## Hard rules
+
+1. **Offline and co-op with friends only.** Every change is client-side; do
+   not add anything designed to disrupt other players. Co-op is supported
+   as host **and** guest (v0.5.10) — do not hard-block guests. Put the
+   friends-only rule in the menu once (SETTINGS -> CLIENT-SIDE / CO-OP and
+   ABOUT), not in every tab: use it online only with friends in your
+   own/friends' lobbies. A matchmade guest was removed by the game while
+   dropping items ("The ban hammer has spoken!"), which is why the notice
+   exists; hosts process Server RPCs from guests, so the features work in a
+   friend's session. Anything that calls Server RPCs should still degrade
+   cleanly (clear reason) when no session is ready.
+2. **Never fake an unavailable feature.** Stat Points, Joker Slots, Prestige,
+   Giant Heads, Bow Homing, End Game LOSE, Reset Save File and Open Shader Map
+   had no working game mechanism on the tested build; they show an honest
+   "not available" message (see `PlayerProgress.lua`, `World.lua`,
+   `CheatMenu.lua`). If you make one work, prove it live first.
+3. **Never ship dev artifacts:** `DevTest.lua`, `test-command.txt`,
+   `config.txt`, `*.log`, `crash_*.dmp`. Release archives contain only the
+   files listed in `docs/DEVELOPING.md` → "Packaging".
+4. **Verify live or say you didn't.** Every change is checked in the running
+   game (DevTest, `UE4SS.log`) and recorded in `TEST-EVIDENCE.md`. If you
+   cannot run the game, mark the change as untested instead of claiming it
+   works.
+5. **Back up saves before any feature writes to them**
+   (`%LOCALAPPDATA%\FarFarWest\Saved\SaveGames`). Restore originals after
+   testing.
+6. **Keep the module isolation.** New features are optional modules loaded
+   through `loadOptional` in `main.lua`, so a missing or broken module never
+   takes down the core menu. If a module is `nil`, the tab must show the
+   reason string from `stateWithReason` instead of erroring.
+7. **Preserve existing behaviour.** Existing tabs, button ids, hotkeys
+   (Insert/F8 menu, N Noclip, H Combat Noclip, J Teleport - the last three
+   are rebindable in the SETTINGS tab for Noclip/Combat Noclip and the
+   TELEPORT tab for Teleport, stored in `config.txt`), `RESET ALL CHEATS`
+   coverage and the version-free menu header. F8/F9/F10/F11/F12 and Insert
+   are taken (menu, UE4SS console, common screenshot keys).
+8. **Version bumps:** `local VERSION = 'x.y.z'` in `main.lua`, plus
+   `CHANGELOG.md`, `README.md` and a `TEST-EVIDENCE.md` section. The menu
+   itself shows only the tested game build (`FAR FAR WEST 0.4.0.2`), not the
+   mod version, so tab screenshots stay valid across releases.
+9. **Co-op with friends (host or guest) is supported (v0.5.10+).** God Mode
+   and Drop Loop are no longer gated on `isHost`; the only co-op wording is
+   the small friends-only note in SETTINGS/ABOUT. Self Revive is an
+   automatic COMBAT toggle and also runs as God Mode's safety revive while
+   God Mode is ON (so guests stay alive when the host applies damage).
+   The **PLAYERS** tab (v0.5.11, expanded v0.5.14) lists session players and lets you act on a
+   selected friend through Server RPCs on your own PlayerState
+   (`F_SetActorLocRot_Server`, `F_HealPlayer_Server`, `F_RevivePlayer`,
+   `F_DamageActor_Server`, `F_SpawnActor_Server`, `F_SpawnJoker_Server`);
+   live-verified as a guest, including AUTO REVIVE. Keep `Players.tick()` in
+   the 300 ms loop and call `Players.resetAll()` from RESET ALL CHEATS.
+
+## Fast path: add or debug a feature
+
+1. Read `docs/DEVELOPING.md` and skim `OutlawMenu/Scripts/DropLoop.lua` top to
+   bottom (about 470 lines; the cleanest complete module).
+2. Write or extend a module `OutlawMenu/Scripts/<Name>.lua` that returns `M`
+   with `M.state()` (plain table including `available`), mutators returning
+   `true, message` or `false, message`, `M.tick()` if it needs a loop, and
+   `M.resetAll()` if it has state to reset. Log with `U.log('[Name] ...')`.
+3. Wire it into `main.lua` (five places: `loadOptional`, `S.<Name> =`,
+   `buildModel` via `stateWithReason`, the tab UI in `layout`, actions in
+   `handleAction` via `moduleCall`, a guarded loop in `start()` if needed,
+   and `resetCheats`).
+4. Test it in game with DevTest (`docs/TESTING.md`): write a command to
+   `ue4ss/Mods/OutlawMenu/test-command.txt` and read `ue4ss/UE4SS.log`.
+5. Update `README.md` (feature + how it works), `CHANGELOG.md` and
+   `TEST-EVIDENCE.md` with what you verified.
+
+## Verify before you claim anything
+
+- **Syntax:** `luac -p OutlawMenu/Scripts/*.lua` (UE4SS embeds Lua 5.4) or any
+  Lua 5.4 parser. There is no automated test suite.
+- **Startup log** in `<FarFarWest>\Binaries\Win64\ue4ss\UE4SS.log`: lines
+  prefixed `[OutlawMenu]`, including `Outlaw Menu vX.Y.Z loaded...`. Runtime
+  errors are logged as `[OutlawMenu] ERROR [<key>] <message>` (throttled per
+  key) and usually also appear in the menu's status line.
+- **DevTest:** every command is logged as `[OutlawMenu] DevTest command: <cmd>`
+  followed by its result lines (`DIAG ...`, `[DropLoop] ...`, etc.).
+- **State dumps:** `state`, `dropstate`, `espstate`, `rapidstate`,
+  `ammostate`, `combatstate`, `players`, `playersprobe`, `read`, `invdump`
+  show the live state as the mod sees it.
+
+## What this repository does not contain
+
+- The maintainer's probe notes and research logs. Script comments may cite
+  `research/...` files; those are not published. The durable findings are in
+  `docs/REFERENCE.md` ("How each feature works"), `CHANGELOG.md` and `TEST-EVIDENCE.md`.
+- A packaging script. Official zips are assembled from `OutlawMenu/` plus the
+  UE4SS runtime and the installer scripts (see `docs/DEVELOPING.md` →
+  "Packaging"); the latest built zips are on the GitHub Releases page.
+- The game or UE4SS binaries. Use the WithUE4SS release archive: it bundles
+  UE4SS v3.0.1-1183 with the `UE4SS-settings.ini` and signatures validated for
+  Far Far West 0.4.0.2 (CL 5353).
