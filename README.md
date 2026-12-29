@@ -8,6 +8,7 @@ An in-game tabbed mod menu for **Far Far West** with Gold/Souls and resource pre
 - **Tested game build:** Far Far West **0.4.0.2 — CL 5353 — Steam build 27610343** (Unreal Engine 5.8.4)
 - **Type:** UE4SS Lua mod
 - **Loader used for testing:** UE4SS v3.0.1-1183 with the Far Far West 0.4.0.2 signature set
+- **Downloads:** [GitHub Releases v0.5.6](https://github.com/jlaiii/far-far-west-outlaw-menu/releases/tag/v0.5.6) · [Nexus Mods](https://www.nexusmods.com/games/farfarwest/mods/153)
 
 > Use it in **offline games or your own hosted session**. All changes are client-side; do not use them to disrupt other players' games. Back up your saves first.
 
@@ -284,7 +285,7 @@ The game's own developer cheat menu (`BP_Manager_Menu_C:F_OpenCheat` / `UI_Cheat
 
 ### Self Revive details
 
-Based on Nexus mod 151 **Self Revive** and verified live on 0.4.0.2 (solo Woodlands; probe `research/v06-selfrevive-probe.md`):
+Based on Nexus mod 151 **Self Revive** and verified live on 0.4.0.2 (solo Woodlands):
 
 - **How it catches death:** in Far Far West a lethal hit does not end the mission immediately. The controller pawn is replaced by `BP_PlayerGhost_C` for a ~5–6 second ghost window before `BP_Leaderboard_C` / `hasFinishedMission=true`. Self Revive polls this state every 50 ms (also accepts a `playerHeal <= 0` lethal state on the mission pawn) and intercepts the moment it appears.
 - **Prompt:** a passive overlay shows **SELF REVIVE — YOU WOULD HAVE DIED** with `[Y] YES - Revive now (3 seconds protection)` and `[N] NO - Stay dead`. The keys are handled by the mod's own key bindings and take priority over the Noclip/Teleport hotkeys while the prompt is open. Works with the menu open or closed.
