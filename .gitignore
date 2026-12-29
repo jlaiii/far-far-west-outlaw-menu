@@ -1,0 +1,10 @@
+tools/
+research/
+backups/
+vendor/
+release/
+nexus-upload/
+*.log
+*.dmp
+config.txt
+test-command.txt

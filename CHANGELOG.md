@@ -1,0 +1,332 @@
+# Outlaw Menu changelog
+
+## 0.5.6 — 2026-12-28
+
+Presentation / screenshots release for Far Far West **0.4.0.2 (CL 5353, Steam build 27610343, Unreal Engine 5.8.4)** — **no gameplay or feature changes** from v0.5.5. Published to Nexus Mods and a public GitHub repository.
+
+### Changed
+
+- **No mod version in the menu UI:** the header now shows only `FAR FAR WEST 0.4.0.2` (was `FAR FAR WEST 0.4.0.2 | v0.5.x`) and the SETTINGS footer reads `Outlaw Menu | Resources, Progress, Jokers, ...` without a version. The running version is still printed in `UE4SS.log` at startup and reported by the installer. This keeps the menu screenshots valid across releases so they no longer have to be re-captured on every version bump.
+- **All 12 tab screenshots re-captured fresh** at 2560×1440 from the clean v0.5.6 build (version-free header). They now only need refreshing when the menu layout or text actually changes.
+- **COMBAT tab note reworded** so the feature notes read generically: `Rapid Fire: fire delay 0.07 s - tap or hold shoot. Infinite Ammo: magazine and reserve stay full. No Spell Cooldown keeps cooldowns at 0. Self Revive: lethal hits show YES/NO (Y = revive, N = die).`
+- **Nexus Mods page:** title/summary/description updated so the mod is presented as the all-in-one 12-tab **Outlaw Menu** mod menu — Self Revive is listed as one COMBAT toggle among the other features instead of being part of the mod title/summary or a standalone headline section; version set to **0.5.6**; both v0.5.6 files uploaded (With UE4SS recommended + ModOnly); v0.5.2 files archived under Previous files; new version-free header banner and fresh version-free gallery (the 12 tab screenshots).
+- **Public GitHub repository:** source, docs, screenshots, licenses and installer published at `github.com/jlaiii` (public repository `far-far-west-outlaw-menu`) with a GitHub Release carrying the v0.5.6 archives.
+
+### Verified live (v0.5.6)
+
+- `tools\check_lua.py` passed all 16 scripts + DevTest; `tools\build-release.ps1` all 7 PASS lines.
+- Clean install (`Verified Outlaw Menu v0.5.6`, 19 files) + clean launch: log `Outlaw Menu v0.5.6 loaded...`, 0 DevTest lines, 0 `[OutlawMenu] ERROR`.
+- F8 menu header shows `OUTLAW MENU  FAR FAR WEST 0.4.0.2` (no version); all 12 tabs clicked and captured freshly; SETTINGS footer shows no version; COMBAT tab shows the reworded note; menu closed with F8.
+- Saves restored hash-verified; game closed; live install left clean.
+
+### Known limitations in 0.5.6
+
+- All v0.5.5 and earlier limitations remain (Rapid Fire and Infinite Ammo live-verified on the mission Winchester only; Jump x30 launches far; co-op Self Revive untested live; unavailable Stat Points/Joker Slots/Prestige/Giant Heads/Bow Homing; End Game LOSE/Reset Save File/Open Shader Map omitted; English only).
+
+## 0.5.5 — 2026-12-28
+
+Adds an **Infinite Ammo** combat toggle for Far Far West **0.4.0.2 (CL 5353, Steam build 27610343, Unreal Engine 5.8.4)**. Local iteration build (not published online; v0.5.4 is the previous local build and v0.5.2 remains the last Nexus release).
+
+### New
+
+- **Infinite Ammo (COMBAT toggle, off by default — 9th toggle next to No Reload):** keeps both weapon slots' magazine and reserve ammo pinned to their maximum values (`S_PlayerRuntimeStats.datasWepA/B` → `S_ItemDatas` `currentMagazineAmmos`/`currentTotalAmmos` to `maxMagazineAmmos`/`maxTotalAmmos`) on the ~16 ms fast tick, and also calls the game's own `F_RefillAllAmmo_OwningClient` refill on the 150 ms cheat tick. Ammo never runs out and auto-reload never starts, even while holding **Rapid Fire**. Unlike **No Reload** (native refill every 150 ms), the fast-tick pin restores a shot's ammo cost before the next shot, so the magazine stays at max mid-spray.
+  - Works on both weapon slots (`datasWepA` and `datasWepB`); the saloon's empty placeholder (0/0) and max-0 slots are left untouched. Nothing needs restoring when switched off — the game simply resumes consuming ammo normally.
+  - `Cheats.lua`: `ammoState()` diagnostic; `DevTest.lua` (local-only) gained `ammostate` and the `state` dump now lists `infiniteAmmo`.
+- **COMBAT tab reflowed for 9 toggles:** toggle buttons 34 px (38 px row step), 2×2 actions moved to y = 336/374 and the note line updated to mention Infinite Ammo. No overlap; refreshed `docs\screenshots\tab-combat.jpg` from the v0.5.5 build.
+
+### Verified live (v0.5.5 dev build, Woodlands mission + saloon)
+
+- **Saloon:** `state` lists `infiniteAmmo:off`; `ammostate on=false fields=true | datasWepA=mag 0/0 total 0/0 | datasWepB=mag 0/0 total 0/0`; enabling/disabling reports `Infinite Ammo: ON (magazine and reserve stay full; no reload needed).` / `Infinite Ammo: OFF.`; placeholder untouched.
+- **Mission baseline:** 1.2 s LMB hold without the toggle dropped ammo `mag 10/10 → 7/10` (reserve 113).
+- **Infinite Ammo ON:** immediately refilled `mag 7/10 → 10/10`, reserve `113/113`; two further 1.2 s holds stayed `mag 10/10 total 113/113`.
+- **Rapid Fire + Infinite Ammo:** 1.6 s hold (≈22 shots at 0.07 s, which without Infinite Ammo would empty the 10-round magazine and force reloads): mid-hold sample `10/10 113/113`, post-hold `10/10 113/113`, `isReloading=false`, `isPressingShoot=false`; HUD showed 10/113 after the spray.
+- **OFF / regression:** both toggles off → 1.2 s hold drained normally `mag 10/10 → 7/10`; `No Reload` ON refilled back to `10/10 113/113` (existing toggle unchanged); `resetcheats` → `all cheats reset`, 0 errors in the final dev run.
+- **UI:** COMBAT tab rendered 9 toggles (God Mode, Infinite Dash / No Reload, Infinite Ammo / No Recoil, Rapid Fire / No Spell CD, Freeze AI / Self Revive) + 4 actions + note with no overlap.
+
+### Known limitations in 0.5.5
+
+- Infinite Ammo was live-verified on the mission Winchester; other weapon types (shotgun, bow, melee) were not individually tested (they share the same two ammo slots in `S_PlayerRuntimeStats`).
+- It does not remove the manual reload key or change the fire rate; it keeps magazine/reserve at max so reloads are never needed.
+- Live-tested in Woodlands (Easy) offline only.
+- All v0.5.4 and earlier limitations remain (Rapid Fire other weapons untested; Jump x30 launches far; co-op Self Revive untested live; unavailable Stat Points/Joker Slots/Prestige/Giant Heads/Bow Homing; End Game LOSE/Reset Save File/Open Shader Map omitted; English only).
+
+## 0.5.4 — 2026-12-28
+
+Adds a **Rapid Fire** combat toggle and raises **Jump Height** up to **x30**, for Far Far West **0.4.0.2 (CL 5353, Steam build 27610343, Unreal Engine 5.8.4)**. Local iteration build (not published online; v0.5.2 remains the last Nexus release).
+
+### New
+
+- **Rapid Fire (COMBAT toggle, off by default):** caps the equipped weapon's `fireRate` (shot interval) at **0.07 s** (~14 shots/sec) while on. The game's own hold-to-shoot loop reads `fireRate` live, so **holding shoot sprays** at the capped rate and **each quick tap fires immediately** (taps closer than 0.07 s are capped, so it stays fast without overwhelming the game).
+  - Ammo, auto-reload and bullet spawning all stay with the game (no ammo bypass); combine with **No Reload** for endless spraying.
+  - Original `fireRate` is saved per weapon actor and restored on OFF, RESET ALL CHEATS, reset, weapon switch, or leaving the mission; the saloon's `BP_Item_Empty` placeholder is never modified — enabling in the saloon applies automatically when the mission weapon appears (`canUseWeapons=true`).
+  - `DevTest.lua` (local-only) gained `rapidstate` (item, `fireRate`, original, `isPressingShoot`, `isReloading`, `canUseWeapons`) and the `state` dump now lists `rapidFire`.
+- **Jump Height x0.5–x30 (was x0.5–x3):** the `+`/`-` buttons step 0.25× up to x3 and then 1× up to x30 (x3 → x4 → … → x30; stepping down from x4 returns to x3, then 0.25× steps). `RESET` restores `JumpZVelocity`. Verified: x30 writes `JumpZVelocity=25200` (840 × 30), reset returns 840.
+
+### Verified live (v0.5.4 dev build, Woodlands mission + saloon)
+
+- **Rapid Fire values:** ON changed the Winchester `fireRate` 0.5 → 0.07 with `original=0.5`; OFF restored `fireRate=0.5` (`original=nil`); `resetcheats` restored too.
+- **Fire rate (350 ms LMB holds):** Rapid Fire OFF = **1 shot** (mag 10→9); ON = **5 shots** (mag 9→4), i.e. ~14 shots/sec. A 600 ms hold emptied the magazine and triggered the normal auto-reload; after reload mag 10/10 with reserve reduced.
+- **Quick taps:** two 40 ms clicks fired **2 shots** (rapid cooldown 0.07 s; 2 shots in the same 350 ms window where baseline fires 1).
+- **No Reload + Rapid Fire:** 500 ms hold kept `mag=10/10 total=113/113` (continuous spray with no ammo loss).
+- **Saloon ON → mission:** enabled in the saloon (`BP_Item_Empty` untouched, `original=nil`), entered Woodlands, arrival auto-applied `fireRate=0.07 original=0.5`; 350 ms hold fired 5 shots.
+- **Design check:** calling `F_Child_Shoot()` directly from Lua bypassed the 0.07 s delay (≈23 shots/sec when combined with the native loop), so the direct call is intentionally not used — only the `fireRate` cap remains.
+- **Jump Height:** stepping reached x30 (1.25 … 3, 4 … 30) with `JumpZVelocity` 840 → 25200 → reset 840; down-step boundary 4 → 3 → 2.75 verified.
+- **Errors:** 0 `[OutlawMenu] ERROR` / action failures in the final dev run. (One intermittent `[Lua::call_function] ... requiring userdata as param #1` UE4SS-level message, not prefixed `[OutlawMenu]` and with no Outlaw Menu hooks installed, appeared once during an earlier mission transition in a different launch; it did not occur in the final run.)
+
+### Known limitations in 0.5.4
+
+- Rapid Fire was live-verified on the mission Winchester only; other weapon types (shotgun, bow, melee) were not individually tested. The saloon's placeholder item is untouched; the toggle applies once a mission weapon is present.
+- Jump Height at very high values (toward x30) launches far above/outside the map; landing/fall can kill you. Reset returns to x1.
+- Live-tested in Woodlands (Easy) offline only.
+- All v0.5.3/v0.5.2/v0.5.1/v0.5.0 limitations remain (co-op Self Revive untested live; unavailable Stat Points/Joker Slots/Prestige/Giant Heads/Bow Homing; End Game LOSE/Reset Save File/Open Shader Map omitted; English only).
+
+## 0.5.3 — 2026-12-28
+
+Makes **Combat Noclip flight smooth** by moving the character once per rendered frame instead of on a 16 ms wall-clock timer, for Far Far West **0.4.0.2 (CL 5353, Steam build 27610343, Unreal Engine 5.8.4)**. Local iteration build (not published online; v0.5.2 remains the last Nexus release).
+
+### Fix
+
+- **Combat Noclip no longer snaps forward in bursts.** v0.5.1/v0.5.2 moved the real character from a `LoopInGameThreadWithDelay(16, ...)` timer. On this UE4SS build delayed actions run once per engine tick, so at frame rates above ~62 FPS the timer skipped frames and the character jumped forward in 2–3-frame chunks (very visible at 75–144+ FPS).
+  - The runtime now uses UE4SS's frame-based loop (`LoopInGameThreadAfterFrames(1, ...)`, engine-tick hook) so `Noclip.updateCombat` runs **once per rendered frame**, matching the cadence of the smoothly moving free-camera Noclip.
+  - Each step now uses the game's real frame delta (`UGameplayStatics.GetWorldDeltaSeconds`, with an `os.clock()` fallback) and caps hitches at 0.1 s, so per-frame distance and velocity smoothing advance by exactly the rendered frame time (and follow time dilation like the camera does).
+  - If an install's UE4SS has no frame-based delayed actions (or the engine-tick hook is unavailable), the module logs `per-frame combat noclip loop unavailable ...; using 16 ms loop` and keeps the previous 16 ms timer as a fallback.
+  - Startup logs `combat noclip driver: per-frame engine tick loop` (or `16 ms fallback loop`); the `[Noclip] combat noclip ON` line now ends with `frameLoop=1` (or `0`); the OFF line now reports `updates=N avgFrame=..ms maxFrame=..ms driver=frame|delay16`.
+  - No change to controls, direction math, smoothing responses (30/s accelerate, 36/s stop), speed presets, R boost, jump suppression, collision restore, teleport reset, hotkeys or UI. `Noclip.lua` gains `setFrameLoop`/`isFrameLoop` and `getCombatDebug()` gains `driver`, `dtSource`, `updates`, `avgDt`, `maxDt`.
+
+### Verified live (v0.5.3 dev build, Offline/LAN saloon, ~75 FPS)
+
+- Startup: `combat noclip driver: per-frame engine tick loop`; `combat noclip ON ... cameraFlight=1 frameLoop=1`.
+- **Cadence:** 151 flight updates in 2.01 s = **75.3/s** vs engine 75.6 FPS (`ratio=1.00`); repeated 114 updates in 1.50 s = 75.9/s (`ratio=1.00`); with the menu closed 113 updates in 1.51 s = 75.0/s (`ratio=0.99`). `combatstate` reports `driver=frame dt=engine`.
+- **Flight:** forward for 3.68 s at 3025 cm/s moved 11,115.7 cm along +X with Y/Z unchanged and velocity exactly `(3025, 0, 0)`; stop decayed to 0.
+- **Boost/presets:** 3025 → 6050 (R) → 9680 (8× + R) → 4840 (8×) → 3025 (5×).
+- **Teleport while flying:** moved to the traced point and stayed in Flight mode.
+- **Disable:** `combat noclip off updates=3411 avgFrame=13.19ms maxFrame=18.14ms driver=frame`; MovementMode 1, `MaxFlySpeed=600`, `BrakingDecelerationFlying=0`, `GravityScale=1.25`, capsule collision 3, actor collision restored.
+- **Errors:** 0 `[OutlawMenu] ERROR` / action failures in the dev log.
+
+### Known limitations in 0.5.3
+
+- Live-tested in the Offline/LAN saloon only (same scope as v0.5.1); mission Combat Noclip was not re-run, though only the update cadence/dt and the driver registration changed.
+- Flight is local character translation (offline games or your own hosted session).
+- If a specific UE4SS install lacks the engine-tick hook, Combat Noclip falls back to the old 16 ms timer cadence (`frameLoop=0`).
+- Tab screenshots remain the v0.5.2 captures (no UI changed; header text shows v0.5.2).
+- All v0.5.2/v0.5.1/v0.5.0 limitations remain (co-op Self Revive untested live; unavailable Stat Points/Joker Slots/Prestige/Giant Heads/Bow Homing; End Game LOSE/Reset Save File/Open Shader Map omitted; Woodlands-only mission testing; English only).
+
+## 0.5.2 — 2026-12-28
+
+Adds a **rebindable toggle hotkey for Combat Noclip**, matching the existing Noclip toggle hotkey, for Far Far West **0.4.0.2 (CL 5353, Steam build 27610343, Unreal Engine 5.8.4)**.
+
+### New
+
+- **Combat Noclip toggle hotkey (default H):** press **H** in-game (menu open or closed) to turn Combat Noclip on/off. Works in the saloon and missions when Combat Noclip is available; uses the same toggle path as the MOVEMENT button (including switching from free-camera Noclip automatically).
+- **Rebind UI:** **SETTINGS → NOCLIP & COMBAT HOTKEYS** now has **Noclip key: N (click to change)** and **Combat Noclip toggle key: H (click to change)**. Click, press a new key, and the menu confirms `Combat Noclip toggle key set to <key>. Saved.` Clicking anywhere cancels. Keys already used by Noclip or Teleport-to-Look are rejected.
+- **Config persistence:** saved as `combatKey=H` in `ue4ss\Mods\OutlawMenu\config.txt`; loaded at startup and logged (`combat noclip hotkey: H (default)` / `(from config.txt)`).
+- **MOVEMENT tab:** Combat Noclip section now shows `Toggle hotkey: H (change it on SETTINGS).` when Combat Noclip is available.
+- **MENU KEYS summary:** now lists `Noclip: N | Teleport: J | Combat: H`.
+
+### Verified live (v0.5.2, Offline/LAN saloon)
+
+- Startup log: `combat noclip hotkey: H (default)`, `Outlaw Menu v0.5.2 loaded...`; no Lua/module errors.
+- Rebound Combat toggle to **G** through the SETTINGS button: label updated to `Combat Noclip toggle key: G`, message `Combat Noclip toggle key set to G. Saved.`, `config.txt` wrote `combatKey=G`.
+- Conflict test: while rebinding Combat toggle, pressing **N** was rejected with `That key is already used for Noclip. Pick another.` and the key stayed **G**.
+- In-game hotkey: foreground **G** toggled `combatActive true`, **H** no longer toggled, **G** again toggled off (`Combat noclip off. Back to your character.`).
+- Restart persistence: log reported `noclip hotkey: N (from config.txt)`, `teleport hotkey: J (from config.txt)`, `combat noclip hotkey: G (from config.txt)` while `config.txt` held `combatKey=G`; reset to H afterward.
+- Default **H** verified after resetting: foreground H toggled Combat Noclip ON then OFF.
+- Combat flight behavior from v0.5.1 remains unchanged (hardcoded W/S/A/D/Space/Left Ctrl/R movement; no movement-key rebinding was added in the final 0.5.2 scope).
+
+### Known limitations in 0.5.2
+
+- Toggle hotkey works only while the game window is active; it is ignored while the menu is waiting for a key rebind, and Self Revive's Y/N prompt still takes priority over hotkeys while open.
+- Combat Noclip flight remains local character translation (offline games or your own hosted session); live-tested in the Offline/LAN saloon. Mission weapon/spell behavior is unchanged from v0.5.0/v0.5.1.
+- All v0.5.1/v0.5.0 limitations remain (co-op Self Revive untested live; Y/N keyboard only; unavailable Stat Points/Joker Slots/Prestige/Giant Heads/Bow Homing; End Game LOSE/Reset Save File/Open Shader Map omitted; Woodlands-only mission testing; English only).
+
+## 0.5.1 — 2026-12-28
+
+Fixes **Combat Noclip flight** so it flies smoothly along your full 3D camera look direction, like free-camera Noclip, for Far Far West **0.4.0.2 (CL 5353, Steam build 27610343, Unreal Engine 5.8.4)**.
+
+### Fix
+
+- **Combat Noclip now follows where you look (pitch + yaw):** v0.5.0 used the game's native `CharacterMovement` Flying mode, which only moves along view yaw — looking up/down then pressing W still flew horizontally, with Space/Left Ctrl as the only vertical controls. In v0.5.1:
+  - Combat Noclip keeps the character's `CharacterMovement.MaxFlySpeed = 0` while active (neutralizing the game's own yaw-only flying input) and translates the real character every frame (16 ms loop) along the **live camera look vector**.
+  - **W / S** fly forward/backward exactly where the camera points: look up and W climbs, look down and W descends, look anywhere and W goes there.
+  - **A / D** strafe horizontally relative to view yaw; **Space / Left Ctrl** remain explicit world up/down; diagonal/combined inputs are normalized so speed stays consistent.
+  - Velocity is smoothed (`30/s` response toward the look vector, `36/s` stop response), so mouse-look turns curve the flight smoothly and releasing keys stops smoothly instead of snapping or drifting.
+  - Camera rotation comes from `PlayerCameraManager:GetCameraRotation()` with `Controller:GetControlRotation()` fallback.
+  - Speed presets (`5×/6×/8×/10×/12×/15×`) and **R** 2× boost now drive the camera-flight speed (`normal walk speed × preset × boost`); changing the preset live updates the speed immediately.
+  - `Teleport to Look` while flying resets the smoothed velocity so you stop at the destination and stay in Combat Noclip.
+  - Collision-off, `MovementMode=Flying`, jump suppression (`JumpZVelocity=0`, `GravityScale=0`, `JumpMaxCount=0`), weapons/spells/HUD staying active, and clean restore on disable are unchanged. The enable log now includes `cameraFlight=1`.
+  - MOVEMENT tab copy and the enable message now say **W flies where you look (including up/down)**; `tools/DevTest.lua` (local-only) gained `combatfwd/back/left/right` flags and `combatstate` / `forceForward/Back/Left/Right` diagnostics.
+
+### Verified live (v0.5.1, saloon)
+
+- Camera pitch **+45°** + forward: horizontal and vertical deltas matched (+4396 cm X, +4396 cm Z); pitch **−45°** + forward: matched descent (+3483 cm X, −3483 cm Z). Velocity vector at 5× was `(2139, 0, ±2139)` = `3025 × 0.707`.
+- Foreground **W** with camera pitch 30°/yaw 90°: moved **2724 cm** along exactly `(0, cos30°, sin30°)` (`+2359 Y, +1362 Z`), with menu closed and window focused.
+- Foreground **D / A**: strafed `+Y` / `−Y` with X unchanged; **Space** climbed (`Z 635 → 2327`) and the runtime restored the transient Falling→Flying transition; **teleport to look** while flying stayed in Combat Noclip, moved to the hit point and reset velocity to 0.
+- Boost/preset: `forceShift` 5× → 6050, `8×` → 4840, boost 8× → 9680, back to 5× → 3025; all logged and read back.
+- OFF restored `MaxFlySpeed=600`, `BrakingDecelerationFlying=0`, `GravityScale=1.25`, collision `3/true`, capsule `3`, `MovementMode=Walking` and `combatstate active=false`; the `JumpZVelocity`/`JumpMaxCount` restore path is unchanged from v0.5.0 (normal jump verified in v0.5.0; not separately re-tested in this round).
+
+### Known limitations in 0.5.1
+
+- Combat Noclip flight is local character translation (as with all cheats, intended for offline games or your own hosted session); it was live-tested in the Offline/LAN saloon. Weapons/spells in mission Combat Noclip were verified in v0.4.0/v0.5.0 and the weapon/collision setup is unchanged, but v0.5.1 flight was not re-tested in a Woodlands mission.
+- **Space / Left Ctrl** still climb/descend at the selected flight speed (fast at 8×–15×); use lower presets for fine vertical movement. Jump is suppressed while flying and normal jump returns on OFF.
+- All v0.5.0 limitations remain: co-op Self Revive untested live (no freeze; keyboard Y/N only), unavailable Stat Points/Joker Slots/Prestige/Giant Heads/Bow Homing, End Game LOSE/Reset Save File/Open Shader Map omitted, Woodlands-only mission testing, other maps/multiplayer untested, English only.
+
+## 0.5.0 — 2026-12-28
+
+Adds the **Self Revive** feature set from Nexus mod 151 to Outlaw Menu (COMBAT tab) for Far Far West **0.4.0.2 (CL 5353, Steam build 27610343, Unreal Engine 5.8.4)**.
+
+### New features
+
+- **Self Revive toggle (COMBAT tab, off by default):** intercepts lethal hits when the game switches your pawn to `BP_PlayerGhost_C` (before the mission-end DEFEAT leaderboard, a ~5–6 s window) and shows a centered **YES/NO prompt** overlay:
+  - `[Y] YES - Revive now (3 seconds protection)`
+  - `[N] NO - Stay dead`
+  - Works with the menu open or closed; Y/N keys take priority over Noclip/Teleport hotkeys while a prompt is open.
+- **Solo time freeze:** when the game reports 1 player (`BP_GameState_C.PlayerArray` length 1), sets `GameplayStatics.SetGlobalTimeDilation` to `0.0001` while the prompt is open, freezing movement and the ghost countdown until you choose. Time dilation is restored to its previous value (1.0 or active Slow Motion) on Y/N, disable, reset, or mission end.
+- **YES revive:** calls `BP_PlayerGhost_C.F_Revive_Server()` (verified working before leaderboard), restores `playerHeal` to `playerMaxHeal` and shield to max (the game leaves 25/130), grants **3 seconds of real-time protection** via `BP_PlayerState_C.invincible = true` (cleared after 3 s unless God Mode is on), restores time dilation on the new pawn, and continues the mission. Works repeatedly in one mission; no revive after the leaderboard has opened.
+- **NO decline:** closes the prompt, restores time dilation, and lets the normal ghost timeout open the DEFEAT leaderboard. New `ignoredPawn` tracking prevents the same death from re-opening the prompt/re-freezing time.
+- **Co-op path:** with more than one player time is not frozen; Y attempts `F_Revive_Server()` on your ghost and N leaves you for teammates (co-op client/server behavior not live-tested — only single offline client available).
+- **Prompt overlay:** new passive `CanvasView` prompt renderer (z-order above menu and ESP) with Solo/Co-op note; no input capture/mouse interference.
+- **Safe cleanup:** disabling Self Revive, RESET ALL CHEATS, mission end, or external revive closes the prompt and restores time dilation; protection expiry preserves God Mode.
+
+### Fixes in this release
+
+- `SelfRevive.lua` (found in live QA): after pressing N (decline), the next tick saw the same ghost pawn and immediately re-opened the prompt/re-froze time. Added `ignoredPawn` tracking (set on decline/disable/reset/failed confirm; cleared on pawn change, revive, mission end) so the same lethal pawn is not re-prompted. Retested live: N leaves prompt closed, TD 1.00, ghost times out to leaderboard; reset/disable during prompt also stays closed.
+
+### Known limitations in 0.5.0
+
+- Co-op Self Revive path (no freeze, `F_Revive_Server` on ghost) was not live-tested against a second client; if the game rejects client revive authority in co-op it may not revive remotely. Teammate revive fields are untouched.
+- Prompt uses keyboard **Y/N** (no mouse buttons); Y/N may briefly also hit the game's Quick Chat (Y) / Push-to-Talk (N) bindings.
+- If the DEFEAT leaderboard has already opened (`hasFinishedMission=true`), revive is no longer possible by design; the prompt closes safely.
+- All v0.4.0 limitations remain (see below): unavailable Stat Points/Joker Slots/Prestige/Giant Heads/Bow Homing, End Game LOSE/Reset Save File/Open Shader Map omitted, property-write-only evidence for crit/ricochet/damage/rainbow, FOV mission readback, Woodlands-only tests, 760×560 layout visually untested, co-op/multiplayer untested.
+
+## 0.4.0 — 2026-12-28
+
+Professional reorganization, built-in cheat-menu feature integration, Combat Noclip jump fix, No Spell CD spam hardening, and a one-click installer for Far Far West **0.4.0.2 (CL 5353, Steam build 27610343, Unreal Engine 5.8.4)**.
+
+### New features
+
+- **Reorganized 12-tab menu (FUN removed):** **RESOURCES, PROGRESS, JOKERS, COMBAT, AIM & ESP, MOVEMENT, CHARACTER, WORLD, MISSION, PROPS, TELEPORT, SETTINGS**.
+  - **AIMBOT** renamed **AIM & ESP**.
+  - **CHARACTER** (new): THIRD PERSON toggle + Third Person Dist, Field of View, Damage, Player Size, Giant Heads (honest N/A), Rainbow Trail (bullet tint).
+  - **WORLD** (new): Time of Day, Weather, Restore Original Sky, Reveal Map, Start/Stop Storm Event.
+  - **MISSION** (new): Finish Objective, Call Extraction, Spawn Boss, Spawn Modifier, End Mission (Win), Add 10 Uranium, Add Disturbance Level, Return to Saloon.
+  - **MOVEMENT:** Noclip + speed presets + Combat Noclip; Run Speed, Jump Height, Low Gravity, Slow Motion, You at Normal Speed. Player Size moved to CHARACTER; 3rd Person moved to CHARACTER; Stats Cap +60 moved to PROGRESS.
+  - **COMBAT:** God Mode, Infinite Dash, No Reload, No Recoil, No Spell Cooldown, Freeze Enemies; actions now Kill All Enemies, Heal to Full, Refill Ammo, Reset Spell Cooldowns. Reveal Map moved to WORLD.
+  - **PROGRESS:** added STATS CAP +60 and SAVE UNLOCKS (Unlock All Challenges, Unlock All Difficulties via the live game cheat bridge + `F_ForceSave`).
+- **Built-in cheat-menu features reimplemented** in new `CheatMenu.lua` (no debug menu needed): Finish Objective (`F_FinishMainObjective`), Call Extraction (`BP_TrainExtraction_C.F_ForceTrainExtraction`), Spawn Boss (`BP_BossSpawner_C.F_Activate`), Spawn Modifier (`F_SpawnModifier(FName)`; `modifierMirage` verified, dynamic `BP_Modifier_*` discovery), Add 10 Uranium (`F_AddUranium(10)`), Add Disturbance Level (`F_AddDisturbanceLevel_Server`, honest no visible offline effect), End Mission WIN (`F_EndGame_Server`), Return to Saloon (`F_GoToLobby_Server`), Start/Stop Storm Event (`BP_Event_Storm_C` spawn + `F_AppearStorm` / `F_DisappearStorm` + `F_Child_StopEvent`), Reveal Map (`mapRevealed=true`), Unlock All Challenges/Difficulties. Existing equivalents: God Mode, Freeze Enemies, Kill All, Refill Ammo, Reset Spell Cooldowns, No Spell Cooldown, Teleport Objective/Boss, Freecam, Gold/Souls/Tickets/QuestTokens/XP/Max Level.
+- **One-click automated installer** (`INSTALL-OUTLAW-MENU.bat` + `install-outlaw-menu.ps1`) included in both release archives and the desktop folder: auto-finds Far Far West via Steam registry/libraryfolders, self-elevates, backs up existing `ue4ss`/`dwmapi.dll` to `Win64\OutlawMenu-Backups\<timestamp>\`, installs full or mod-only package depending on the zip, preserves existing `config.txt`, verifies files, prints SUCCESS and offers to launch the game.
+- **Screenshots of all 12 tabs** captured live at 2560×1440 and packaged (`tab-resources.jpg` … `tab-settings.jpg`).
+
+### Fixes in this release
+
+- **Combat Noclip jump/fall-through fixed:** enabling Combat Noclip now saves and zeroes `CharacterMovement.JumpZVelocity`, `GravityScale` and `A.JumpMaxCount` (and clears `bPressedJump`), preventing the game's jump key from switching to Falling while collision is off. If a Falling transition still occurs, the runtime calls `StopMovementImmediately()` and restores Flying within one tick. Space still climbs via the direct Z offset. Disabling restores collision first, then JumpZVelocity (840), GravityScale (1.25), JumpMaxCount (1), MaxFlySpeed, BrakingDecelerationFlying and Walking — normal jumping verified working again in saloon and Woodlands. Rapid/held Space tests produced zero drop and MovementMode stayed 5.
+- **No Spell Cooldown hardening:** cooldown zeroing now also runs in the 16 ms `fastTick` (in addition to the 150 ms cheat tick), making rapid Q/E/C spell spam reliable (verified: rapid casts spawned new spell actors with all three cooldowns at 0.0; OFF sets normal ~89 s cooldown).
+- **CheatMenu streamed-sublevel actors:** `sameWorld` now accepts live worlds in the offline single-world session (BossSpawner / TrainExtraction report streamed sublevels), so Spawn Boss and Call Extraction work in Woodlands.
+- **Stop Storm cleanup:** now calls both `F_DisappearStorm` and `F_Child_StopEvent`; storm actor removed and event stopped (previously `eventRunning` stayed true).
+
+### Known limitations in 0.4.0
+
+- **Built-in cheat menu:** End Game LOSE has no verified loss function/flag (only WIN exposed); Reset Save File (destructive) and Open Shader Map (developer tool) are deliberately omitted; Add Disturbance Level is callable but showed no visible offline effect; Spawn Modifier discovers loaded `BP_Modifier_*` classes (only `modifierMirage` loaded/verified on this build); lobby shop/journal/list/recording/debug buttons are not gameplay cheats.
+- **Combat Noclip:** a brief Falling→Flying restore can still be logged once when the game jump path runs, but zero gravity/JumpZVelocity prevents any fall and it recovers next tick; vertical speed equals fly speed (fast at high presets). Use offline/own-hosted sessions.
+- **Unchanged from v0.3.0:** Stat Points/Joker Slots/Prestige/Giant Heads/Bow Homing unavailable honestly; All Crits/Ricochet/Damage/Rainbow Trail property writes verified but actual crit damage/in-flight bounce/damage numbers/visual trail not independently observed; FOV mission readback 94.5° at 3.4 s (saloon held 90–92°); Woodlands (Easy) offline only; 12 tabs verified at 2560×1440 (760×560 not visually resized); aimbot HOLD target lock not re-observed; God Mode controlled hit, Stats Cap +60 live upgrade widget, Joker ground pickup, prop 30-cap untested.
+- **Language:** English only.
+
+## 0.3.0 — 2026-12-28
+
+Feature expansion for Far Far West **0.4.0.2 (CL 5353, Steam build 27610343, Unreal Engine 5.8.4)**. Preserves every v0.1.0/v0.2.0 feature and expands the menu to ten tabs: **RESOURCES, PROGRESS, JOKERS, COMBAT, AIMBOT, MOVEMENT, FUN, PROPS, TELEPORT, SETTINGS**. Combines the Nexus 145/149/150 feature sets where this game build exposes working mechanics, and adds user-requested Combat Noclip and Teleport.
+
+### New features
+
+- **Noclip speed presets (up to 15×)** — selectable default flight speeds **5× (default), 6×, 8×, 10×, 12×, 15×** as multiples of normal walking speed, shared by free-camera Noclip and Combat Noclip, applied live while active, persisted in `config.txt` as `noclipSpeed=`, shown in the MOVEMENT tab, with **R** 2× boost preserved. Invalid presets are rejected.
+- **Combat Noclip** — a separate MOVEMENT-tab toggle that flies your real character (`CharacterMovement` Flying mode 5, `MaxFlySpeed` = walk speed × preset × R boost, flight braking 2048, capsule and actor collision disabled) so weapons, spells, ammo, HUD and mouse look keep working. **W A S D** fly, **Space** up, **Left Ctrl** down, **R** 2× boost; game jump briefly switches to Falling and the 33 ms runtime restores Flying; collision is restored before Walking on exit; leaving the level clears state; switching between free-camera and Combat Noclip is automatic. Verified in saloon and Woodlands (LMB fire, Q spell, R boost, vertical movement, teleport while flying, clean OFF).
+- **FUN tab** — **Time of Day** (Day/Dusk/Night/Default) and **Weather** (Normal/Rain/Storm/Fog/Clear) via live `BP_BlendableAtmosphere_C` fields + `F_Update`/`F_UpdateFog`, non-accumulating presets with original snapshot restore; **RESTORE ORIGINAL SKY**; **Third Person Dist** 1.5–8.0 m (`emoteArmLenght`); **You at Normal Speed** toggle (`CustomTimeDilation = 1 / slowMotion`); **Damage** x1–x10 on live bullet `damageBonusPercent`; **Field of View** 60–140° on both player cameras re-applied every 16 ms; **Giant Heads** honest-unavailable; **Rainbow Trail** bullet-color tint approximation.
+- **PROPS tab** — 14-prop catalog (Chair, Rocking Chair, Stool, Mug, Bottle, Skull, Candle, Scarecrow, Book, Bucket, Shovel, Toolbox, Metal Bowl, Clock Train), spinner with `<`/`>`/`<<`/`>>`, **Spawn in Front** (150 cm ahead, +20 Z via `F_SpawnActor_Server` with `F_SpawnActorForLocalClient` fallback, up to 30 tracked), quick-spawn grid, and **Clear Spawned Props** (`K2_DestroyActor` only on menu-spawned actors). Verified in saloon and Woodlands.
+- **TELEPORT tab** — **Teleport to Look** via camera line trace with capsule-safe floor/slope/wall/ceiling landing and 15 m sky fallback; **Teleport to Objective** and **Teleport to Boss** resolved from `BP_GameState_C.activeMission` `objective_*`/`boss_*` class refs to live `BP_Area_*` actors with floor-safe landings; honest no-active-mission messages; works in normal play, Combat Noclip, and free-camera Noclip (moves freecam then exits to land the character). Added rebindable **Teleport-to-Look hotkey**, default **J**, saved as `teleportKey=` in `config.txt` and mutually exclusive with the Noclip key (conflicts rejected).
+- **AIMBOT additions (Nexus 149)** — **Shoot Smoothing** 20–100%, **Switch Delay** 0.00–0.50 s, **Breakaway** 1.5–8.0°, working **All Crits** (enemy hit-critical bone list union with all mesh bones; live mission enemy 6 → 54 → restored; arrows marked `isCritical`), working **Ricochet Auto-Aim** (`ricochetsLeft` enforcement on live bullets 0 → 2 → restored + game nearest-enemy ricochet call when `isRicocheting`), **Bow Homing** honest-unavailable (no writable arrow velocity property on this build), **Ricochets** reset with `aimreset`.
+- **COMBAT/FUN extras (Nexus 150)** — **You at Normal Speed**, **Damage**, **FOV**, **Third Person Dist**, plus existing v0.2.0 toggles and actions. Stat Points, Joker Slots, Prestige and Giant Heads remain honest-unavailable (no verified field/key/setter).
+- **Dev helper** — local-only `tools\DevTest.lua` extended with teleport/combat/world/noclip/config state and commands; never shipped.
+
+### Fixes in this release
+
+- **World bullet-class discovery** — `FindAllOf('Class')` returns nil on this build; Rainbow Trail now falls back to discovering pooled `BP_PlayerBullet_*` classes from live actors (was reporting ON while tinting 0 bullets). Verified 178 bullets tinted/restored.
+- **Cheats bullet-class discovery** — Damage multiplier now uses the same actor-scan fallback (was messaging "no live bullets" while doing nothing). Verified `damageBonusPercent` 1.0 → 1.5 → 1.0.
+- **All Crits bone list** — now unions authored entries with mesh bone names, so short training-target skeletons no longer shrink the list (6 → 9 instead of 6 → 3).
+- **Aimbot reset** — `aimreset` now also resets `ricochets` to default 2.
+- **FOV reapply** — cheat fast tick changed from 50 ms to 16 ms so FOV holds near the setting against the game's ease back to 110 (saloon readback 90–92° for 90°).
+- **Combat Noclip enable crash** — fixed zero-value `tostring(U.field(...))` call and collision log now uses `GetCollisionEnabled()`.
+- **Teleport saloon mission detection** — empty lobby `activeMission` no longer reports `inMission=true`.
+- **Teleport mission struct resolution** — iterates `struct:ForEachProperty` and reads class-ref full names without wrapper rejection; resolves randomized Woodlands objective/boss refs.
+- **Teleport trace guard** — rejected failed/zero `LineTraceSingle` hits so sky view uses the 15 m fallback instead of teleporting to the origin.
+
+### Known limitations in 0.3.0
+
+- **Stat Points / Joker Slots / Prestige / Giant Heads** — unavailable (no verified save field/key or bone-scale setter); reported honestly.
+- **Bow Homing** — unavailable on 0.4.0.2 (no writable arrow velocity/direction property found by runtime probe).
+- **All Crits** — bone-list expansion and arrow `isCritical` write verified; actual crit damage effect not damage-tested. **Ricochet Auto-Aim** — bullet property enforcement verified; in-flight bounce on an enemy not observed.
+- **Damage** multiplier — live bullet `damageBonusPercent` verified; actual damage numbers not measured. **Rainbow Trail** — `bulletColor` tint approximation only, visual trail appearance not confirmed.
+- **FOV** — mission readback at +3.4 s showed 94.5° for a 90° setting (saloon held 90–92°); visual zoom confirmed. **Combat Noclip** Space briefly flips to Falling and vertical speed equals flight speed (fast at high presets). **Teleport** objective/boss tested in Woodlands only; other maps untested. Free-camera Noclip exit in the saloon can swap `BP_Player_Lobby_C` → `BP_Player_C`; re-enter/relaunch if the mission prompt fails.
+- **Aimbot** no line-of-sight check; no live enemy was in the aim FOV at objective/boss areas in the latest mission run, so HOLD `targetName` stayed nil (previous v0.2.0 HOLD/ALWAYS mission behavior retained). 760×560 minimum layout not visually resized (10 tabs verified at 2560×1440).
+- **Other untested:** other mission maps outside Woodlands, multiplayer clients, prop 30-cap, ground pickup, God Mode damage negation, Stats Cap +60 live upgrade widget.
+- **Language:** English only (no RU toggle).
+
+## 0.2.0 — 2026-12-28
+
+Major feature release for Far Far West **0.4.0.2 (CL 5353, Steam build 27610343, Unreal Engine 5.8.4)**. The v0.1.0 feature set (Gold/Souls presets, Noclip with 5× speed, R boost, rebindable N hotkey, exit-at-camera and no-zoom camera) is preserved in a new 980×740 tabbed menu with seven tabs: **RESOURCES, PROGRESS, JOKERS, COMBAT, AIMBOT, MOVEMENT, SETTINGS**.
+
+### New features
+
+- **Tabbed menu layout** — 7 tabs, 980×740 centered (clamped to smaller viewports), rendered with the CanvasView/MousePanel overlay. The Noclip key rebind button moved to the SETTINGS tab; behavior and `config.txt` format are unchanged.
+- **RESOURCES tab** — Gold and Souls presets unchanged (10K / 100K / 1M / 999M, immediate apply, HUD refresh, save). Added **other resources** with **+100 / +1K / +100K / MAX** buttons: Blueprints (`moneyBlueprint`), Quest Tokens (`moneyQuestToken`), XP Tickets (`moneyTicket`), Fishcoins (`moneyFishCoin`), and Jingle Bells (`moneyJingleBell`). MAX sets 9,999,999. Missing rows are appended; permanent writes are saloon-only.
+- **Native save verification** — resource/progress writes are verified with the native inventory getter, `F_ForceSave`, and save-object read-back. Save-object read-back and HUD refresh were verified live in the saloon.
+- **HUD refresh extended** — `Hud.lua` now calls `BPFL_PlayerDatas_C.F_RefreshInventoryCache` and the HUD widget's `F_UpdateGold/Souls/Tickets/Fishcoins/QuestTokens/Blueprints/EventCurrency/Level/Prestige/Visibilities` + `F_Refresh`. Verified live for Gold, Souls, XP Tickets, Fishcoins and Hero Level.
+- **PROGRESS tab** — Hero Level **MAX LEVEL** (level 100 = 99,000 XP); equipped weapon **MAX LEVEL**, **+1K XP**, **+10K XP**; **MAX ALL WEAPONS** (14 weapon rows); **MAX ALL MAGIC** (6 magic rows). Max-all actions add missing inventory rows (e.g. an unowned weapon or Frost magic) at 99,000 XP. Stat Points (+1/+10) and Joker Slots (+1/MAX) show clear unavailable messages on this build.
+- **JOKERS tab** — browse 153 collectible jokers with `<< < > >>`; mode **DIRECT** (`F_AddJokerRuntime_Server`, adds to the current run's runtime joker list) or **GROUND** (`F_SpawnJoker_Server`, drops a pickup 150 cm ahead, 10-drop guard, 2-second cooldown). Spawning is mission-only; browsing and mode selection work in the saloon. Catalog generated from FFWTrainer's 0.3.0.7 card data (credit in `THIRD-PARTY-NOTICES.md`).
+- **COMBAT tab** — toggles: **God Mode** (`invincible` + health/shield top-up), **Infinite Dash** (`jumpsLeft`/`currentDashLeft`/`maxDash` = 9), **No Reload** (`F_RefillAllAmmo_OwningClient`), **No Recoil** (`weaponRecoil` and the recoil timeline zeroed), **No Spell CD** (`cooldownSpellA/B/C` zeroed), **Freeze AI** (enemy `CustomTimeDilation` = 0.0001, restored to 1.0), **3rd Person** (`F_SetThirdPersonMode`), **Stats Cap +60** (saloon-only; `amountAvailableUpgrades = -1` + upgrade label; live UI widget patch not exercised). Actions: **Kill All Enemies** (`F_DestroyEnemy`, skips saloon training dummies), **Heal to Full**, **Reveal Map** (`BP_GameState.mapRevealed`).
+- **AIMBOT tab** — aim assist in **HOLD AIM** or **ALWAYS** mode (`SetControlRotation`), target priority **SMART / BOSS / SPECIALS / CROSSHAIR**, **FOV 5–45°**, **Smoothing 15–100%**, **Heal Bell HP 20–100/ALWAYS**, **Ricochets 0–6** setting, target filters **ENEMIES / PIGS+BELLS / GIFTS**, passive **ESP** overlay (names + distance, no input capture), and **Auto-Pause** (default on). Aiming requires a mission/usable weapon; the saloon has no usable weapon. **ALL CRITS**, **BOW HOMING**, and **RICOCHET AUTO-AIM** report "Not available on this game build." (no verified mechanism; Blueprint-function hooks do not fire on the tested 0.4.0.2 UE4SS).
+- **MOVEMENT tab** — Noclip section unchanged (5× speed, R 2× boost, exit-at-camera, no-zoom camera, N hotkey). Added **FUN** controls: **Run Speed** x1–x5 (0.5 steps), **Jump Height** x0.5–x3 (0.25 steps), **Low Gravity** toggle, **Player Size** x0.5–x3 (0.25 steps), **Slow Motion** 20–100% (10% steps). Each has a RESET button.
+- **SETTINGS tab** — Noclip key rebind button (moved from the Noclip panel), **RESET ALL CHEATS**, controls/client-side notes, version line.
+- **Dev helper** — `tools/DevTest.lua` extended with local-only commands for cheats, aimbot, progress, resources and jokers; never shipped in release archives.
+
+### Fixes in this release
+
+- **Z-order/layering (CanvasView.lua, MousePanel.lua)** — canvas child order now uses the scene command index (`SetZOrder`), fixing panel bars painting over text/buttons on the PROGRESS tab and other tabs.
+- **Aimbot label formatting (main.lua)** — `fmtTrim` no longer strips trailing zeros from integers (`FOV: 20°` no longer rendered as `FOV: 2°`).
+- **Aimbot sub-toggle ids (main.lua)** — sub-toggles now pass the real setting key (`aim-esp` → `esp`, etc.), fixing AUTO-PAUSE state display.
+- **Jokers tab navigation (main.lua)** — browsing and mode cycling work in the saloon; only spawning is mission-gated.
+- **Reflected UFunction detection (Cheats.lua)** — UE4SS exposes UFunctions as callable `userdata`; `isCallable` now finds them. Fixes No Reload availability, 3rd Person, `GameplayStatics` time dilation, and Player Size.
+- **Movement function args (Cheats.lua)** — `F_UpdateSpeed`/`F_UpdateGravity` are called with the required numeric argument (`0`), so GravityScale and MaxWalkSpeed refresh/reset correctly.
+- **Run Speed scaling (Cheats.lua)** — `buffMoveSpeed` is an additive raw delta; the mod now writes `baseWalk * (multiplier - 1)` so Run Speed x1.5 gives `MaxWalkSpeed` 605 → 907.5 and resets to 605.
+- **ESP overlay (CanvasView.lua, main.lua)** — viewport lookup falls back before the renderer's first create; 1×1 viewports are treated as invalid, so the passive ESP overlay attaches and draws in missions.
+
+### Known limitations in 0.2.0
+
+- Stats Cap +60's live `UI_Equipment_Item_C` patch/label was not exercised (the saloon upgrade menu was not opened); the toggle and hook registration were verified.
+- God Mode damage negation was not tested with a controlled enemy hit (`invincible=true` was verified).
+- Joker GROUND pickup was not performed (the dropped `BP_Pickable_Joker_Dropped_C` actor was verified).
+- Stat Points, Joker Slots, and Prestige are not editable on 0.4.0.2 (no verified field/key); the Progress tab hides prestige rows and reports unavailable for these actions.
+- All Crits, Bow Homing and Ricochet Auto-Aim are unavailable; the Ricochets setting is stored/displayed only.
+- Aimbot has no line-of-sight check; special-class target filters (pigs/bells/gifts) were not observed live in the saloon; weakspot bones were verified for saloon training targets only (fallback +50 cm).
+- Mission testing covered Woodlands (Easy) offline only; ground-pickup, other maps, and multiplayer clients are untested.
+- Mod 145 weather/time-of-day/props/cosmetics features are not implemented.
+- Menu language is English only (no Russian toggle).
+- A transient benign log line `[Aimbot] class discovery failed: nil` can appear while ESP is enabled during mission travel; it self-corrects on the next class refresh.
+- Screenshots in this release were captured from the tabbed test build before the version bump; their menu header shows v0.1.0.
+
+## 0.1.0 — 2026-12-28
+
+Initial release for Far Far West **0.4.0.2 (CL 5353, Steam build 27610343, Unreal Engine 5.8.4)**.
+
+- In-game overlay menu, opened with **Insert** or **F8**.
+- Gold and Souls preset buttons with live current values: 10K, 100K, 1M and 999M. Clicking a preset applies and saves it immediately; there are no text fields or Set buttons.
+- HUD refresh after each change and save through the game's save API, with save-object verification.
+- Noclip toggle using the game's `BP_Freecam_C` pawn.
+- Direct **Noclip hotkey**, bound to **N** by default; toggles Noclip without opening the menu.
+- Noclip hotkey rebinding in the menu via the **Noclip key** button (click it, then press the new key). Supported choices are letters A–Z except W/A/S/D/R, F1–F7, Delete, Home, End, Page Up and Page Down. The binding is saved to `ue4ss\Mods\OutlawMenu\config.txt` as `noclipKey=<key>` and loaded at startup.
+- Mouse look, WASD flight, default speed **5× the character's normal walking speed** (character `MaxWalkSpeed`), and a **2× speed boost on R**.
+- Clear freecam image: the camera's cinematic post-processing is disabled; spawn is offset forward from the character.
+- Noclip no longer zooms when toggled: the freecam adopts the player camera's current FOV (110° in the tested saloon), and the return transition is held at that FOV and focal length instead of easing from the game's 90° default.
+- Native UMG overlay built on FFWTools' MIT-licensed `CanvasView`/`MousePanel` with game 0.4.0.2 compatibility changes.
+- Button-click routing through a native UE4SS left-mouse key binding, with the mod's own cursor hit-testing; the legacy MousePanel Blueprint-click hook is not relied on (it does not fire on the tested 0.4.0.2 signature set).
+- Noclip exit places the character at the freecam's current position and facing, so the character ends up where you flew the camera.
+- Noclip active state follows the currently possessed freecam pawn, so the menu updates immediately on exit and Noclip can be re-enabled straight away.
+- Speed boost moved from Shift to **R** (2× default speed): the game's freecam uses Shift as a descend key, so Shift+forward used to fly diagonally downward. The mod no longer reads Shift for boosting.
+- UE4SS 0.4.0.2 signature set packaged in the WithUE4SS archive.

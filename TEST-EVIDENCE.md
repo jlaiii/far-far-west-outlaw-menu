@@ -1,0 +1,860 @@
+# Outlaw Menu v0.5.6 — test evidence
+
+**Date:** 28 December 2026  
+**Mod:** Outlaw Menu v0.5.6 (presentation / screenshots release; no gameplay changes from v0.5.5)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the four 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Test session:** Offline/LAN saloon (`L_Lobby`), local player, Steam launch, clean release install (no DevTest helper).  
+**Scope:** Menu header no longer shows the mod version (`FAR FAR WEST 0.4.0.2` only); SETTINGS footer no longer shows a version; COMBAT note reordered; all 12 tab screenshots re-captured fresh; Nexus + GitHub presentation.
+
+## Results summary (v0.5.6)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 16 `OutlawMenu/Scripts/*.lua` and `tools/DevTest.lua` passed `tools/check_lua.py`. |
+| Build | **Pass** — `tools\build-release.ps1` all 7 PASS lines (first build `F4C69B8C…` / `B94A942E…`; final hashes in HANDOFF / `SHA256SUMS.txt`). |
+| Clean install | **Pass** — `Verified Outlaw Menu v0.5.6` (19 files, backup `Win64\OutlawMenu-Backups\20261228-231824`), `diff -rq` identical to `release\build-full\ue4ss\Mods\OutlawMenu`; no config/DevTest/test-command/log. |
+| Clean launch log | **Pass** — `Outlaw Menu v0.5.6 loaded. Insert or F8 opens the menu.` / `Outlaw Menu v0.5.6 loaded: 12 tabs, ...`; 0 DevTest lines, 0 `[OutlawMenu] ERROR`, 0 action failures (`%TEMP%\ffw-r13-clean-UE4SS.log`). |
+| Version-free UI | **Pass** — F8 header shows `OUTLAW MENU` + `FAR FAR WEST 0.4.0.2` (no `| v0.5.x`); SETTINGS footer reads `Outlaw Menu | Resources, Progress, ... Settings` (no version). The version is still logged at startup. |
+| COMBAT note | **Pass** — reads `Rapid Fire: fire delay 0.07 s - tap or hold shoot. Infinite Ammo: magazine and reserve stay full. No Spell Cooldown keeps cooldowns at 0. Self Revive: lethal hits show YES/NO (Y = revive, N = die).` |
+| Fresh screenshots | **Pass** — all 12 tabs clicked with real foreground clicks (`action tab value=resources … settings` logged) and captured at 2560×1440: `docs\screenshots\tab-resources.jpg` … `tab-settings.jpg` (12 distinct captures, ~396–427 KB each, JPEG q85). No mod version appears in any tab screenshot. |
+| Crash note (first capture attempt) | **Observed once** — during the first capture run the game crashed natively (Fatal Error dialog; crash dump `ue4ss\crash_2026_12_28_23_19_56.2725068.dmp`, archived to `%TEMP%\ffw-r13-crash-231956.dmp`, removed from the live folder) right after switching to the PROGRESS tab; the mod log showed only `action tab value=progress` and no `[OutlawMenu] ERROR`. After relaunching (clean v0.5.6 install, slower tab clicks, 1.4 s pauses) all 12 tabs rendered and captured normally with no further crash. Reproduced status: **not reproduced**; cause unknown (no Outlaw Menu error; v0.5.6 changed only header/footer/note strings). |
+| Save/state safety | **Pass** — saves backed up to `%TEMP%\ffw-save-pre-shots-20261228-231823\` (`.save` `cb108872…`, `.save.bak` `291c7869…`) and restored hash-verified; game stopped; live `OutlawMenu` 19 files, no config/DevTest/test-command/log/crash dumps. |
+
+### Remaining limitations (v0.5.6)
+
+- No gameplay changes from v0.5.5; all v0.5.5 and earlier limitations remain.
+- The one-off native crash during the first tab-capture run (see table) was not reproduced; keep an eye on PROGRESS-tab switching in normal play.
+
+---
+
+# Outlaw Menu v0.5.5 — test evidence
+
+**Date:** 28 December 2026  
+**Mod:** Outlaw Menu v0.5.5 (local iteration build; Infinite Ammo toggle)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the four 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Test sessions:** Offline/LAN saloon (`L_Lobby`) and a Woodlands (Easy) mission (`L_Map_Woodlands`), local player, Steam launch, DevTest helper (local-only, excluded from releases).  
+**Scope:** New COMBAT toggle **Infinite Ammo** (`Cheats.lua` `infiniteAmmo`: pins both weapon slots' magazine/reserve ammo to their max in `S_PlayerRuntimeStats.datasWepA/B` on the ~16 ms fast tick and calls `F_RefillAllAmmo_OwningClient` on the 150 ms tick); COMBAT tab reflowed for 9 toggles; DevTest `ammostate`; `state` lists `infiniteAmmo`; refreshed COMBAT tab screenshot.
+
+## Results summary (v0.5.5)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 16 `OutlawMenu/Scripts/*.lua` and `tools/DevTest.lua` passed `tools/check_lua.py`. |
+| Saloon availability | **Pass** — `STATE cheats ... toggles{god:off,infiniteDash:off,noReload:off,infiniteAmmo:off,noRecoil:off,rapidFire:off,...}`; `ammostate on=false fields=true | datasWepA=mag 0/0 total 0/0 | datasWepB=mag 0/0 total 0/0`; `cheat:infiniteAmmo` → `Infinite Ammo: ON (magazine and reserve stay full; no reload needed).`, OFF → `Infinite Ammo: OFF.`; placeholder values untouched (0/0). |
+| Baseline (mission, toggle off) | **Pass** — 1.2 s LMB hold: `datasWepA=mag 7/10 total 113/113` (down from 10/10; normal drain). |
+| Infinite Ammo ON | **Pass** — immediately after ON: `on=true ... datasWepA=mag 10/10 total 113/113` (refilled 7 → 10); after another 1.2 s hold: `mag 10/10 total 113/113`. |
+| Rapid Fire + Infinite Ammo | **Pass** — 1.6 s LMB hold (~22 shots at 0.07 s; without pinning this empties the 10-round magazine and triggers reloads): mid-hold `ammostate on=true ... mag 10/10 total 113/113`; after hold `mag 10/10 total 113/113`, `v04combat`: `isReloading=false isPressingShoot=false datasWepA=mag=10/10 total=113/113`; HUD screen showed 10/113 after the spray. |
+| OFF / normal drain restored | **Pass** — both toggles OFF: 1.2 s hold → `mag 7/10 total 113/113` (normal ammo use resumes). |
+| No Reload regression | **Pass** — `cheat:noReload` ON from `7/10` → next `ammostate` `mag 10/10 total 113/113` (existing toggle unchanged). |
+| Reset | **Pass** — `resetcheats` → `[Cheats] all cheats reset`; `state` all toggles off; `ammostate on=false ... 10/10 113/113`. |
+| Errors | **Pass** — 0 `[OutlawMenu] ERROR`, 0 action failures, 0 stack traces in the dev log (`%TEMP%\ffw-r11-dev-UE4SS.log`). |
+| COMBAT UI layout | **Pass** — 9 toggles rendered without overlap: row 1 God Mode / Infinite Dash, row 2 No Reload / Infinite Ammo, row 3 No Recoil / Rapid Fire, row 4 No Spell CD / Freeze AI, row 5 Self Revive; ACTIONS 2×2 grid and updated note line below; visually checked via dev screenshot `%TEMP%\ffw-r11-combat-dev.png`. |
+| Save/state safety | **Pass** — saves backed up to `%TEMP%\ffw-save-pre-infinite-20261228-230733\` (`.save` SHA-256 `cb108872…`, `.save.bak` `291c7869…`) and restored hash-verified after testing; `DevTest.lua`/`config.txt`/`test-command.txt` removed from live. |
+
+### Details from live dev log
+
+```
+[23:08:55] DevTest ammostate on=false fields=true | datasWepA=mag 0/0 total 0/0 | datasWepB=mag 0/0 total 0/0
+[23:08:56] [Cheats] Infinite Ammo ON -> Infinite Ammo: ON (magazine and reserve stay full; no reload needed).
+[23:08:58] [Cheats] Infinite Ammo OFF
+[23:10:15] (baseline 1.2 s hold) ammostate on=false | datasWepA=mag 7/10 total 113/113
+[23:10:16] [Cheats] Infinite Ammo ON
+[23:10:17] ammostate on=true | datasWepA=mag 10/10 total 113/113
+[23:10:27] (after 1.2 s hold) ammostate on=true | datasWepA=mag 10/10 total 113/113
+[23:10:31] (mid Rapid Fire + Infinite Ammo 1.6 s hold) ammostate on=true | datasWepA=mag 10/10 total 113/113
+[23:10:33] v04combat: isReloading=false isPressingShoot=false datasWepA=mag=10/10 total=113/113
+[23:10:35] (after hold) ammostate on=true | datasWepA=mag 10/10 total 113/113
+[23:10:43] (both OFF) ammostate on=false | datasWepA=mag 10/10 total 113/113
+[23:10:48] (both OFF after 1.2 s hold) ammostate on=false | datasWepA=mag 7/10 total 113/113
+[23:10:49] [Cheats] No Reload ON
+[23:10:50] ammostate on=false | datasWepA=mag 10/10 total 113/113
+[23:10:51] [Cheats] all cheats reset
+```
+
+### Clean release build + smoke (v0.5.5)
+
+- **Build:** `tools\build-release.ps1` → all 7 PASS lines (full/modonly 19 mod files each, no helper/config/log/crash artifacts, installer scripts match release source, UE4SS loader core 18 files match); desktop folder `Far Far West - Outlaw Menu v0.5.5`; zips `OutlawMenu-v0.5.5-ModOnly.zip` and `OutlawMenu-v0.5.5-WithUE4SS.zip` (first build hashes `996BE0EF…` / `767921C1…`; final hashes after this evidence/screenshot update are in HANDOFF release identity and `release\dist\SHA256SUMS.txt`).
+- **Clean install:** `release\install-outlaw-menu.ps1 -SourceDir release\build-full -GameWin64 Win64 -SkipLaunch` → backup `Win64\OutlawMenu-Backups\20261228-231205`, `Verified Outlaw Menu v0.5.5`, `SUCCESS! Outlaw Menu is installed.`, `Default keys: Noclip N, Combat Noclip toggle H, Teleport-to-Look J`. Live `OutlawMenu` = **19 files**, `diff -rq` identical to `release\build-full\ue4ss\Mods\OutlawMenu`; no `DevTest.lua`, `config.txt`, `test-command.txt`, logs or crash dumps.
+- **Clean launch (no DevTest):** Steam → EULA notice → CREATE SESSION → OFFLINE/LAN → saloon. Log (`%TEMP%\ffw-r12-clean-UE4SS.log`): `combat noclip driver: per-frame engine tick loop`, `Outlaw Menu v0.5.5 loaded. Insert or F8 opens the menu.`, `Outlaw Menu v0.5.5 loaded: 12 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.`; **0 DevTest lines, 0 `[OutlawMenu] ERROR` lines, 0 action failures**. Saloon HUD showed the original save values (LEVEL 50, 0 XP TICKETS, 9,999,999 SOULS, 9,999,999 GOLD, 116 JINGLE BELLS).
+- **Clean in-game UI:** foreground **F8** opened the menu with header `OUTLAW MENU  FAR FAR WEST 0.4.0.2 | v0.5.5`; clicked **COMBAT** tab: 9 toggles rendered in a clean 2-column grid (`God Mode: OFF`, `Infinite Dash: OFF`, `No Reload: OFF`, `Infinite Ammo: OFF`, `No Recoil: OFF`, `Rapid Fire: OFF`, `No Spell CD: OFF`, `Freeze AI: OFF`, `Self Revive: OFF`) plus the 2×2 action grid and updated note line, no overlap; capture saved as `docs\screenshots\tab-combat.jpg` (2560×1440, JPEG q85, 414,583 bytes). Second **F8** closed the menu.
+- **Cleanup:** game stopped (no `FarFarWest-Win64-Shipping` process); saves restored from `%TEMP%\ffw-save-pre-infinite-20261228-230733\` and hash-verified: `.save` SHA-256 `cb108872b1e58089a21cf259d4a005bdbcf504b9a38c417fccefa7e1e60ed800`, `.save.bak` `291c78691beb4c922d252a7e0d9dc722c1b70d9722bdf1c3fbaf3a0fcb597d77`; live `UE4SS.log` archived and removed; live `OutlawMenu` 19 files clean.
+
+### How it works / fields used
+
+- `S_PlayerRuntimeStats` has two `S_ItemDatas` blocks: `datasWepA_24_C099A0F04138D662182F8D9C94DCA8C6`, `datasWepB_25_EE50A5DA4381738DA8C10CB8353016D9`, each with `currentMagazineAmmos_10_…`, `maxMagazineAmmos_8_…`, `currentTotalAmmos_17_…`, `maxTotalAmmos_18_…` (names verified in probe section 1/5 and by `ammostate`).
+- Every ~16 ms `fastPinInfiniteAmmo` writes `current = max` for both pairs when `max > 0` and `current < max` (nested-struct write with read-back); every 150 ms `applyInfiniteAmmo` additionally calls `BP_PlayerState_C.F_RefillAllAmmo_OwningClient()` (0-arg, verified). Nothing is saved/restored because refilling is non-destructive.
+
+### Remaining limitations (v0.5.5)
+
+- Live-verified on the mission Winchester only; other weapon types share the same two ammo slots but were not individually tested.
+- Does not remove the manual reload key or change fire rate; reloads are simply never needed.
+- Live-tested in Woodlands (Easy) offline only; all earlier limitations remain.
+
+---
+
+# Outlaw Menu v0.5.4 — test evidence
+
+**Date:** 28 December 2026  
+**Mod:** Outlaw Menu v0.5.4 (local iteration build; Rapid Fire toggle + Jump Height x30)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the four 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Test sessions:** Offline/LAN saloon (`L_Lobby`) and Woodlands (Easy) missions (`L_Map_Woodlands`, two launches), local player, Steam launch, DevTest helper (local-only, excluded from releases).  
+**Scope:** Rapid Fire toggle in COMBAT (`Cheats.lua` `rapidFire`: caps the equipped weapon's `fireRate` at 0.07 s, saves/restores the original per item, never touches the saloon placeholder, auto-applies on mission weapon arrival); Jump Height range extended to x0.5–x30 (0.25× steps to x3, then 1× steps); COMBAT tab now has 8 toggles; DevTest `rapidstate` diagnostic; refreshed COMBAT tab screenshot.
+
+## Results summary (v0.5.4)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 16 `OutlawMenu/Scripts/*.lua` and `tools/DevTest.lua` passed `tools/check_lua.py` (checked after every edit). |
+| Toggle availability | **Pass** — `state` lists `rapidFire:off` among the toggles; saloon enable reports `Rapid Fire: ON (applies to your weapon in a mission).`; lobby placeholder `itemEmpty` stayed `fireRate=0.15 original=nil`. |
+| Rapid Fire values | **Pass** — ON in mission: `rapidstate on=true item=itemWinchester fireRate=0.070000000298023 original=0.5`; OFF: `on=false fireRate=0.5 original=nil`; `resetcheats`: `Rapid Fire: OFF`, `fireRate=0.5`, `all cheats reset`. |
+| Fire rate (350 ms LMB holds) | **Pass** — baseline (rapid OFF, `fireRate=0.5`): **1 shot** (`mag 10/10 → 9/10`); Rapid Fire ON (`fireRate=0.07`): **5 shots** (`mag 9/10 → 4/10`) = ~14 shots/sec. Repeat in second mission: `10/10 → 5/10` (5 shots). |
+| Magazine / reload | **Pass** — a 600 ms hold emptied the remaining magazine (`isReloading=true` right after), reload completed normally (`mag=10/10`, reserve `113 → 103`). Ammo is consumed normally (no ammo bypass). |
+| Quick taps | **Pass** — two 40 ms LMB clicks (~250 ms apart, inside the 0.5 s baseline cooldown) fired **2 shots** (`mag 10/10 → 8/10`) with Rapid Fire ON. |
+| No Reload + Rapid Fire | **Pass** — 500 ms hold kept `mag=10/10 total=113/113` after No Reload refilled (`No Reload ON`, `Rapid Fire ON`) → continuous spray. |
+| Saloon → mission auto-apply | **Pass** — enabled in the saloon (`itemEmpty` untouched, `original=nil`), entered Woodlands, arrival auto-applied: `rapidstate on=true item=itemWinchester fireRate=0.07 original=0.5 canUseWeapons=true`; 350 ms hold fired 5 shots. |
+| Design check (direct call) | **Pass (deliberately unused)** — calling the weapon's 0-param `F_Child_Shoot` from Lua bypassed the 0.07 s delay: combined with the native loop a 350 ms hold fired 8 shots (~23/s) and a 600 ms hold fired ~10; therefore the direct-call trigger was removed and only the `fireRate` cap remains. |
+| Jump Height x30 | **Pass** — saloon `cheatadj:jump` progression: 1.25 → 1.5 → 1.75 → 2 → 2.25 → 2.5 → 2.75 → 3 (0.25 steps), then 4 → 5 → … → 30 (1× steps); down-step boundary 4 → 3 → 2.75 verified; `instinfo` readbacks: `JumpZVelocity=840.0` (start) → `JumpZVelocity=25200.0` (x30) → `JumpZVelocity=840.0` after `cheatreset:jump` (`Jump height reset.`). |
+| Errors | **Pass** — final dev run (second launch, 22:58–23:01): 0 `[OutlawMenu] ERROR`, 0 action failures, 0 stack traces. Note: in the first dev launch one UE4SS-level message `[Lua::call_function] lua_pcall returned LUA_ERRRUN => [process_lua_function] A function requiring userdata as param #1 was called without userdata at param #1` (not prefixed `[OutlawMenu]`) was logged at 22:51:07 during a map-screen mission transition; no Outlaw Menu `RegisterHook` was installed in that session (stats60 and legacy MousePanel hooks inactive) and the message did not recur in the later mission entries. Recorded here for transparency. |
+| Save/state safety | **Pass** — saves backed up to `%TEMP%\ffw-save-pre-rapid-20261228-224331\` (the user's own session state before testing; `.save` SHA-256 `cb108872…`, `.save.bak` `291c7869…`) and restored hash-verified after testing; `config.txt`/DevTest/test-command removed. |
+
+### Details from live dev log
+
+```
+[22:46:15] rapidstate on=false item=itemWinchester fireRate=0.5 original=nil ... canUseWeapons=true
+[22:52:05] Rapid Fire ON
+[22:52:06] rapidstate on=true item=itemWinchester fireRate=0.070000000298023 original=0.5
+[22:52:29] Rapid Fire OFF -> rapidstate on=false fireRate=0.5 original=nil
+[22:54:02] Rapid Fire ON (saloon, itemEmpty fireRate=0.15 original=nil)
+[23:01:00] rapidstate on=true item=itemWinchester fireRate=0.070000000298023 original=0.5 ... canUseWeapons=true
+[23:01:09] (350 ms hold) mag 10/10 -> 5/10
+[23:01:12] Rapid Fire OFF -> rapidstate on=false fireRate=0.5 original=nil
+[23:01:14] all cheats reset
+```
+
+### Clean release build + smoke (v0.5.4)
+
+- **Build:** `tools\build-release.ps1` → all 7 PASS lines (full/modonly 19 mod files each, no helper/config/log/crash artifacts, installer scripts match release source, UE4SS loader core 18 files match); desktop folder `Far Far West - Outlaw Menu v0.5.4`; zips `OutlawMenu-v0.5.4-ModOnly.zip` and `OutlawMenu-v0.5.4-WithUE4SS.zip` (first build hashes `3BCE734C…` / `CCB56810…`; final hashes after this evidence/screenshot update are in HANDOFF release identity and `release\dist\SHA256SUMS.txt`).
+- **Clean install:** `release\install-outlaw-menu.ps1 -SourceDir release\build-full -GameWin64 Win64 -SkipLaunch` → backup `Win64\OutlawMenu-Backups\20261228-230238`, `Verified Outlaw Menu v0.5.4`, `SUCCESS! Outlaw Menu is installed.`, `Default keys: Noclip N, Combat Noclip toggle H, Teleport-to-Look J`. Live `OutlawMenu` = **19 files**, `diff -rq` identical to `release\build-full\ue4ss\Mods\OutlawMenu`; no `DevTest.lua`, `config.txt`, `test-command.txt`, logs or crash dumps.
+- **Clean launch (no DevTest):** Steam → EULA notice → CREATE SESSION → OFFLINE/LAN → saloon. Log (`%TEMP%\ffw-r10-clean-UE4SS.log`): `combat noclip driver: per-frame engine tick loop`, `Outlaw Menu v0.5.4 loaded. Insert or F8 opens the menu.`, `Outlaw Menu v0.5.4 loaded: 12 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.`; **0 DevTest lines, 0 `[OutlawMenu] ERROR` lines, 0 action failures**. Saloon HUD showed the original save values (LEVEL 50, 0 XP TICKETS, 9,999,999 SOULS, 9,999,999 GOLD, 116 JINGLE BELLS).
+- **Clean in-game UI:** foreground **F8** opened the menu with header `OUTLAW MENU  FAR FAR WEST 0.4.0.2 | v0.5.4`; clicked **COMBAT** tab: 8 toggles rendered in a clean 2-column grid (`God Mode: OFF`, `Infinite Dash: OFF`, `No Reload: OFF`, `No Recoil: OFF`, `Rapid Fire: OFF`, `No Spell CD: OFF`, `Freeze AI: OFF`, `Self Revive: OFF`) plus the 2×2 action grid (Kill All Enemies, Heal to Full, Refill Ammo, Reset Spell Cooldowns) and the updated note line, no overlap; capture saved as `docs\screenshots\tab-combat.jpg` (2560×1440, JPEG q85, 414,525 bytes). Second **F8** closed the menu.
+- **Cleanup:** game stopped (no `FarFarWest-Win64-Shipping` process); saves restored from `%TEMP%\ffw-save-pre-rapid-20261228-224331\` (the user's own session state before testing) and hash-verified: `.save` SHA-256 `cb108872b1e58089a21cf259d4a005bdbcf504b9a38c417fccefa7e1e60ed800`, `.save.bak` `291c78691beb4c922d252a7e0d9dc722c1b70d9722bdf1c3fbaf3a0fcb597d77`; live `UE4SS.log` archived and removed; live `OutlawMenu` 19 files clean.
+
+### Fast-firing mechanics found in the live probe
+
+- `BP_Item_C` exposes `fireRate` (shot interval, seconds), `isPressingShoot`, `isReloading`, `applyDoOnceDelayOnShoot`, `bufferShoot`, `lastShotConsumedAmmo`, `canBeAffectedByPlayerFireRate`; no reflected cooldown-timer property exists (the pacing lives in the Blueprint's internal delay). The live Winchester instance: `fireRate=0.5`, `canUseWeapons=true`.
+- `F_Child_Shoot` has 0 parameters; `F_Shoot` takes `visualOnly: Bool`; `F_HasAmmo` returns `Bool`; `F_ConsumeAmmos(Amount: Int, ...)`.
+- The game's own hold-to-shoot loop reads `fireRate` live: with `fireRate=0.07`, a 350 ms hold fired 5 shots (t ≈ 0, 0.07, 0.14, 0.21, 0.28) and taps fired immediately; calling `F_Child_Shoot` directly fired outside that pacing (no internal gate) and was removed.
+
+### Remaining limitations (v0.5.4)
+
+- Rapid Fire verified live on the mission Winchester only; shotgun, bow, melee and other weapon types were not individually tested.
+- Jump Height at very high multipliers launches far above/outside the map and the fall can kill you; reset returns to x1.
+- Live-tested in Woodlands (Easy) offline only; all earlier limitations (co-op Self Revive untested live, honest-unavailable features, etc.) remain.
+
+---
+
+# Outlaw Menu v0.5.3 — test evidence
+
+**Date:** 28 December 2026  
+**Mod:** Outlaw Menu v0.5.3 (local iteration build; Combat Noclip frame-synchronized flight)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the four 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8 (`HookEngineTick = 1`, `DefaultExecuteInGameThreadMethod = EngineTick`)  
+**Test session:** Offline/LAN saloon (`L_Lobby`), local player, Steam launch, DevTest helper (local-only, excluded from releases), ~75 FPS (`GetWorldDeltaSeconds` ≈ 13.2 ms).  
+**Scope:** Combat Noclip flight driver changed from a 16 ms wall-clock timer to a per-rendered-frame engine-tick loop with the engine's real frame delta; no control, direction, speed, smoothing-constant, collision or UI changes.
+
+## Results summary (v0.5.3)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 16 `OutlawMenu/Scripts/*.lua` and `tools/DevTest.lua` passed `tools/check_lua.py` before and after the final diagnostic tweak. |
+| Driver startup | **Pass** — log: `combat noclip driver: per-frame engine tick loop`; `STATE noclip ... combatDriver=frame ...`. |
+| Enable log | **Pass** — `[Noclip] combat noclip ON pawn=BP_Player_Lobby_C ... mode=5 collision=0/true walk=605.0 fly=3025.0 braking=2048.0 cameraFlight=1 frameLoop=1`. |
+| Frame cadence | **Pass** — `combatcadence:2000`: `elapsed=2.01s updates=151 rate=75.3/s avgframe=13.23ms maxframe=15.57ms expectedfps=75.6 ratio=1.00 driver=frame`; repeat: `elapsed=1.50s updates=114 rate=75.9/s avgframe=13.15ms expectedfps=76.0 ratio=1.00`; menu closed: `elapsed=1.51s updates=113 rate=75.0/s maxframe=19.23ms expectedfps=75.5 ratio=0.99`. One flight update per rendered frame (the old 16 ms timer ran at most every 16 ms ≈ 62.5/s and skipped frames at this FPS). |
+| Frame delta source | **Pass** — `combatstate ... driver=frame dt=engine updates=94 avgdt=13.17ms maxdt=16.31ms` (dt from `UGameplayStatics.GetWorldDeltaSeconds`; `os.clock()` is only the fallback). |
+| Flight accuracy | **Pass** — test-forward ON 22:21:58.520 → OFF 22:22:02.198 (3.678 s) at 3025 cm/s: loc `(-189.5, 13275.6, 342.7)` → `(10926.2, 13275.6, 342.6)` = **+11,115.7 cm X**, Y unchanged, Z −0.1 cm; mid-flight velocity `(3025.0, 0.0, 0.0)`; after release `vx=vy=vz=0` and position stationary. |
+| Boost / presets | **Pass** — `Combat boost (R) ON: 3025.00 -> 6050.00` → `speed=6050.0`; `noclipspeed:8` → `speed=9680.0`; boost OFF → `restored 4840.00`; `noclipspeed:5` → `speed=3025.0`. |
+| Teleport while flying | **Pass** — `[Teleport] look trace hit (13658.8, 13275.6, 424.6) ... -> (13648.9, 13283.6, 339.6)`; stayed `MovementMode=5` and kept flying. |
+| Disable / restore | **Pass** — `[Noclip] combat noclip off updates=3411 avgFrame=13.19ms maxFrame=18.14ms driver=frame`; `MovementMode=1`, `MaxFlySpeed=600.0`, `BrakingDecelerationFlying=0.0`, `GravityScale=1.25`, `IsMovingOnGround=true`, capsule collision 3 and actor collision restored; `combatstate active=false vx=vy=vz=0`. |
+| Repeatability | **Pass** — second enable/cadence/disable cycle in the same session (`updates=280 avgFrame=13.18ms`), then a fresh relaunch after the `dtSource`/DevTest tweak: `driver=frame dt=engine`, ratio 1.00, `updates=621 avgFrame=13.18ms maxFrame=16.81ms driver=frame`. |
+| Errors | **Pass** — 0 `[OutlawMenu] ERROR`, action failures or stack traces in the dev log (`%TEMP%\ffw-smooth-dev-UE4SS.log`). |
+| Save/state safety | **Pass** — saves restored from `%TEMP%\ffw-save-pre-smooth-20261228-221955\` after each run (`.save` SHA-256 `291c7869…`, `.save.bak` `3ee242e3…`); `config.txt` written by the `noclipspeed` test was removed with DevTest/test-command. |
+
+### Details from live dev log
+
+```
+[22:20:07] combat noclip driver: per-frame engine tick loop
+[22:21:40] action toggleNoclipCombat / [Noclip] combat noclip ON pawn=BP_Player_Lobby_C ... mode=5 collision=0/true walk=605.0 fly=3025.0 braking=2048.0 cameraFlight=1 frameLoop=1
+[22:21:46] DevTest combatcadence elapsed=2.01s updates=151 rate=75.3/s avgframe=13.23ms maxframe=15.57ms expectedfps=75.6 ratio=1.00 driver=frame
+[22:22:00] DevTest combatstate active=true speed=3025.0 pitch=-0.0 yaw=0.0 vx=3025.0 vy=0.0 vz=-0.0 fwd=1 strafe=0 vert=0 driver=frame updates=1489 avgdt=13.20ms maxdt=18.14ms
+[22:22:02] DevTest combat testForceForward OFF
+[22:22:03] DIAG v04move[cmd] loc=(10926.2,13275.6,342.6) MovementMode=5 MaxFlySpeed=0.0 GravityScale=0.0 IsFlying=true
+[22:22:25] [Noclip] combat noclip off updates=3411 avgFrame=13.19ms maxFrame=18.14ms driver=frame
+[22:22:26] DIAG v04move[cmd] loc=(23525.5,13283.0,880.0) MovementMode=1 MaxFlySpeed=600.0 MaxWalkSpeed=605.0 BrakingDecelerationFlying=0.0 GravityScale=1.25 IsMovingOnGround=true
+[22:24:43] DevTest combatstate active=true speed=3025.0 ... driver=frame dt=engine updates=94 avgdt=13.17ms maxdt=16.31ms
+[22:24:45] DevTest combatcadence elapsed=1.50s updates=114 rate=75.9/s avgframe=13.15ms maxframe=16.31ms expectedfps=76.0 ratio=1.00 driver=frame
+```
+
+### Clean release build + smoke (v0.5.3)
+
+- **Build:** `tools\build-release.ps1` → all 7 PASS lines (`full mod files match project source (19 files)`, `no helper/config/log/crash artifacts in full`, `full installer scripts match release source`, `modonly mod files match project source (19 files)`, `no helper/config/log/crash artifacts in modonly`, `modonly installer scripts match release source`, `WithUE4SS loader core matches vendor UE4SS core (18 files)`); desktop folder `Far Far West - Outlaw Menu v0.5.3`; zips `OutlawMenu-v0.5.3-ModOnly.zip` and `OutlawMenu-v0.5.3-WithUE4SS.zip`.
+- **Clean install:** dev artifacts removed from live (`Scripts\DevTest.lua`, `test-command.txt`, `config.txt`, `UE4SS.log`); `release\install-outlaw-menu.ps1 -SourceDir release\build-full -GameWin64 Win64 -SkipLaunch` → backup `Win64\OutlawMenu-Backups\20261228-222613`, `Verified Outlaw Menu v0.5.3`, `SUCCESS! Outlaw Menu is installed.`, `Default keys: Noclip N, Combat Noclip toggle H, Teleport-to-Look J`. Live `OutlawMenu` = **19 files**, `diff -rq` identical to `release\build-full\ue4ss\Mods\OutlawMenu`; no `DevTest.lua`, `config.txt`, `test-command.txt`, logs or crash dumps.
+- **Clean launch (no DevTest):** Steam → EULA notice → CREATE SESSION → OFFLINE/LAN → saloon. Log (`%TEMP%\ffw-smooth-clean-UE4SS.log`): `noclip hotkey: N (default)`, `teleport hotkey: J (default)`, `combat noclip hotkey: H (default)`, `combat noclip driver: per-frame engine tick loop`, `Outlaw Menu v0.5.3 loaded. Insert or F8 opens the menu.`, `Outlaw Menu v0.5.3 loaded: 12 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.`; **0 DevTest lines, 0 `[OutlawMenu] ERROR` lines, 0 action failures, 0 tracebacks**. Saloon HUD showed the original save values (`LEVEL 50`, `0 XP TICKETS`, `9,999,999 SOULS`, `9,999,999 GOLD`, `116 JINGLE BELLS`).
+- **Clean in-game smoke:** foreground **F8** opened the menu with header `OUTLAW MENU  FAR FAR WEST 0.4.0.2 | v0.5.3`, all 12 tabs and original values (Gold/Souls 9,999,999, Blueprints 3, Quest Tokens 4, XP Tickets 0, Fishcoins 0, Jingle Bells 116); a second **F8** closed it. Live Combat Noclip flight was exercised in the DevTest run above (same scripts; only `VERSION` differs in the clean build).
+- **Cleanup:** game stopped (no `FarFarWest-Win64-Shipping` process); saves restored from `%TEMP%\ffw-save-pre-smooth-20261228-221955\` and hash-verified: `.save` SHA-256 `291c78691beb4c922d252a7e0d9dc722c1b70d9722bdf1c3fbaf3a0fcb597d77`, `.save.bak` `3ee242e3ac645e0090d4bfc35ae5dcc423c268ebecafee00b3dc9b929f6774bf`; live `UE4SS.log` archived and removed; live `OutlawMenu` 19 files clean.
+
+### Root cause (why v0.5.1/v0.5.2 felt jerky)
+
+`main.lua` drove `Noclip.updateCombat` with `LoopInGameThreadWithDelay(16, ...)`. On this UE4SS the delayed-action callback runs on the engine-tick hook at most once per frame, only when ≥16 ms of wall-clock time has passed since the last call. At ~75 FPS (13.2 ms/frame) the callback therefore ran only every 2nd frame (at 144 FPS every 3rd), while `dt` accumulated the skipped time — so each update teleported the character 40–65 cm in one frame and then left it still for one or two frames. The fix registers `LoopInGameThreadAfterFrames(1, ...)` so the update runs every frame, and uses the engine frame delta so each frame's step matches frame time.
+
+### Remaining limitations (v0.5.3)
+
+- Live-tested in the Offline/LAN saloon only (same as v0.5.1); Combat Noclip in a mission was not re-run this round (only the driver cadence/dt changed; weapon/spell behavior is unchanged from v0.5.0/v0.5.1).
+- If an install's UE4SS lacks the engine-tick hook, the module logs `per-frame combat noclip loop unavailable ...; using 16 ms loop` and the old 16 ms cadence (`frameLoop=0`) is used.
+- Flight is local character translation (offline games or your own hosted session).
+- Tab screenshots remain the v0.5.2 captures (no UI changed; header shows v0.5.2).
+- All v0.5.2/v0.5.1/v0.5.0 limitations remain (co-op Self Revive untested live; unavailable Stat Points/Joker Slots/Prestige/Giant Heads/Bow Homing; End Game LOSE/Reset Save File/Open Shader Map omitted; Woodlands-only mission testing; English only).
+
+---
+
+# Outlaw Menu v0.5.2 — test evidence
+
+**Date:** 28 December 2026  
+**Mod:** Outlaw Menu v0.5.2 (Combat Noclip toggle hotkey + rebind in SETTINGS)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the four 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Test session:** Offline/LAN saloon (`L_Lobby`), local player, Steam launch, DevTest helper (local-only, excluded from releases).  
+**Scope:** Combat Noclip toggle hotkey (default **H**, rebindable in **SETTINGS → NOCLIP & COMBAT HOTKEYS**, saved as `combatKey=` in `config.txt`). Movement keys remain fixed W/S/A/D, Space/Left Ctrl, R; no movement-key rebinding is included.
+
+## Results summary (v0.5.2)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 16 `OutlawMenu/Scripts/*.lua` and `tools/DevTest.lua` passed `tools/check_lua.py`. |
+| Startup defaults | **Pass** — log: `noclip hotkey: N (default)`, `teleport hotkey: J (default)`, `combat noclip hotkey: H (default)`, `Outlaw Menu v0.5.2 loaded: 12 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.`; no module/action errors. |
+| Settings UI | **Pass** — SETTINGS → **NOCLIP & COMBAT HOTKEYS** shows `Noclip key: N (click to change)` and `Combat Noclip toggle key: H (click to change)`; MOVEMENT Combat Noclip copy shows `Toggle hotkey: H (change it on SETTINGS).` |
+| Rebind flow | **Pass** — clicked Settings Combat Noclip key button (state `captureKey=true captureTarget=combat`, footer `Press the key you want for Combat Noclip toggle, or click to cancel.`), pressed **G**; label updated to `Combat Noclip toggle key: G`, message `Combat Noclip toggle key set to G. Saved.`, `config.txt` wrote `noclipKey=N`, `noclipSpeed=5.0`, `teleportKey=J`, `combatKey=G`. |
+| Hotkey conflict | **Pass** — while rebinding Combat Noclip, pressing **N** was rejected: `That key is already used for Noclip. Pick another.`, `messageIsError=true`, key stayed G. |
+| In-game toggle | **Pass** — foreground **G** with menu closed toggled Combat Noclip ON (`combatActive=true`, footer `Combat Noclip on at 5x. Hold W to fly where you look...`); **H** no longer toggled; **G** again toggled OFF (`combat noclip off`, `Combat noclip off. Back to your character.`). |
+| Persistence | **Pass** — relaunched with `combatKey=G` in config; log: `noclip hotkey: N (from config.txt)`, `teleport hotkey: J (from config.txt)`, `combat noclip hotkey: G (from config.txt)`. Reset to H afterward; default H then toggled ON/OFF live. |
+| Movement unchanged | **Pass** — `Noclip.lua` movement keys/boost/updateCombat are unchanged from v0.5.1 (W/S/A/D look flight, Space/Left Ctrl vertical, R boost); only main.lua hotkey handling + Settings UI were changed. |
+| Regression | **Pass** — no Lua/module/action errors in dev log; teleport/noclip hotkey registration unchanged; free-camera Noclip and Combat Noclip toggle share the existing `handleAction` paths. |
+| Clean release build + smoke | **Pass** — 7 build PASS lines; clean install verified `Outlaw Menu v0.5.2` (19 live files, no config/DevTest); clean launch log 0 DevTest/0 `[OutlawMenu] ERROR`; F8 menu header v0.5.2 with all 12 tabs captured; foreground **H** toggled Combat Noclip ON (`cameraFlight=1`) and OFF; saves restored; game closed. |
+
+### Details from live dev log
+
+```
+[21:46:04] noclip hotkey: N (default)
+[21:46:04] teleport hotkey: J (default)
+[21:46:04] combat noclip hotkey: H (default)
+[21:46:04] Outlaw Menu v0.5.2 loaded: 12 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.
+[21:46:41] action rebindCombat value=nil
+[21:46:42] STATE menu ... captureKey=false message=Combat Noclip toggle key set to G. Saved. ...
+[21:46:50] STATE menu ... captureKey=true message=That key is already used for Noclip. Pick another. messageIsError=true
+[21:46:50] STATE noclip ... combatActive=true combatKey=G ...
+[21:46:58] action toggleNoclipCombat / [Noclip] combat noclip off
+[21:47:14] noclip hotkey: N (from config.txt)
+[21:47:14] teleport hotkey: J (from config.txt)
+[21:47:14] combat noclip hotkey: G (from config.txt)
+```
+
+### Clean release installer + smoke (v0.5.2)
+
+- **Build:** `tools\build-release.ps1` → all 7 PASS lines (full/modonly each 19 mod files, no helper/config/log/crash artifacts, installer scripts match release source, UE4SS loader core 18 files match); `Built Outlaw Menu v0.5.2`; desktop folder `Far Far West - Outlaw Menu v0.5.2`.
+- **Clean install:** `release\install-outlaw-menu.ps1 -SourceDir release\build-full -GameWin64 Win64 -SkipLaunch` → backup `Win64\OutlawMenu-Backups\20261228-214906`, `Verified Outlaw Menu v0.5.2`, `SUCCESS! Outlaw Menu is installed.`; live `OutlawMenu` **19 files** (16 scripts + enabled.txt + 2 licenses), no `DevTest.lua`/`config.txt`/`test-command.txt`.
+- **Clean launch (no DevTest):** Steam/EULA → CREATE SESSION → OFFLINE/LAN → saloon; log: `noclip hotkey: N (default)`, `teleport hotkey: J (default)`, `combat noclip hotkey: H (default)`, `Outlaw Menu v0.5.2 loaded. Insert or F8 opens the menu.`, `Outlaw Menu v0.5.2 loaded: 12 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.`; **0 DevTest lines, 0 `[OutlawMenu] ERROR` lines** in the clean log (`%TEMP%\ffw-kb-clean-UE4SS.log`).
+- **Clean in-game smoke:** F8 opened the menu with header `FAR FAR WEST 0.4.0.2 | v0.5.2`; all 12 tabs clicked and captured live at 2560×1440 (`%TEMP%\ffw-kb-tab-*.png` → `docs\screenshots\tab-*.jpg`, 12 `action tab` log lines). SETTINGS screenshot shows `NOCLIP & COMBAT HOTKEYS` with `Noclip key: N (click to change)` and `Combat Noclip toggle key: H (click to change)`; MOVEMENT shows `Toggle hotkey: H (change it on SETTINGS).`
+- **Hotkey smoke:** F8 closed menu; foreground **H** logged `action toggleNoclipCombat value=nil` + `[Noclip] combat noclip ON ... mode=5 collision=0/true walk=605.0 fly=3025.0 braking=2048.0 cameraFlight=1`; foreground **H** again logged `[Noclip] combat noclip off`.
+- **Cleanup:** game stopped (no FarFarWest processes); live `OutlawMenu` 19 files, no config/test-command/DevTest; saves restored to pre-test copy `%TEMP%\ffw-save-pre-kb-20261228-213948\` → `.save` SHA-256 `291c78691beb4c922d252a7e0d9dc722c1b70d9722bdf1c3fbaf3a0fcb597d77`, `.save.bak` `3ee242e3ac645e0090d4bfc35ae5dcc423c268ebecafee00b3dc9b929f6774bf` (game closed, clean install left in place).
+- **Final packaged build:** after docs/screenshots/TEST-EVIDENCE updates, `tools\build-release.ps1` again produced all 7 PASS lines. The final package was clean-installed with `-SkipLaunch` (verified `Outlaw Menu v0.5.2`, `SUCCESS!`; latest backup under `Win64\OutlawMenu-Backups\`; installer notes `Default keys: Noclip N, Combat Noclip toggle H, Teleport-to-Look J`), and the live `OutlawMenu` folder is byte-identical to `release\build-full\ue4ss\Mods\OutlawMenu` (19 files, no config/test-command/DevTest). Scripts and screenshots were unchanged since the clean smoke; game remains closed.
+
+### Remaining limitations (v0.5.2)
+
+- Hotkey works only while the game window is active; it is ignored while waiting for a key rebind. Self Revive Y/N prompt takes priority over hotkeys while open.
+- Combat Noclip flight is local character translation (offline/own hosted session); live-tested in the Offline/LAN saloon. Mission weapon/spell behavior is unchanged from v0.5.0/v0.5.1.
+- All v0.5.1/v0.5.0 limitations remain (co-op Self Revive untested live; Y/N keyboard only; unavailable Stat Points/Joker Slots/Prestige/Giant Heads/Bow Homing; End Game LOSE/Reset Save File/Open Shader Map omitted; Woodlands-only mission testing; English only).
+
+---
+
+# Outlaw Menu v0.5.1 — test evidence
+
+**Date:** 28 December 2026  
+**Mod:** Outlaw Menu v0.5.1 (Combat Noclip camera-look 3D flight fix)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the four 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Test session:** Offline/LAN saloon (`L_Lobby`), local player, Steam launch, DevTest helper (local-only, excluded from releases).  
+**Scope:** Combat Noclip smooth camera-direction flight (W/S follow full pitch+yaw look direction, A/D strafe, Space/Ctrl explicit vertical, smoothed acceleration/deceleration, presets/boost, teleport reset, disable restore); MOVEMENT tab copy; docs/version bump.
+
+## Results summary (v0.5.1)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 16 `OutlawMenu/Scripts/*.lua` and `tools/DevTest.lua` passed `tools/check_lua.py`; final recheck after cleanup also passed. |
+| Combat Noclip enable | **Pass** — `[Noclip] combat noclip ON ... mode=5 collision=0/true walk=605.0 fly=3025.0 braking=2048.0 cameraFlight=1`; `v04movestate`: `MovementMode=5`, `MaxFlySpeed=0.0`, `BrakingDecelerationFlying=2048.0`, `GravityScale=0.0`, `IsFlying=true`, capsule `0`, actor collision off. `combatstate active=true speed=3025.0`. |
+| Pitch-up flight | **Pass** — camera pitch +45°/yaw 0°, forward: velocity `(2139.0, 0, 2139.0)` = `3025 × cos/sin45°`; position `(6026.4, 13275.6, 342.7) → (10422.0, 13275.6, 4738.2)` = `+4395.6 X, +4395.5 Z` (equal horizontal/vertical components; goes where you look). |
+| Pitch-down flight | **Pass** — camera pitch −45°/yaw 0°, forward: velocity `(2139.0, 0, −2139.0)`; position `(10422.0, 13275.6, 4738.2) → (13905.6, 13275.6, 1254.6)` = `+3483.6 X, −3483.6 Z`. |
+| Foreground **W** (real key, menu closed) | **Pass** — camera pitch 30°/yaw 90°, foreground W held 900 ms: position `(13905.6, 14559.0, 1250.9) → (13905.6, 16918.3, 2613.1)` = `+2359.3 Y, +1362.2 Z`, distance **2724 cm** ≈ `3025 × 0.9 s = 2722.5 cm`, direction `(0, cos30°, sin30°)`; X unchanged; velocity decayed to 0 and position stayed fixed on later samples. |
+| Foreground **D / A** strafe | **Pass** — yaw 0°/pitch 0°: D held 700 ms moved Y `16914.4 → 19076.6` (+2162 cm), A held 700 ms moved Y back `19076.6 → 16996.2` (−2080 cm), X unchanged; test flags also matched (`strafe=1, vy=3025, vx=0, vz=0`). |
+| Explicit **Space** vertical + jump suppression | **Pass** — foreground Space held 550 ms while flying: `Z 635.7 → 2327.2` (+1691.5 cm, ≈ 3025 cm/s), `MovementMode=5` after; one benign `combat noclip restored flight mode (3 -> 5)` on the game jump path with zero fall. |
+| Boost / speed presets | **Pass** — `forceShift` 5× → `speed=6050.0`; `noclipspeed:8` while boosted → `9680.0`, boost OFF → `4840.0`, preset 5× → `3025.0`; logged `[Noclip] Combat boost (R) ON/OFF` and `combat noclip speed changed`; no `MaxFlySpeed` writes needed (camera-flight speed changes live). |
+| Teleport while flying | **Pass** — `teleportlook` hit wall at `(23013.7, 16996.2, 2409.2)`, moved there, stayed `combatActive=true`, `MovementMode=5`; `combatstate` velocity `(0,0,0)` after teleport (smoothed velocity reset). |
+| Disable / restore | **Pass** — OFF: `[Noclip] combat noclip off`, `combatstate active=false speed=0.0 vx/vy/vz=0`; `v04movestate`: `MaxFlySpeed=600.0`, `BrakingDecelerationFlying=0.0`, `GravityScale=1.25`, `capsuleCollisionEnabled=3`, `ActorEnableCollision=true`; landed to `MovementMode=1`. `JumpZVelocity`/`JumpMaxCount` restore code is unchanged from v0.5.0 (840/1 verified then); normal jump was not separately re-tested in this round. |
+| UI copy | **Pass** — MOVEMENT tab description updated to W flies along where you look including up and down; enable message updated; no Lua errors in dev test log. |
+| Regression | **Pass** — free-camera Noclip still spawns/removes with no-zoom camera; teleport works; menu/DevTest no errors; v0.5.0 Self Revive code untouched. |
+| Clean release build + smoke | **Pass** — final build produced all 7 PASS lines; installer temp tests full/modonly/config/backup/no-UE4SS; final build clean-installed live 19 files; clean launch log `Outlaw Menu v0.5.1 loaded...`, 0 DevTest lines, 0 Outlaw Menu ERROR lines; F8 menu header `FAR FAR WEST 0.4.0.2 | v0.5.1`; all 12 tabs clicked/captured from clean build; MOVEMENT TAB Combat Noclip ON logged `cameraFlight=1`, foreground W flew forward out through the saloon wall (collision off), OFF logged `combat noclip off`; no config/test-command/DevTest; saves restored to pre-test copy; game closed. |
+
+### Details from live log
+
+```
+[21:02:17] [Noclip] combat noclip ON pawn=BP_Player_Lobby_C ... mode=5 collision=0/true walk=605.0 fly=3025.0 braking=2048.0 cameraFlight=1
+[21:02:48] combatstate ... pitch=45.0 yaw=0.0 vx=2139.0 vy=0.0 vz=2139.0 fwd=1
+[21:02:49] loc=(8610.7,13275.6,2926.9) -> [21:02:51] loc=(10422.0,13275.6,4738.2)
+[21:02:54] combatstate ... pitch=-45.0 yaw=0.0 vx=2139.0 vy=0.0 vz=-2139.0 fwd=1
+[21:02:55] loc=(12957.0,13275.6,2203.2) -> [21:02:57] loc=(13905.6,13275.6,1254.6)
+[21:03:19] combatstate ... pitch=30.0 yaw=90.0 vx/vy/vz=0
+[foreground W 900 ms, menu closed]
+[21:03:23] loc=(13905.6,16918.3,2613.1)  (start at 13905.6,14559.0,1250.9; foreground W 900 ms)
+[21:03:41] action toggleNoclipCombat / [Noclip] combat noclip off
+[21:03:41] v04move: MovementMode=3 MaxFlySpeed=600.0 BrakingDecelerationFlying=0.0 GravityScale=1.25 capsuleCollisionEnabled=3 ActorEnableCollision=true
+[21:03:42] combatstate active=false speed=0.0 vx=0.0 vy=0.0 vz=0.0
+```
+
+## Clean release installer + smoke (v0.5.1)
+
+- **Syntax:** `check_lua.py OutlawMenu/Scripts` all 16 OK (final recheck after cleanup included); `tools/DevTest.lua` OK.
+- **Installer temp tests (fake Win64):**
+  - `build-full` clean → exit 0, `Verified Outlaw Menu v0.5.1`, 19 files, `SUCCESS!`, no backup on fresh install.
+  - `build-full` over existing install with `config.txt` marker → exit 0, backup `OutlawMenu-Backups\20261228-210950`, config preserved (`smoke5-marker=42`), 20 files.
+  - `build-modonly` over existing UE4SS → exit 0, backup `...-2`, config preserved, 20 files.
+  - `build-modonly` with no UE4SS (`ffw-smoke5-noinstall`) → `INSTALL FAILED: UE4SS is not installed... Use the WithUE4SS package instead.` and no partial install.
+- **Live clean install:** `install-outlaw-menu.ps1 -SourceDir release\build-full -GameWin64 Win64 -SkipLaunch` → `Verified Outlaw Menu v0.5.1`, `SUCCESS!`, backup `Win64\OutlawMenu-Backups\20261228-211016`; live `OutlawMenu` 19 files plus preserved `config.txt` from the dev run (removed after install); no `test-command.txt`/`DevTest.lua`.
+- **Clean launch:** Steam → EULA → CREATE SESSION → OFFLINE/LAN → saloon. Log: `noclip speed preset: 5x (default)`, `noclip hotkey: N (default)`, `teleport hotkey: J (default)`, `menu key bound: Insert`, `menu key bound: F8`, `mouse click routing bound`, `Outlaw Menu v0.5.1 loaded. Insert or F8 opens the menu.`, `Outlaw Menu v0.5.1 loaded: 12 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.`; **0 DevTest lines, 0 `[OutlawMenu] ERROR` lines**. (An initial clean-run attempt accidentally opened the game's Esc pause while the Outlaw menu was open; that run logged a CanvasView render error and was discarded/relaunched without touching the game pause. The final clean run above has zero errors.)
+- **In-game smoke (clean release, no DevTest):**
+  - F8 opened header `FAR FAR WEST 0.4.0.2 | v0.5.1` over the saloon. All 12 tabs clicked with foreground clicks at 2560×1440 and captured (`%TEMP%\ffw-r7-tab-*.png`); `action tab` logged for resources, progress, jokers, combat, aimbot, movement, character, world, mission, props, teleport, settings; screenshots inspected (MOVEMENT shows new “W flies along where you look, including up and down” copy) and converted to `docs/screenshots/tab-*.jpg`, synced to `nexus-upload\screenshots`.
+  - MOVEMENT → click COMBAT NOCLIP: `action toggleNoclipCombat`, `[Noclip] combat noclip ON ... mode=5 collision=0/true walk=605.0 fly=3025.0 braking=2048.0 cameraFlight=1`.
+  - Closed menu (F8); foreground W held 1000 ms → screenshot before/after shows the character flew forward from inside the saloon through the wall to the outside cliffs (collision off, camera-look flight active); no errors.
+  - Reopened F8 → MOVEMENT → click COMBAT NOCLIP: `[Noclip] combat noclip off`, footer `Combat noclip off. Back to your character.`, screenshot clean.
+- **Cleanup:** game stopped (no FarFarWest processes); clean smoke log archived `%TEMP%\ffw-smoke6-UE4SS.log` and removed from live; live `OutlawMenu` 19 files, no config/test-command/DevTest/dmp; saves restored from pre-test copy `%TEMP%\ffw-save-current-20261228-210050\` → `.save` SHA-256 `3ee242e3ac645e0090d4bfc35ae5dcc423c268ebecafee00b3dc9b929f6774bf`, `.save.bak` `aaeb55f525d663c34da77bb52609dff355cc62dabdf342cc21c429c7a1e69324` (pre-test state; original baseline backup `ca96ea12…` remains in `%TEMP%\ffw-save-backup-20261228-145720\`). Installer backup `20261228-211016` retained.
+
+### Bugs found/fixed during v0.5.1 test
+
+- None in the camera-flight implementation. The v0.5.0 native-Flying limitation (yaw-only W, pitch ignored) was the reported bug and is fixed by the camera-look translator. A cleanup of the velocity magnitude expression (`parenthesized squares`) was syntax-checked; behavior unchanged.
+- Note (not a v0.5.1 regression, observed in the discarded first clean-smoke attempt): opening the game's own Esc pause menu while Outlaw Menu is open, then closing pause, can leave pooled CanvasView text widgets invalid (`CanvasView.lua:222 attempt to call a TrivialObject value (method 'SetText')`). A fresh launch without opening the game pause rendered all tabs with zero errors. Not changed in this fix; avoid opening the game pause while the mod menu is open if it occurs.
+
+### Remaining limitations (v0.5.1)
+
+- Combat Noclip was live-tested in the Offline/LAN saloon only in this round; the Woodlands mission weapon/spell setup is unchanged from v0.5.0 and its prior mission tests remain below, but the new camera-flight translator was not re-run in a mission in this round.
+- Flight is local character translation (as with other cheats) — use offline games or your own hosted session.
+- Space/Left Ctrl vertical speed equals the selected preset speed (fast at 8×–15×); use lower presets for fine vertical movement.
+- All v0.5.0 limitations remain (co-op Self Revive untested live; Y/N keyboard only; unavailable Stat Points/Joker Slots/Prestige/Giant Heads/Bow Homing; End Game LOSE/Reset Save File/Open Shader Map omitted; Woodlands-only mission testing; offline/own session only; English only).
+
+---
+
+# Outlaw Menu v0.5.0 — test evidence (preserved)
+
+**Date:** 28 December 2026  
+**Mod:** Outlaw Menu v0.5.0 (12-tab menu + Self Revive from Nexus mod 151)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the four 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Test sessions:** Offline/LAN saloon (`L_Lobby`) and randomized Woodlands (Easy) missions, local player, Steam launch.  
+**Sources:** `research/v06-selfrevive-probe.md`, `research/test-round-6.md`, plus preserved v0.4.0–v0.1.0 evidence below.  
+**Local-only helper:** `tools/DevTest.lua` (excluded from every release archive).
+
+**Scope:** Self Revive toggle in COMBAT, centered YES/NO prompt overlay, solo time freeze, Y revive (`BP_PlayerGhost_C.F_Revive_Server`) with health/shield restore and 3s protection, N decline to normal death/leaderboard, co-op no-freeze code path, God Mode interaction, cleanup on reset/disable/mission end; new `selfrevive-prompt.jpg` and refreshed v0.5.0 screenshots of all 12 tabs.
+
+## Results summary (v0.5.0)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 16 `OutlawMenu/Scripts/*.lua` and `tools/DevTest.lua` passed `tools/check_lua.py` (final check after the SelfRevive fix). |
+| Mod load | **Pass** — `Outlaw Menu v0.5.0 loaded: 12 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.`, `moduleLoadErrors=none`, `STATE selfrevive available=true enabled=false`. |
+| COMBAT UI | **Pass** — COMBAT renders 7 toggles (God Mode, Infinite Dash, No Reload, No Recoil, No Spell Cooldown, Freeze Enemies, Self Revive) + 4 actions with no overlap; real foreground click toggles Self Revive ON/OFF; `resetcheats` resets it; saloon arms the toggle without prompting (`inMission=false`). |
+| 12-tab screenshots | **Pass** — all 12 tabs foreground-clicked with v0.5.0 header, screenshots captured and inspected (no overlap/clipping): `docs/screenshots/tab-*.jpg` refreshed for v0.5.0 + `selfrevive-prompt.jpg`. |
+| Self Revive prompt + solo freeze | **Pass** — `callfn:BP_Player_C:F_RequestDeath_Client` in Woodlands → within 50 ms prompt overlay `SELF REVIVE / YOU WOULD HAVE DIED / [Y] YES / [N] NO` rendered (menu closed and above open menu); `STATE selfrevive promptActive=true solo=true frozen=true`, TD `0.0001`, controller pawn `BP_PlayerGhost_C`; ghost held 12.8 s real time (> normal 5–6 s window), movement frozen, menu still rendered; N key did not toggle Noclip. |
+| Y revive + 3s protection | **Pass** — foreground Y: `[SelfRevive] revived; health restored; protection=true`, TD 1.00, new `BP_Player_C`, ghost gone, `playerHeal=130/130`, `ps.invincible=true` for 3.02 s then false, `hasFinishedMission=false`, `UI_Leaderboard_C=0`; W moved pawn and LMB fired (mag 9/10). God Mode ON during prompt: revive `protection=false`, after 3.3 s God remained on (`invincible=true`). |
+| N decline | **Pass** (after fix) — foreground N: `time dilation restored to 1.00`, prompt closed, no re-prompt/re-freeze; 8.5 s later `BP_Leaderboard_C`, `hasFinishedMission=true`, `UI_Leaderboard_C=1`, TD 1.00. |
+| Reset/disable during prompt | **Pass** — `resetcheats` during prompt restored TD 1.00, closed prompt, `enabled=false`, no re-prompt; ghost later reached leaderboard; `F_GoToLobby_Server` returned to saloon cleanly. |
+| Regression / cleanup | **Pass** — 12 tabs, moduleLoadErrors=none, no Lua/action errors in final launch (only benign aimbot class-discovery note); Noclip Combat Space smoke still flies with known transient Falling→Flying line and no fall; saves restored (`ca96ea12…` / `0e8c267f…`) and game stopped. |
+| Co-op path | **Not live-tested** — code skips time freeze when `BP_GameState_C.PlayerArray` length > 1 and Y calls `F_Revive_Server()` on the ghost; no second client was available. |
+| Clean release smoke | **Pass** — final `OutlawMenu-v0.5.0-WithUE4SS.zip`/`-ModOnly.zip` clean-installed from `release\build-full` via `install-outlaw-menu.ps1` (19 files); clean launch saloon log `Outlaw Menu v0.5.0 loaded... self revive...`, 12 tabs, F8 header v0.5.0, COMBAT 7 toggles incl. Self Revive + real click ON/OFF with no saloon prompt, other tabs render, F8 close, N Noclip ON/OFF, J teleport; no DevTest/config/test-command; saves restored and hash-verified; live 19 files identical to build. Installer tested full/mod-only temp Win64 incl. config preservation, backup naming, and mod-only refusal without UE4SS. |
+
+## Clean release installer + smoke (v0.5.0)
+
+- **Installer tests (temp Win64, empty `FarFarWest-Win64-Shipping.exe`):**
+  - `build-full` clean → exit 0, `Verified Outlaw Menu v0.5.0`, 19 files incl. `Scripts\SelfRevive.lua`, `SUCCESS!`, no backup created on fresh install.
+  - `build-full` over existing install with `config.txt` marker → exit 0, `Backup saved to: ...\OutlawMenu-Backups\<timestamp>`, config preserved (`smoke5-marker=42`), 20 files (19 + config).
+  - `build-modonly` over existing UE4SS → exit 0, backup created, config preserved; `build-modonly` with no UE4SS → exit 1 with clear "Use the WithUE4SS package instead." message and no partial install.
+  - Final zip checks: ModOnly 73 entries, WithUE4SS 104 entries; both contain `INSTALL-OUTLAW-MENU.bat`, `install-outlaw-menu.ps1`, 19 `ue4ss\Mods\OutlawMenu\*` files incl. `Scripts\SelfRevive.lua`; no `DevTest.lua`/`config.txt`/`test-command.txt`/logs/crash dumps.
+- **Clean live install:** `install-outlaw-menu.ps1 -SourceDir release\build-full -GameWin64 Win64 -SkipLaunch` → exit 0, backup `Win64\OutlawMenu-Backups\20261228-175051`, `Verified Outlaw Menu v0.5.0`, `SUCCESS!`; live `ue4ss\Mods\OutlawMenu` 19 files; old `UE4SS.log` removed with clean ue4ss replacement; no config/test-command/DevTest.
+- **Clean launch:** Steam → EULA OK → CREATE SESSION → OFFLINE/LAN → saloon ~22 s. Log: defaults `noclip speed preset: 5x`, `noclip hotkey: N`, `teleport hotkey: J`, `menu key bound: Insert`, `menu key bound: F8`, `mouse click routing bound`, `Outlaw Menu v0.5.0 loaded. Insert or F8 opens the menu.`, `Outlaw Menu v0.5.0 loaded: 12 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.`; 0 `DevTest` lines.
+- **In-game smoke (clean release, no DevTest):** F8 opened menu with header `FAR FAR WEST 0.4.0.2 | v0.5.0` and 12 tabs; COMBAT showed 7 toggles + 4 actions; real foreground click SELF REVIVE OFF→ON highlighted + footer `Self Revive: ON. Lethal hits show a YES/NO prompt (Y = revive, N = die).` + log `[SelfRevive] enabled`, no saloon prompt; ON→OFF logged `[SelfRevive] disabled` + footer OFF; MISSION/WORLD/CHARACTER tabs rendered; F8 closed menu; N toggled freecam ON (`MoveSpeed 600.0 -> 3025.0 (5.0x)`) and OFF; J teleport logged look trace and moved the player; no `config.txt` created.
+- **Cleanup:** game stopped; saves restored from `%TEMP%\ffw-save-backup-20261228-145720` — `.save` SHA-256 `ca96ea126ef689a474ac66fad4bb954d23f64d8450e8da1261785c5b4d88b42d`, `.save.bak` SHA-256 `0e8c267f6dd0d9a7224a15e9de1908d6bddbd177c8cafa2964315434d391f025`; live `ue4ss\Mods\OutlawMenu` 19 files with 0 hash mismatches vs `release\build-full`; `dwmapi.dll`, `ue4ss\UE4SS.dll`, `ue4ss\UE4SS-settings.ini` hashes match build; live log archived to `%TEMP%\ffw-smoke5-UE4SS.log` and removed; no config/test-command/DevTest/dmp remain. Installer backup `20261228-175051` retained.
+
+## Bugs found and fixed during v0.5.0 testing (syntax-checked, deployed, retested live)
+
+1. `SelfRevive.lua` — after pressing N (decline), the next tick saw the same `BP_PlayerGhost_C` pawn and re-opened the prompt/re-froze time (TD stayed 0.0001 instead of reaching the leaderboard). Added `ignoredPawn` tracking: set by decline/disable/reset/failed confirm; `tick()` skips it while it remains the lethal pawn; cleared on pawn change/revive/mission end. Retested: N keeps prompt closed, TD 1.00, ghost times out to leaderboard; reset during prompt likewise stays closed.
+
+## Remaining limitations / untested (v0.5.0)
+
+- **Self Revive co-op:** not live-tested with a second client; `F_Revive_Server()` authority in co-op is unverified; time freeze is gated off when player count > 1; teammate revive fields are untouched.
+- **Self Revive input/UI:** Y/N keyboard keys only (no clickable prompt buttons); Y may briefly trigger the game's Quick Chat and N the Push-to-Talk binding. A revive after the DEFEAT leaderboard opens is not possible (game behavior).
+- **All v0.4.0 limitations preserved:** Stat Points/Joker Slots/Prestige/Giant Heads/Bow Homing unavailable honestly; End Game LOSE/Reset Save File/Open Shader Map omitted; Add Disturbance no visible offline effect; All Crits/Ricochet/Damage/Rainbow Trail property writes verified but actual damage/bounce/visual trail not measured; FOV mission readback 94.5° at 3.4 s; Woodlands offline only; 12 tabs verified at 2560×1440 (760×560 not visually resized); aimbot HOLD target lock not re-observed; God Mode controlled-hit negation, Stats Cap +60 live upgrade widget, Joker ground pickup, prop 30-cap untested; English only.
+
+---
+
+# Outlaw Menu v0.4.0 — test evidence (preserved)
+
+**Date:** 28 December 2026  
+**Mod:** Outlaw Menu v0.4.0 (12-tab reorganized menu; built-in cheat-menu features; Combat Noclip jump fix; No Spell CD hardening; one-click installer)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the four 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Test sessions:** Offline/LAN saloon (`L_Lobby`) and randomized Woodlands (Easy) missions (`L_Map_Woodlands`), local player, Steam launch.  
+**Sources:** `research/v05-probe.md`, `research/test-round-3.md`, `research/test-round-4.md`, `research/test-round-5.md`.  
+**Local-only helper:** `tools/DevTest.lua` (excluded from every release archive).
+
+**Scope:** 12-tab reorganization (RESOURCES, PROGRESS, JOKERS, COMBAT, AIM & ESP, MOVEMENT, CHARACTER, WORLD, MISSION, PROPS, TELEPORT, SETTINGS; FUN removed), built-in cheat-menu feature equivalents (new `CheatMenu.lua`), Combat Noclip jump/fall-through fix, No Spell Cooldown 16 ms hardening, one-click installer, screenshots of every tab, and preservation of all v0.1.0–v0.3.0 features.
+
+## Results summary (v0.4.0)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 14 `OutlawMenu/Scripts/*.lua` and `tools/DevTest.lua` passed `tools/check_lua.py` before and after the two CheatMenu fixes. |
+| Mod load | **Pass** — `Outlaw Menu v0.4.0 loaded. Insert or F8 opens the menu.`, `Outlaw Menu v0.4.0 loaded: 12 tabs, cheats, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.`, `moduleLoadErrors=none`, STATE cheatmenu available=true/inMission=false. |
+| 12-tab UI + screenshots | **Pass** — all 12 tabs clicked with real foreground input at 2560×1440, all 12 screenshots captured (`docs/screenshots/tab-*.jpg`), inspected with no overlap/clipping. PROGRESS includes Stats Cap +60 + Save Unlocks; CHARACTER has Third Person/Dist, FOV, Damage, Player Size, Giant Heads, Rainbow Trail; MOVEMENT has Noclip presets, Combat Noclip, Run/Jump/Low Gravity/Slow Motion/You at Normal Speed; WORLD has Time/Weather/Restore/Reveal Map/Storm; MISSION has Finish Objective/Call Extraction/Spawn Boss/Spawn Modifier/End Mission/Uranium/Disturbance/Return; COMBAT has 6 toggles + 4 actions. |
+| Moved controls | **Pass** — thirdPerson/dist/FOV/damage/size/rainbow/giantHeads, stats60, unlockAllChallenges/Difficulties (saved=true), slow motion + youNormalSpeed, 6 combat toggles + refillAmmo/resetSpellCd/heal/killAll, world time/weather/reset/reveal, mission actions all exercised live. |
+| Combat Noclip jump fix | **Pass** — ON zeroes `JumpZVelocity=0`, `GravityScale=0`, `JumpMaxCount=0` with `MovementMode=5`, collision 0; rapid 6× + 900 ms Space in saloon and Woodlands raised Z continuously with zero drop and MovementMode stayed 5 (one transient Falling→Flying restore logged in mission with zero fall). OFF restored 840 / 1.25 / 1, Mode 1, collision 3/true, MaxFlySpeed 600, Braking 0; normal Space jump verified working again in saloon and mission. W flight, LMB fire (mag 10/10→9/10), Q spell (cooldown 0→89) preserved. |
+| No Spell Cooldown | **Pass** — OFF single Q sets `cooldownSpellA=89`; ON rapid Q×3/E×2/C×2 kept A/B/C at 0.0 and spawned +5 spell actors (spam works); 16 ms fastTick keeps cooldowns 0; `resetSpellCd` clears 89→0; `refillAmmo` 8/10→10/10. |
+| Built-in cheat features | **Pass** — saloon honest mission-only messages; revealMap true; addUranium +10; finishObjective sets `hasFinishedMainObjective=true`; spawnModifier `modifierMirage` actor/amount; spawnBoss live `BP_BossSpawner_C.F_Activate` new Cryptic enemies (12→13); callExtraction invokes `F_ForceTrainExtraction` (find fix for streamed sublevel); startStorm eventRunning=true/StormIntensity>0 and stopStorm cleans actor/event; addDisturbance honest no visible offline effect; returnToLobby works; endGameWin → `hasFinishedMission=true`, `BP_Leaderboard_C`; unlockAllChallenges/Difficulties saved; storm stop fix calls `F_DisappearStorm` + `F_Child_StopEvent`. |
+| Regression / saves | **Pass** — resources/Gold/Souls unchanged, Jokers/aimbot/ESP state, props spawn/clear, teleport look; saves restored from backup and hash-verified (`ca96ea12…` / `0e8c267f…`), live scripts byte-identical to project + DevTest only. |
+| One-click installer | **Pass** — tested on a temp game folder: full package auto-installed 18 files, second run backed up existing files and preserved `config.txt` (`noclipKey=H/noclipSpeed=8.0/teleportKey=K`), ModOnly installer installed into existing UE4SS and preserved config; verification prints `Verified Outlaw Menu v...` and `SUCCESS!`. |
+| Clean release smoke | **Pass** — clean-installed from `release\build-full` through `install-outlaw-menu.ps1` (backup created, 18 files identical, no config/DevTest); launch showed `Outlaw Menu v0.4.0 loaded... 12 tabs...`; F8 opened header v0.4.0 with 12 tabs; COMBAT/MOVEMENT/CHARACTER/WORLD/MISSION/PROGRESS tabs inspected; No Spell CD ON/OFF; Combat Noclip ON + Space flight (mode 5) + OFF; N Noclip at 5×/3025 + off; J teleport; no errors; saves restored; game closed. |
+
+## Bugs found and fixed during v0.4.0 testing (all syntax-checked, deployed, retested live)
+
+1. `CheatMenu.lua` — `sameWorld` rejected streamed objective-sublevel actors (`BP_BossSpawner_C`, `BP_TrainExtraction_C`), so Spawn Boss/Call Extraction falsely reported none; now accepts live worlds in the offline single-world session. Retested: boss spawner activated, Cryptic enemies 12→13; extraction invoked.
+2. `CheatMenu.lua` — `stopStorm` only called `F_DisappearStorm` (eventRunning stayed true, actor live); now also calls `F_Child_StopEvent`. Retested: storm stopped and actor removed.
+
+## Remaining limitations / known limitations (v0.4.0)
+
+- **Built-in cheat menu:** End Game LOSE has no verified loss function/flag (WIN only); Reset Save File (destructive) and Open Shader Map (developer tool) are omitted; Add Disturbance Level calls the game function but showed no visible offline effect; Spawn Modifier discovers loaded `BP_Modifier_*` names (only `modifierMirage` loaded/verified); lobby shop/journal/list/recording/debug buttons are not gameplay cheats. Unlock All Challenges/Difficulties write the save (test backups restored after QA).
+- **Combat Noclip:** a brief Falling→Flying restore can still be logged once on the game jump path, but `GravityScale=0`/`JumpZVelocity=0` prevents any fall and movement recovers next tick; vertical speed equals fly speed (fast at high presets).
+- **Unchanged limitations:** Stat Points/Joker Slots/Prestige/Giant Heads/Bow Homing unavailable honestly; All Crits/Ricochet/Damage/Rainbow Trail writes verified but actual crit damage/in-flight bounce/damage numbers/visual trail unobserved; FOV mission readback 94.5° at 3.4 s (saloon 90–92°); Woodlands offline only; 12 tabs verified at 2560×1440 (760×560 not visually resized); aimbot HOLD target lock not re-observed; God Mode controlled-hit negation, Stats Cap +60 live upgrade widget, Joker ground pickup, prop 30-cap untested; English only.
+- **Screenshots:** 12 tab screenshots are from the v0.4.0 test build (header v0.4.0); older feature screenshots may show earlier version headers.
+
+## Clean release smoke (v0.4.0)
+
+- **Installer tests:** On a temp fake Win64 folder, `install-outlaw-menu.ps1` with `release\build-full` exited 0 with `Verified Outlaw Menu v0.4.0`, `SUCCESS!`, 18 mod files, `ue4ss` + `dwmapi.dll` copied; a second run created a backup in `OutlawMenu-Backups\<timestamp>`, printed `Keeping your existing Outlaw Menu settings (config.txt).`, preserved test config; `release\build-modonly` installed into existing UE4SS and preserved config/loader. Both zips contain `INSTALL-OUTLAW-MENU.bat`, `install-outlaw-menu.ps1`, and 18 OutlawMenu files; desktop/verify folders include both installers and matching hashes.
+- **Clean install:** stopped game; ran the installer script against the real Win64 folder with `-SourceDir release\build-full -GameWin64 "<Win64>" -SkipLaunch`; exit 0, backup created at `Win64\OutlawMenu-Backups\20261228-171610`, `Verified Outlaw Menu v0.4.0`, `SUCCESS!`. Live `Win64\ue4ss\Mods\OutlawMenu` had **18 files**, `diff -r` identical to `release\build-full\ue4ss\Mods\OutlawMenu`; no `config.txt`, `test-command.txt`, `DevTest.lua`, logs or crash dumps. (Installer backup folder contains the previous dev `ue4ss` with DevTest, outside the live mod folder.)
+- **Launch:** Steam → title clicks → Offline/LAN saloon. `UE4SS.log` startup: `noclip speed preset: 5x (default)`, `noclip hotkey: N (default)`, `teleport hotkey: J (default)`, `menu key bound: Insert`, `menu key bound: F8`, `mouse click routing bound`, `Outlaw Menu v0.4.0 loaded. Insert or F8 opens the menu.`, `Outlaw Menu v0.4.0 loaded: 12 tabs, cheats, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.` No `DevTest active` lines.
+- **UI (real foreground input):** F8 opened menu with header `OUTLAW MENU FAR FAR WEST 0.4.0.2 | v0.4.0`, 12 tabs. Tab clicks routed for jokers/combat/movement/character/world/mission/progress; COMBAT showed 6 toggles + Kill All/Heal/Refill Ammo/Reset Spell Cooldowns; MOVEMENT showed NOCLIP + presets 5x–15x + COMBAT NOCLIP; CHARACTER showed Third Person/Dist/FOV/Damage/Player Size/Rainbow Trail/Giant Heads N/A; WORLD showed Time/Weather/Restore/Reveal Map/Start/Stop Storm; MISSION showed mission controls + Uranium/Disturbance/Return; PROGRESS showed Save Unlocks. Screenshots in `%TEMP%\ffw-smoke4-*.png` / `ffw-tab-*.png` (not packaged).
+- **Feature smoke:** NO SPELL COOLDOWN clicked ON/OFF → `[Cheats] No Spell CD ON/OFF`; COMBAT NOCLIP clicked ON → `[Noclip] combat noclip ON pawn=BP_Player_Lobby_C ... mode=5 collision=0/true walk=605.0 fly=3025.0 braking=2048.0`; foreground Space 500 ms → player flew above saloon rooftops, one transient `restored flight mode (3 -> 5)`, mode 5/no drop; clicked OFF → `combat noclip off`. Closed menu; N → `freecam active; MoveSpeed 600.0 -> 3025.0 (5.0x normal 605.0)`, N again → `remove requested`; J → `[Teleport] look trace found no surface; fallback ... -> teleport look direction (no surface hit, sky-floor)`, character moved. No config created by toggles.
+- **Cleanup / saves:** stopped game; restored `.save` `ca96ea126ef689a474ac66fad4bb954d23f64d8450e8da1261785c5b4d88b42d` and `.save.bak` `0e8c267f6dd0d9a7224a15e9de1908d6bddbd177c8cafa2964315434d391f025` from backup; live mod 18 files identical to build-full, no helper/config; game closed.
+- **Installer polish after smoke:** backup folder names now auto-suffix `-2`, `-3` if two installs happen in the same second, and the fresh-install `Previous files backup:` line only prints when a backup was actually created.
+
+---
+
+# Outlaw Menu v0.3.0 — test evidence (preserved)
+
+**Date:** 28 December 2026  
+**Mod:** Outlaw Menu v0.3.0 (ten-tab combined menu; v0.1.0/v0.2.0 features preserved; Combat Noclip and Teleport added)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the four 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Test sessions:** Offline/LAN saloon (`L_Lobby`) and randomized Woodlands (Easy) missions (`L_Map_Woodlands`), local player, game launched through Steam.  
+**Sources:** `research/v03-probe.md`, `research/test-round-3.md`, `research/v04-probe.md`, `research/test-round-4.md`.  
+**Local-only helper:** `tools/DevTest.lua` (excluded from every release archive).
+
+**Scope of this revision:** ten tabs (RESOURCES, PROGRESS, JOKERS, COMBAT, AIMBOT, MOVEMENT, FUN, PROPS, TELEPORT, SETTINGS), Noclip speed presets up to 15× with config persistence, Combat Noclip (flying the real character with weapons/spells/HUD), teleport-to-look with rebindable J hotkey, mission objective/boss teleport, weather/time-of-day, prop spawning/clearing, new Cheats values (third-person distance, You at Normal Speed, damage, FOV), new Aimbot features (Shoot Smoothing, Switch Delay, Breakaway, All Crits, Ricochet Auto-Aim, Bow Homing availability), and full preservation of v0.2.0/v0.1.0 features. Detailed commands/log excerpts/screenshots are in `research/test-round-3.md` and `research/test-round-4.md`.
+
+## Results summary (v0.3.0)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 14 `OutlawMenu/Scripts/*.lua` and `tools/DevTest.lua` passed `tools/check_lua.py` before each deploy (final check after all fixes). |
+| Mod load | **Pass** — startup log `Outlaw Menu v... loaded: categories, cheats, progress, jokers, aimbot, world, teleport, combat noclip ready.`, `moduleLoadErrors=none`; hotkey/config logs for N/J/5×; no mod action errors (only benign `[Aimbot] class discovery failed: nil`). |
+| Tabs / UI | **Pass** — all 10 tabs render at 2560×1440; real foreground clicks on FUN (DAY/RAIN/RESTORE SKY), PROPS (Chair quick spawn), MOVEMENT (8× preset, COMBAT NOCLIP), TELEPORT (TELEPORT TO LOOK, key rebind), SETTINGS (Noclip rebind). Screenshots in `docs/screenshots/` (`menu-fun`, `menu-props`, `menu-movement`, `menu-teleport`, `menu-settings`, etc.). |
+| Noclip speed presets | **Pass** — default 5×; presets 5/6/8/10/12/15; freecam MoveSpeed 3025/4840/6050/9075 (5×/8×/10×/15×); R boost 2× (9075→18150); active changes applied live; invalid preset 7 rejected; config `noclipSpeed=` written and reloaded across restarts (`10x (from config.txt)`); reset to 5× default. |
+| Combat Noclip | **Pass** — saloon and Woodlands: `MovementMode=5`, capsule collision 0, actor collision false, `MaxFlySpeed=3025/4840` (5×/8×), `BrakingDecelerationFlying=2048`; live preset change 4840, R boost 9680→4840; vertical `Space`/`Left Ctrl` (and test flags) up/down; foreground W flight; foreground LMB fired (mag 10/10→9/10); Q cast Spell A (cooldown 0→88); Space briefly flipped to Falling and runtime restored 5 once per state change; teleport during flight stayed MovementMode 5; freecam↔combat switch; OFF restored capsule 3, actor collision true, `MaxFlySpeed=600`, braking 0, Walking; level exit cleared state without error. See `combat-noclip-flight.jpg`, `combat-noclip-mission.jpg`. |
+| Teleport-to-look + keybind | **Pass** — default J triggers trace+teleport; landed on floor/wall/ceiling in saloon (capsule-clear) and 15 m forward fallback in Woodlands; rebind J→K via UI saved `teleportKey=K` to config, K worked and J stopped, conflicts with Noclip key rejected, persistence across relaunch (`teleport hotkey: K (from config.txt)`), restored default J. Freecam Noclip + teleport moved freecam and exited Noclip to land character. |
+| Objective/boss teleport | **Pass** — Woodlands (two randomized missions): refs resolved (`BP_Area_Cryptic_Totem_C`/`BP_Area_Boss_Cryptic_Train_C` and `BP_Area_MissileLauncher_C`/`BP_Area_Boss_Cryptic_Saloon_C`), teleports landed on floor near area actor XY (Readback grounded); saloon returns `No active mission. Enter a mission first.` See `teleport-objective.jpg`, `teleport-boss.jpg`. |
+| Weather / time of day | **Pass** — saloon and outdoor Woodlands: Day (Intensity 4, FogDensity 0.02, pitch 35), Dusk (orange, FogDensity 0.4), Night (blue/dark, FogDensity 1.5, light 0.30/0.38/0.68), Rain (`NS_Rain.bIsActive=true`, FogDensity 1.1), Storm (rain + FogDensity 2.2), Fog (2.6), Clear (0.02, rain off); overlapping presets non-accumulating; snapshot restore (`rain=false, FogDensity=0.75, Intensity=1.0, sunHeight=-40, light color 107/131/206, tint 0.3794/0.4033/0.8021`). See `mission-day/dusk/night/storm.jpg`, `weather-rain.jpg`. |
+| Props | **Pass** — 14-prop catalog; nav; spawn Chair/Mug/Skull/ClockTrain ~150 cm ahead (+20 Z); count increments; clear destroys only spawned props and leaves saloon map props/chairs intact; mission spawn/clear worked. See `props-spawned.jpg`, `menu-props.jpg`. |
+| World toggles | **Pass** — Giant Heads honest-unavailable; Rainbow Trail ON tinted 178 pooled bullets (bulletColor cycling) and OFF restored 178/0; resetcheats reset atmosphere/props/rainbow trail. Caveat: bulletColor tint approximation, no ribbon class; visual trail appearance unconfirmed. |
+| Cheats new values | **Pass** — Third Person Dist 3.5m→`emoteArmLenght=350`/SpringArm 349.998, 4.5m→450, reset 300 (screenshot `menu-thirdperson` older; v0.3 3.5m view verified); Slow Motion+You at Normal Speed (50% + dilation 2.0 → `GetActorTimeDilation 1.0`; 20%/50%/100% sync 5/2/1; OFF restores); Damage 1.5 readback on pooled bullets (`damageBonusPercent`) and reset 1.0; FOV 90 holds 90–92° in saloon (16 ms reapply), mission visual zoom confirmed (readback 94.5° at +3.4 s), reset restores 110/100. |
+| Aimbot new features | **Pass** — defaults Shoot Smooth 95 / Switch Delay 0.15 / Breakaway 3.0; clamp/messages; `aimreset` restores defaults incl. ricochets=2; All Crits saloon 6→9 bones and Woodlands mission enemy 6→54, restored 6; Ricochet Auto-Aim pooled bullets `ricochetsLeft` 0→2→0 and mission enemy-fire readback `RicochetsLeft=2`, restored 0; Bow Homing honest-unavailable; ESP/aim toggles unchanged. Caveats: arrow `isCritical`/crit damage and in-flight bounce not observed; HOLD targetName stayed nil (no enemy in aim FOV at objective/boss areas this run; v0.2.0 HOLD/ALWAYS mission behavior retained). |
+| Regression v0.2.0 | **Pass** — God Mode, Infinite Dash, Third Person, Low Gravity, Run Speed, Slow Motion, Player Size, resetCheats; Gold/Souls/resources and progress state unchanged; aimbot/ESP state; Joker browse state; saloon inventory `invdump rows=118` original values. |
+
+## Bugs found and fixed during v0.3.0 testing (all syntax-checked, deployed, retested live)
+
+1. `World.lua` — Rainbow Trail class discovery used `FindAllOf('Class')` (nil on this build); added live-actor class fallback (0 → 178 bullets tinted/restored).
+2. `Cheats.lua` — Damage multiplier class discovery had the same issue; added actor-scan fallback (now applies 1.5 to pooled bullets).
+3. `Aimbot.lua` — All Crits replaced authored bone list (6→3 on training target); now unions authored + mesh bones (6→9 saloon; 6→54 mission).
+4. `Aimbot.lua` — `A.reset()` now resets `ricochets` to 2.
+5. `main.lua` — FOV reapply loop 50 ms → 16 ms (saloon holds 90–92° for 90°).
+6. `Noclip.lua` — combat enable crashed on zero-return `tostring(U.field(...))`; fixed and collision log uses `GetCollisionEnabled()`.
+7. `Teleport.lua` — saloon `activeMission` empty struct reported `inMission=true`; now true only when objective/boss class refs resolve.
+8. `Teleport.lua` — mission `S_Mission` field iteration (`struct:ForEachProperty`) and class-ref reading fixed; resolves randomized objective/boss refs.
+9. `Teleport.lua` — failed/zero `LineTraceSingle` hit treated as real and teleported to origin; now requires truthy trace + nonzero location (sky fallback works).
+10. `tools/DevTest.lua` — state prints noclip speed/preset, World toggles formatted, combatActive/combatAvailable, teleport state, capture target; added teleport/combat/world/noclip commands (local-only).
+
+## Remaining untested / known limitations (v0.3.0)
+
+- **Stat Points / Joker Slots / Prestige / Giant Heads:** unavailable (no verified field/key/bone-scale setter); reported honestly.
+- **Bow Homing:** unavailable on 0.4.0.2 (no writable arrow velocity/direction property found by runtime probe).
+- **All Crits / Ricochet Auto-Aim / Damage / Rainbow Trail:** property writes verified (bone lists, `ricochetsLeft`, `damageBonusPercent`, `bulletColor`); actual crit damage, in-flight ricochet bounce, damage numbers and visual trail appearance were not independently observed.
+- **FOV:** saloon held 90–92° for 90°; mission readback 94.5° at +3.4 s while easing; visible zoom confirmed. **Combat Noclip:** Space briefly flips to Falling, runtime restores 5; vertical speed equals flight speed (fast at high presets). **Teleport:** objective/boss tested in Woodlands only; other maps untested; freecam Noclip exit in saloon can swap lobby pawn to `BP_Player_C` (re-enter/relaunch if mission prompt fails).
+- **Aimbot:** no line-of-sight check; HOLD/ALWAYS live target lock not re-observed in the latest mission run (no enemy in FOV); v0.2.0 mission HOLD/ALWAYS verification retained. Weakspot bones verified on saloon training targets only.
+- **Window/layout:** 10 tabs verified at 2560×1440; 760×560 minimum layout was not visually resized (layout code fits panels ≤480 px and 11 pt tabs). 
+- **Other:** Woodlands (Easy) offline only; no other maps, multiplayer clients, prop 30-cap, God Mode controlled-hit negation, Stats Cap +60 live upgrade widget, Joker ground pickup, or 8× freecam preset in mission (saloon freecam 8× and mission Combat Noclip 8× verified).
+- **Screenshots:** v0.3.0 captures were taken during testing before the version bump; some headers show v0.2.0 while the shipped build declares v0.3.0.
+
+## Clean release smoke (v0.3.0)
+
+- **Build:** `tools\build-release.ps1` exit 0 with all five PASS lines (`full mod files match project source (17 files)`, `no helper/config/log/crash artifacts in full`, `modonly mod files match project source (17 files)`, `no helper/config/log/crash artifacts in modonly`, `WithUE4SS loader core matches vendor UE4SS core (18 files)`). `tools\check_lua.py` passed on all 14 `OutlawMenu\Scripts\*.lua` and `tools\DevTest.lua` (local-only, not shipped).
+- **Clean install (no DevTest):** stopped game; removed `Win64\ue4ss`; copied `release\build-full\ue4ss` and `dwmapi.dll`. Live `Win64\ue4ss\Mods\OutlawMenu` had **17 files**, `diff -r` identical to `release\build-full\ue4ss\Mods\OutlawMenu`; no `config.txt`, `test-command.txt`, `Scripts\DevTest.lua`, logs or crash dumps.
+- **Launch:** Steam launch → EULA OK → CREATE SESSION → OFFLINE/LAN → saloon (~22 s). `UE4SS.log` startup:
+  `noclip speed preset: 5x (default)`, `noclip hotkey: N (default)`, `teleport hotkey: J (default)`, `menu key bound: Insert`, `menu key bound: F8`, `mouse click routing bound`, `Outlaw Menu v0.3.0 loaded. Insert or F8 opens the menu.`, `Outlaw Menu v0.3.0 loaded: categories, cheats, progress, jokers, aimbot, world, teleport, combat noclip ready.` No `DevTest active`; only benign `[Aimbot] class discovery failed: nil`.
+- **UI (real foreground input):** F8 opened the menu with header `FAR FAR WEST 0.4.0.2 | v0.3.0` (RESOURCES active); clicked TELEPORT, MOVEMENT, FUN, PROPS tabs — all rendered with no "module unavailable" and no errors; MOVEMENT showed NOCLIP + presets 5x/6x/8x/10x/12x/15x + COMBAT NOCLIP. Screenshots in `%TEMP%\ffw-smoke3-menu.png`, `-teleport.png`, `-movement.png`, `-fun.png`, `-props.png`, `-movement-8x.png`, `-combat.png`, `-noclip-off.png`, `-teleport-j.png` (not packaged).
+- **Preset/config:** real click on MOVEMENT **8x** → message `Noclip speed preset: 8x. Saved.`, 8x highlighted, `config.txt` written `noclipKey=N`, `noclipSpeed=8`, `teleportKey=J`; set back to 5x via real click; config removed after stopping game.
+- **Noclip / Teleport / Combat Noclip:** N → `freecam active; MoveSpeed 600.0 -> 4840.0 (8.0x normal 605.0)`, `freecam camera matched to player FOV 110.00; post-process disabled`; N again → `remove requested`, `exit camera held at player FOV 110.00 across the game transition (20 corrections)`, HUD returned. J → `[Teleport] look trace hit ... -> (1642.6,13275.6,451.1)`, `teleport look point (wall-floor)`, character moved. F8 → MOVEMENT COMBAT NOCLIP click → `[Noclip] combat noclip ON pawn=BP_Player_C ... mode=5 collision=0/true walk=605.0 fly=4840.0 braking=2048.0`; Space briefly produced `combat noclip restored flight mode (3 -> 5)` with no crash; click again → `combat noclip off`.
+- **Shutdown / save restore:** stopped game (closed); restored original saves from `%TEMP%\ffw-save-backup-20261228-145720`; SHA-256 verified `.save` `ca96ea126ef689a474ac66fad4bb954d23f64d8450e8da1261785c5b4d88b42d`, `.save.bak` `0e8c267f6dd0d9a7224a15e9de1908d6bddbd177c8cafa2964315434d391f025`; live `OutlawMenu` 17 files identical to clean build, no helper/config/log/crash files; backup folder intact.
+
+---
+
+# Outlaw Menu v0.2.0 — test evidence (preserved)
+
+**Date:** 28 December 2026  
+**Mod:** Outlaw Menu v0.2.0 (tabbed combined menu; v0.1.0 features preserved)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 (Git SHA `cdbc0b66`) with the four 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8. UE4SS Blueprint-function script hooks do not fire on this build; button clicks are routed via a native left-mouse key binding.  
+**Test sessions:** Offline/LAN saloon (`L_Lobby`) and a Woodlands (Easy) mission (`L_Map_Woodlands`); local player; game launched normally through Steam.  
+**Sources:** `research/test-round-1.md`, `research/test-round-2.md`, `research/followup-currency-probe.md`, `research/current-build-probe.md`.  
+**Local-only helper used for testing:** `tools/DevTest.lua` (excluded from every release archive). No game files were modified.
+
+**Scope of this revision:** seven-tab menu (RESOURCES, PROGRESS, JOKERS, COMBAT, AIMBOT, MOVEMENT, SETTINGS), five other resources with live HUD refresh, progress edits (hero/weapon/magic), 153-Joker browser and mission spawner, combat toggles/actions, aim assist/ESP, movement FUN controls, and the preserved Noclip/no-zoom camera/N-hotkey behavior. The v0.1.0 evidence is preserved below.
+
+Screenshots in `docs/screenshots/` were captured from the tabbed test build before the `VERSION` bump; the menu header in those captures shows `v0.1.0`. The Combat capture predates the callable-UFunction fix (No Reload is shown dimmed in the saloon in that capture).
+
+## Results summary (v0.2.0)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — every `OutlawMenu/Scripts/*.lua` and `tools/DevTest.lua` passed `tools/check_lua.py` before each deploy. |
+| Mod load | **Pass** — `Outlaw Menu v0.1.0 loaded: categories, cheats, progress, jokers, aimbot, noclip ready.` (test build header; final build logs v0.2.0), `menu key bound: Insert`, `menu key bound: F8`, `mouse click routing bound`; `STATE menu ... moduleLoadErrors=none`. |
+| Menu / tabs | **Pass** — all 7 tabs render without error at 980×740; tab clicks route to the right tab; Gold 10K preset click via real mouse applied and saved. |
+| Resource rows | **Pass** — all 5 other resources render with `+100 / +1K / +100K / MAX`; verified Blueprints 3→103, Quest Tokens 4→14, Jingle Bells 116→216, XP Tickets 0→100→250, Fishcoins 0→500; each restored to original afterwards. |
+| Resource save/append | **Pass** — missing rows created (`moneyTicket`, `moneyFishCoin`); existing rows updated; native getter verify + `F_ForceSave` + save-object read-back; `DIAG invdump` confirmed row values. |
+| HUD refresh | **Pass** — `UI_Equipment_PlayerStats_C` caches/labels updated immediately: `cacheTickets=100`, HUD `100 XP TICKETS`; `cacheFishcoins=500`; Hero `Text=STR:LEVEL 100` / `cacheLevel=99000`; Gold/Souls HUD sync. |
+| Progress — hero | **Pass** — `itemHero` 49,250 XP (level 50) → 99,000 XP (level 100), saved; HUD LEVEL updated immediately after the Hud.lua extension; restored to 49,250 (level 50). |
+| Progress — weapons/magic | **Pass (behavior noted)** — equipped `itemWinchester` 18,000 (19) → 19,000 (20) → 29,000 (30) → 99,000 (100); Max All Weapons set 14 rows to 99,000, adding 10 missing weapon rows; Max All Magic set 6 rows to 99,000, adding `itemIce`. Rows were restored from the pre-test save backup. |
+| Progress — unavailable | **Pass (messages)** — Stat Points `+1/+10` and Joker Slots `+1/MAX` return clear unavailable messages; prestige rows hidden (no `S_PlayerProgress` prestige field on 0.4.0.2). |
+| Jokers — browse | **Pass** — 153 collectible entries loaded from `JokerData.lua`; `jokerstep` changes selection (`AIMING BURST (2/153)`); mode cycles DIRECT ↔ GROUND; navigation/mode work in the saloon after fix #4. |
+| Jokers — spawn | **Pass (mission)** — mission-only gate in saloon (`Jokers can only be spawned in a mission.`); in Woodlands DIRECT added to `AC_PlayerStateJoker.playerLocalJokers` (persistent `itemHeroJokers` unchanged); GROUND created `BP_Pickable_Joker_Dropped_C` 150 cm ahead (player X 29583.5 → drop X 29733.5). Ground pickup not performed. |
+| Combat toggles | **Pass** — saloon + Woodlands: God Mode (`invincible=true`, heal 130/130; damage negation not hit-tested); Infinite Dash (9/9/9, OFF maxDash=1); No Reload (mission tick refilled mag 0→10 and reserve 1→113); No Recoil (`weaponRecoil` 0.5→0, recoil timeline 0.7→0); No Spell CD (`cooldownSpellA` 5→0); Freeze AI (`CustomTimeDilation` 1.0→0.0001→1.0, 19 mission enemies + training targets); 3rd Person (`isTpsMode=true/false`); Stats Cap +60 toggle/hook registered, live widget patch untested. |
+| Combat actions | **Pass** — Kill All Enemies destroyed 24 mission enemies and skips saloon training dummies (`No enemies found in this world.`); Heal to Full restored 130/130; Reveal Map set `BP_GameState_C.mapRevealed=true`. |
+| Movement FUN | **Pass** — Run Speed x1.5: `buffMoveSpeed=302.5`, `MaxWalkSpeed=605 → 907.5`, reset 605; Jump x1.5: `JumpZVelocity 840 → 1260 → 840`; Low Gravity: `buffGravity=-0.65`, `GravityScale=1.25 → 0.6 → 1.25`; Player Size x1.5: scale 1.0 → 1.5 → 1.0; Slow Motion 80%: `TimeDilation 1.0 → 0.8 → 1.0` via GameplayStatics. |
+| Aimbot | **Pass** — Woodlands: HOLD mode wrote control rotation via `SetControlRotation` after `isPressingAim=true` (yaw -90 → -94.34, target `Cryptic Grunt`); ALWAYS mode moved rotation after 1.2 s (yaw -80 → -74.21, later target `Cryptic Nuker`); `aimtoggle:autoCrit` returned `Not available on this game build.` |
+| ESP overlay | **Pass** — saloon training targets and Woodlands enemies; `ESP state count=2 viewport=2560.0x1440.0 attached=true` (Cryptic Nuker, Goblin); overlay text visible in `mission-esp.jpg`; passive host (`espPassive=true`, no mouse panel/input capture). |
+| Noclip regression | **Pass** — toggle on/off (`MoveSpeed=3025.0`, 5×), exit FOV guard `exit camera held at player FOV 110.00 across the game transition (19 corrections)`; exit-at-camera preserved. |
+| Settings | **Pass** — rebind button toggles capture/cancel in SETTINGS tab without creating `config.txt`; Reset All Cheats (`resetCheats`) reset toggles/values. |
+| Save restore | **Pass** — pre-test save backup restored; final launch in saloon showed `moduleLoadErrors=none`, `invdump rows=118` and the exact original rows (list below). |
+
+## Bugs found and fixed during v0.2.0 testing
+
+| # | Bug | File(s) | Root cause | Fix |
+| --- | --- | --- | --- | --- |
+| 1 | Progress tab hid MAGIC/EXTRAS/Stat Points behind panel bars | `CanvasView.lua`, `MousePanel.lua` | UMG canvas draw order is child attach order, not per-frame scene order; panel bars from earlier tabs painted over reused text widgets. | Apply scene command index as canvas z-order (`CanvasPanelSlot:SetZOrder`) for bars/text/inputs/scroll and pass `z` to `MousePanel:button`; added `SetZOrder` to required functions. |
+| 2 | Aimbot labels truncated (`FOV: 20°` → `2°`, `Smoothing: 70%` → `7%`) | `main.lua` | `fmtTrim` stripped trailing zeros unconditionally. | Only strip trailing zeros when the formatted string contains a decimal point. |
+| 3 | Aimbot sub-toggles sent the widget id (`aim-esp`) instead of the setting key (`esp`); AUTO-PAUSE showed OFF while active | `main.lua` | One `id` used for both button id and toggle key. | `aimToggleButton(buttonId, toggleId, ...)` with explicit toggle key. |
+| 4 | Jokers navigation/mode disabled in the saloon | `main.lua` | Nav/mode used the module `available`, which is false outside a mission. | `catalogReady` from catalog items/reason; nav/mode enabled in saloon, spawn still gated. |
+| 5 | Reflected UFunctions treated as non-functions (No Reload always unavailable; 3rd Person, GameplayStatics time dilation, stats label skipped; Player Size always failed) | `Cheats.lua` | UE4SS exposes UFunctions as callable `userdata` (`GetClass()` = `Class /Script/CoreUObject.Function`). | Added `isCallable()` and used it in `hasFunction`, `callZeroArg`, third-person, size, GameplayStatics, upgrade label lookup, restore. |
+| 6 | `F_UpdateSpeed`/`F_UpdateGravity` called with zero args → `UFunction expected 1 parameters, received 0`; gravity/speed reset left stale values | `Cheats.lua` | Both Blueprint functions take one numeric argument added to the instance field (`buffMoveSpeed`/`buffGravity`). | Added `callNumberArg`; after direct field writes pass `0`, fixing gravity/speed refresh and resets. |
+| 7 | Run Speed x1.5 barely changed speed (`buffMoveSpeed=0.5`, `MaxWalkSpeed=605.5`) | `Cheats.lua` | `buffMoveSpeed` is an additive raw walk-speed delta, not a multiplier offset. | Store `baseWalk = MaxWalkSpeed - currentBuff`; write `baseWalk * (mult - 1)` then `F_UpdateSpeed(0)`. x1.5 → 907.5; reset → 605. |
+| 8 | ESP never displayed: `viewport=1.0x1.0`, entries empty, overlay not attached | `CanvasView.lua`, `main.lua` | `viewport()` used a controller that is nil before the renderer's first `_create()`. | Falls back to `getController()`; ESP/overlay treat ≤1×1 as invalid and fall back to 2560×1440. |
+| 9 | DevTest `resource:` command unrecognized | `tools/DevTest.lua` (local only) | Lua patterns have no `(set\|add)` alternation. | Captured mode as `([%w_]+)` and validated `set`/`add`; added table-arg `callfn` and `fntype:` probe. |
+
+## RESOURCES / PROGRESS verification detail
+
+- **Resources (Round 2, final):** `PlayerProgress.state()` lists 5 resources in order: Blueprints, Quest Tokens, XP Tickets, Fishcoins, Jingle Bells. Verified add/set and HUD read-back:
+  - XP Tickets: `resource:xpTickets:add:100` → row created `moneyTicket = 100`, rows 118→119, `cacheTickets=100`, HUD `100 XP TICKETS` (`menu-resources-tickets.jpg`). `set:250` → 250, `cacheTickets=250`.
+  - Fishcoins: `resource:fishcoins:add:500` → row created `moneyFishCoin = 500` (canonical FName `moneyFishcoin`), rows 119→120, `cacheFishcoins=500`, state 500. Lobby hides the fishcoin HUD element (`showFishcoins=false`), but the cache updated.
+  - Blueprints 3→103, Quest Tokens 4→14, Jingle Bells 116→216 (Round 1); all restored.
+  - Gold preset regression: `presetGold:10000` → menu/HUD 10,000, saved; restored to 9,999,999.
+- **HUD refresh mechanism:** `Hud.lua` calls `BPFL_PlayerDatas_C.F_RefreshInventoryCache(gi)` then the live `UI_Equipment_PlayerStats_C` functions (`F_UpdateGold`, `F_UpdateSouls`, `F_UpdateTickets`, `F_UpdateFishcoins`, `F_UpdateQuestTokens`, `F_UpdateBlueprints`, `F_UpdateEventCurrency`, `F_UpdateLevel`, `F_UpdatePrestige`, `F_UpdateVisibilities`, `F_Refresh`), with direct TextBlock fallback for Gold/Souls. Round 1 had found level HUD did not refresh (`Hud.refresh()` only updated Gold/Souls); Round 2 verified `Text=STR:LEVEL 100` / `cacheLevel=99000` immediately after `progress:maxHero`, and `LEVEL 50` / `cacheLevel=49250` after restore.
+- **Progress levels:** `maxHero` → 49,250 XP (level 50) → 99,000 XP (level 100); equipped `itemWinchester` 18,000 (19) → 19,000 (20) → 29,000 (30) → 99,000 (100); Max All Weapons → `All 14 weapon levels set to 100; saved.` (existing 4 rows + 10 appended: `itemBanjo, itemBoomerang, itemBow, itemDualRevolver, itemJetpack, itemKnuckles, itemLasso, itemLongRanger, itemMinigun, itemShotgun`); Max All Magic → `All 6 magic levels set to 100; saved.` (existing 5 + appended `itemIce`). Rows restored from the pre-test save backup.
+- **Unavailable:** `Stat points cannot be edited on this build: no verified stat point field was found.`; `Joker slots cannot be edited on this build: no verified Joker slot field was found.`; prestige is not stored in `S_PlayerProgress` on 0.4.0.2.
+
+## Mission (Woodlands — Easy) verification detail
+
+Entry: `BP_Player_Lobby_C:F_StartMissionPreparation` opened the map UI; the Woodlands icon was selected and START MISSION clicked (real foreground input); mission loaded in ~18–22 s. Player spawn `BP_Player_C` at `(29583.5, 18421.9, 445.1)`, 24 enemies (`Marauder`, `Cryptic Grunt`, `Cryptic Revolver`, `Cryptic Nuker`, `Goblin`). Mission state: cheats available, jokers available, progress `canApply=false` (`Return to the saloon to edit permanent progress.`), stats60 unavailable (`Only available in the saloon.`). Return via `BP_PlayerState_C:F_GoToLobby_Server`.
+
+| Feature | Mission result |
+| --- | --- |
+| God Mode | `invincible=true`, heal 130/130, OFF false; damage negation not hit-tested. |
+| Infinite Dash | 9/9/9 ON, `maxDash=1` OFF. |
+| No Reload | Ammo set to mag 0 / reserve 1 → next probe mag 10 / reserve 113 (tick refilled). |
+| No Recoil | `weaponRecoil` 0.5→0; `T_RecoilAlpha_Alpha` 0.7→0. |
+| No Spell CD | `cooldownSpellA` 5.0→0.0 (B/C 0.0). |
+| Freeze AI | `Freeze AI: ON (19 frozen)`; `CustomTimeDilation` 0.0001 → 1.0 OFF. |
+| Kill All Enemies | `[Cheats] enemies destroyed: 24`; `Destroyed 24 enemies.` |
+| 3rd Person | `isTpsMode` true → false. |
+| Movement values | Run Speed 907.5 → 605; Jump 1260 → 840; scale 1.5 → 1.0; TimeDilation 0.8 → 1.0. |
+| Aimbot HOLD | `isPressingAim=true` → `aim write active via SetControlRotation (first target: Cryptic Grunt)`; rotation `(0,-90,0)` → `(-2.14,-94.34,0)`. |
+| Aimbot ALWAYS | rotation moved after 1.2 s `(0,-80,0)` → `(-1.50,-74.21,0)`; later target `Cryptic Nuker`. |
+| Aimbot unavailable | `aimtoggle:autoCrit` → `Not available on this game build.` |
+| ESP | `count=2 viewport=2560.0x1440.0 attached=true entries[Cryptic Nuker(1280.0,720.8,d=25229,hp=200.0), Goblin(2269.0,744.8,d=40438,hp=255.0)]`; visible in `mission-esp.jpg`. |
+| Jokers DIRECT | `Direct grant requested: "AIMING BURST".`; `AC_PlayerStateJoker.playerLocalJokers=<array n=1>`; persistent `itemHeroJokers` unchanged. |
+| Jokers GROUND | `Requested spawn: "AIMING BURST"...`; `BP_Pickable_Joker_Dropped_C` at `(29733.5, 18420.9, 415.1)` = 150 units ahead of the player. Pickup not performed. |
+| Saloon training targets | Freeze AI `CustomTimeDilation` 0.0001→1.0; Kill All skips dummies; ESP lists dummies; 3rd Person verified. |
+
+## Aimbot/ESP caveats verified during testing
+
+- Saloon lobby `canUseWeapons=false`: aim assist stays paused there; it works in Woodlands with a usable weapon (`Leveredge` / `itemWinchester`, 10/10 mag, 113 reserve).
+- Target selection has **no line-of-sight check** (aim cone + priority only).
+- Special-class target filters use class-name heuristics (pigs/bells/gifts); those classes were not observed live in the saloon, and no special target was observed in the mission run. `BP_GhostChurchBell_Heal_C`, `BP_Animal_Pig_Pickable_C`, `BP_Pickable_KrumpusBell_C` exist as classes in the probe, but filter behavior on them was not exercised live.
+- Weakspot bone names (`DEF_Head`/`Head`/`DEF_Neck`/`Neck`/`DEF_Jaw`/`Jaw`) were verified on saloon training targets only; mission enemies use the same lookup with a +50 cm fallback above the actor origin if no bone is resolved.
+- Heal Bell HP threshold was not observed with a live heal bell (no heal-bell target was selected in the mission run).
+- Transient log during mission travel with ESP enabled: `[Aimbot] class discovery failed: nil` (once; `pcall(FindAllOf,'Class')` returned nil mid-transition). The next class refresh succeeded and ESP worked; not fixed because it is benign and self-correcting.
+
+## Save/state safety — final state
+
+All modified inventory rows were restored during tests, and the save files were additionally restored from the pre-test backup (`%TEMP%\ffw-save-backup-20261228-132746\76561198077441119.save` + `.bak` → `%LOCALAPPDATA%\FarFarWest\Saved\SaveGames\`). Clean saloon relaunch after final restore:
+
+```text
+STATE menu activeTab=resources visible=true ... moduleLoadErrors=none
+STATE progress available=true canApply=true reason= heroLevel=50 heroPrestige=nil
+  weapon=itemWinchester:19 weaponPrestige=nil statPoints=0 jokerSlots=0
+  resources{blueprints:3,questTokens:4,xpTickets:0,fishcoins:0,jingleBells:116}
+DIAG invdump rows=118 ok=true
+  moneyGold=9999999, moneySoul=9999999, moneyBlueprint=3, moneyQuestToken=4, moneyJingleBell=116,
+  itemHero=49250, itemPistol=10602, itemQuadCylinder=20000, itemSheriffStar=7000, itemWinchester=18000,
+  itemAcid=1550, itemElec=5295, itemFire=7622, itemVoodoo=25083, itemCactus=50175
+```
+
+No `moneyTicket` / `moneyFishCoin` / extra weapon / `itemIce` rows remained. This save's original Gold is **9,999,999** (not 999,999,999; older v0.1.0 notes referred to a different value). `test-command.txt` and `config.txt` were removed; `DevTest.lua` was left installed only in the development install (not in any release archive).
+
+## v0.2.0 clean release smoke (2026-12-28)
+
+The final `VERSION = '0.2.0'` build was clean-installed from `release\build-full` (live `ue4ss` folder replaced; `ue4ss\Mods\OutlawMenu` = 15 files, byte-identical to `release\build-full\ue4ss\Mods\OutlawMenu`; **no** `config.txt`, `test-command.txt`, `Scripts\DevTest.lua`, logs, or crash dumps) and launched normally through Steam. No `DevTest.lua` or helper was present during this run.
+
+- **Pre-build checks:** `tools\check_lua.py` passed on all 12 `OutlawMenu\Scripts\*.lua` files and on `tools\DevTest.lua` (local-only helper). `tools\build-release.ps1` reported: `PASS: full mod files match project source (15 files)`, `PASS: no helper/config/log/crash artifacts in full`, `PASS: modonly mod files match project source (15 files)`, `PASS: no helper/config/log/crash artifacts in modonly`, `PASS: WithUE4SS loader core matches vendor UE4SS core (18 files)`. Archives contain 12 scripts (incl. `JokerData.lua`), `enabled.txt`, 2 license files, `OutlawMenu-Docs` (README, CHANGELOG, TEST-EVIDENCE, THIRD-PARTY-NOTICES, LICENSE, licenses, screenshots), `README-FIRST.txt`, and no DevTest/config/test-command/log/crash entries.
+- **Clean launch log (`UE4SS.log`):**
+  - `[OutlawMenu] noclip hotkey: N (default)`
+  - `[OutlawMenu] menu key bound: Insert`
+  - `[OutlawMenu] menu key bound: F8`
+  - `[OutlawMenu] mouse click routing bound`
+  - `Outlaw Menu v0.2.0 loaded. Insert or F8 opens the menu.`
+  - `Outlaw Menu v0.2.0 loaded: categories, cheats, progress, jokers, aimbot, noclip ready.`
+  - No `DevTest active` line, no Outlaw Menu errors, and no optional-module-unavailable / module load failure lines.
+- **Title flow:** background window clicks (`ffw-click.ps1`) on EULA OK (1281,1157) → CREATE SESSION (475,575) → OFFLINE/LAN (1282,967), ~24 s wait; reached the Offline/LAN saloon. Saloon HUD showed LEVEL 50, 0 XP TICKETS, 9,999,999 SOULS, 9,999,999 GOLD, 116 JINGLE BELLS (`%TEMP%\ffw-clean-saloon.png`).
+- **Menu open (real foreground F8):** `SetForegroundWindow` succeeded (`isForeground=True`); foreground `keybd_event` with F8 (VK 0x77) opened the menu. Screenshot `%TEMP%\ffw-clean-menu1.png` shows header `OUTLAW MENU  FAR FAR WEST 0.4.0.2 | v0.2.0` and the RESOURCES tab with Gold 9,999,999, Souls 9,999,999, Blueprints 3, Quest Tokens 4, XP Tickets 0, Fishcoins 0, Jingle Bells 116. A second foreground F8 closed it; HUD returned (`%TEMP%\ffw-clean-closed.png`).
+- **Noclip hotkey (real foreground N):** pressing N with the menu closed logged `action toggleNoclip`, `[Noclip] spawn requested at (-89.5, 13275.6, 424.7) distance-from-pawn=129.32`, `normal walk speed=605.0; default flight speed=3025.0 (5.0x)`, `player camera FOV=110.0`, `freecam active; MoveSpeed 600.0 -> 3025.0 (5.0x normal 605.0)`; screenshot `%TEMP%\ffw-clean-noclip-on.png` shows the clear freecam view with HUD hidden. A second N logged `remove requested` and `exit camera held at player FOV 110.00 across the game transition (20 corrections)`; HUD, weapon, and character returned (`%TEMP%\ffw-clean-noclip-off.png`). `speed`/DevTest commands were not used (clean release has no helper).
+- **Post-smoke state:** game closed (process stopped); live `OutlawMenu` remained byte-identical to `release\build-full\ue4ss\Mods\OutlawMenu` with no `config.txt` / `test-command.txt` / `DevTest.lua` / logs / crash dumps. The game rewrote the save files on launch/exit (no resource edits were made); the original pre-test save was restored again from `%TEMP%\ffw-save-backup-20261228-132746\` and hash-verified: `76561198077441119.save` SHA-256 `ca96ea126ef689a474ac66fad4bb954d23f64d8450e8da1261785c5b4d88b42d`, `76561198077441119.save.bak` SHA-256 `0e8c267f6dd0d9a7224a15e9de1908d6bddbd177c8cafa2964315434d391f025` (match backup; backup folder left intact). The loaded saloon HUD confirmed the original values (Gold/Souls 9,999,999, Jingle Bells 116, XP Tickets 0, LEVEL 50).
+
+## Remaining untested / known limitations (v0.2.0)
+
+1. **Stats Cap +60 live UI patch:** toggle works and the Blueprint refresh hook registers (`hook=true`), but no live `UI_Equipment_Item_C` existed until the saloon upgrade menu is opened manually; the `amountAvailableUpgrades=-1` patch/restore and label behavior were not observed on a live widget.
+2. **God Mode damage negation:** only `invincible`/health fields were verified; no controlled enemy hit was taken.
+3. **Joker GROUND pickup:** the dropped `BP_Pickable_Joker_Dropped_C` was verified; walking over/picking it up was not performed.
+4. **Stat Points / Joker Slots / Prestige:** unavailable — no verified editable field/key on 0.4.0.2.
+5. **All Crits / Bow Homing / Ricochet Auto-Aim:** unavailable (`Not available on this game build.`); Ricochets setting stored/displayed only.
+6. **Aimbot target heuristics:** no line-of-sight check; pigs/bells/gifts filters and Heal Bell threshold were not observed live; weakspot bones verified for saloon training targets only.
+7. **Maps/multiplayer:** mission testing covered Woodlands (Easy) offline only; other mission maps, dedicated servers, and multiplayer clients were not tested.
+8. **Nexus 145 features:** weather/time-of-day/props/cosmetics not implemented.
+9. **Language:** menu is English only (no RU toggle).
+10. **Transient log:** `[Aimbot] class discovery failed: nil` once during mission travel with ESP enabled; self-corrected.
+11. **Screenshots:** captured on the tabbed test build before the `VERSION` bump; header shows v0.1.0.
+
+## Screenshot evidence (v0.2.0)
+
+- `screenshots/menu-resources.jpg` — RESOURCES tab: Gold/Souls 9,999,999, other resources (Blueprints 3, Quest Tokens 4, XP Tickets 0, Fishcoins 0, Jingle Bells 116), HUD LEVEL 50.
+- `screenshots/menu-resources-tickets.jpg` — XP Tickets 0→100; HUD shows `100 XP TICKETS`.
+- `screenshots/menu-progress.jpg` — PROGRESS tab after fix #1: Character, Weapons (itemWinchester level 19), Magic, Extras visible.
+- `screenshots/menu-jokers.jpg` — JOKERS tab after fix #4: browse/mode enabled, SPAWN disabled with mission-only reason.
+- `screenshots/menu-combat.jpg` — COMBAT toggles/actions (early capture; see header note).
+- `screenshots/menu-aimbot.jpg` — AIMBOT tab after fixes #2/#3: FOV 20°, Smoothing 70%, AUTO-PAUSE ON.
+- `screenshots/mission-esp.jpg` — Woodlands mission with ESP labels (Cryptic Nuker, Goblin distances).
+- `screenshots/menu-thirdperson.jpg` — 3rd Person ON (Settings tab shown, 100 SP / 130 HP, third-person camera).
+- v0.1.0 captures preserved: `screenshots/menu-hud-sync.jpg`, `screenshots/menu-noclip-on.jpg`, `screenshots/noclip-freecam.jpg`.
+
+---
+
+# Outlaw Menu v0.1.0 — test evidence (preserved baseline)
+
+**Date:** 28 December 2026  
+**Mod:** Outlaw Menu v0.1.0 (new, separate mod; not the Gold & Soul Editor)  
+**Game:** Far Far West 0.4.0.2 — Steam build **27610343**
+- Engine: Unreal Engine **5.8.4** (`5.8.4-5353+++depot+ReleaseEngine_Dev`)
+- Executable ProductVersion: `++depot+ReleaseEngine_Dev-CL-5353`
+- Game log ProjectVersion: `0.4.0.2 - CL 5423`
+- Test sessions: Offline/LAN, saloon (`L_Lobby`), local character loaded
+
+**Loader:** UE4SS v3.0.1-1183 (Git SHA `cdbc0b66`) with the four 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit (v1.2.8). UE4SS resolves `StaticConstructObject_Internal`, `GNatives` and `ProcessLocalScriptFunction`, loads the mods and reaches `Event loop start` without the earlier scan loop.
+
+**This revision covers:** the preset-only Gold/Souls UI, Noclip's **5× default flight speed**, the moved speed-boost key, the **direct, rebindable Noclip hotkey (default N)**, and the **no-zoom Noclip camera** (entry FOV match plus exit FOV/focal hold). Earlier-verified items (HUD refresh, saving, clear camera, exit-at-camera, click routing) remain in the build; the sections below note where they were re-checked.
+
+## How it was tested
+
+The game was launched normally through Steam with the mod under:
+
+```
+C:\Program Files (x86)\Steam\steamapps\common\FarFarWest\FarFarWest\Binaries\Win64\ue4ss\Mods\OutlawMenu
+```
+
+For the speed measurements, a local-only test helper was used (excluded from the release ZIPs). It exposed a command file for logs and for restoring Souls to 9,999,999 (a value the preset-only UI cannot produce). Real input was sent with the game window focused in the earlier rounds: system mouse clicks on the preset buttons, Close button, and the **Noclip key** rebind button; real **F8**, **N**, **H** and **R** key presses; and real held **W** and **R** keys. For the final 5× speed change the user was active on the PC and Windows denied foreground access, so the new default and boost scaling were verified through in-game dev commands and the forced-boost hook; the R-key handling and straight-ahead flight code are unchanged. The Noclip camera transition was measured with the same local-only helper's 30 ms in-game trace (`camwatch`), which records the player camera manager FOV, the active pawn's CineCamera FOV/focal length, the view target and the post-process blend weight before, during and after toggling. The release ZIPs contain no helper, command file, or debug logging.
+
+## Results (final build)
+
+| Area | Result |
+| --- | --- |
+| Mod load | **Pass** — log: `Outlaw Menu v0.1.0 loaded`, `menu key bound: Insert`, `menu key bound: F8`, `mouse click routing bound`, and `Gold/Souls presets plus noclip (5x default speed, hold R to boost) are ready.` |
+| Menu rendering | **Pass** — new layout shows only the current Gold/Souls values and four preset buttons per currency (8 total); no text fields and no Set buttons. Right pane: Noclip toggle and controls text. |
+| Gold presets (real clicks) | **Pass** — clicking **10K** set Gold to **10,000** (menu + HUD, `Gold set to 10,000. Saved.`); clicking **999M** set it to **999,999,999** (menu + HUD, `Gold set to 999,999,999. Saved.`). |
+| Souls presets (real clicks) | **Pass** — clicking **100K** set Souls to **100,000** (menu + HUD, `Souls set to 100,000. Saved.`). |
+| Souls restore | **Pass** — restored to **9,999,999** through the development hook `presetSouls:9999999`; message `Souls set to 9,999,999. Saved.` |
+| Originals restored | **Pass** — final read `gold=999999999 souls=9999999`; HUD and menu match. |
+| HUD refresh | **Pass** — top HUD updated to GOLD 10,000 / SOULS 100,000 and back to the restored values (captured in `screenshots/menu-hud-sync.jpg`). |
+| Saving | **Pass** — every preset click logs `Saved.`; the game's `F_ForceSave` call and `SG_PlayerProgress.playerProgress` read-back were verified in earlier runs of the same unchanged Economy code. |
+| Normal speed measurement | **Pass** — `CharacterMovement.MaxWalkSpeed = 605.0`; `GetMaxSpeed() = 605.0` on the lobby character (`BP_Player_Lobby_C`). |
+| Noclip default speed | **Pass** — logs: `normal walk speed=605.0; default flight speed=3025.0 (5.0x)` and `freecam active; MoveSpeed 600.0 -> 3025.0 (5.0x normal 605.0)`; read-back `MoveSpeed=3025.0`. |
+| Speed boost | **Pass (forced hook at 5×)** — `Boost (R) ON: 3025.00 -> 6050.00`, read-back `6050.0`; `Boost (R) OFF: restored 3025.00`, read-back `3025.0`. The physical R-key hold (1815 → 3630 → 1815) was verified in the prior 3× round; the key-handling code is unchanged. |
+| R key is not a movement key | **Pass (prior round, unchanged code)** — holding physical R alone with no movement key left the camera at exactly the same position `(-89.51, 13275.59, 424.69)`; only `MoveSpeed` changed. |
+| Noclip hotkey default (N) | **Pass** — with the menu closed, a physical **N** press turned Noclip on (HUD hidden, clear freecam) and a second N press turned it off (character/HUD returned). Log shows `action toggleNoclip` for each press; no menu or console appeared. |
+| Hotkey rebind in menu | **Pass** — clicked **Noclip key: N (click to change)** with the mouse; button changed to **Press a key... (click to cancel)**; pressing physical **H** changed it to **Noclip key: H (click to change)** with message `Noclip key set to H. Saved.` Config file then contained `noclipKey=H`. |
+| Old key disabled after rebind | **Pass** — with the menu closed, N did nothing and H toggled Noclip on/off. |
+| Hotkey persists across restart | **Pass** — after exiting and relaunching the game, the log showed `noclip hotkey: H (from config.txt)`; H toggled Noclip after the restart. |
+| Rebind back to N | **Pass** — clicking the Noclip key button and pressing N set the label back to `Noclip key: N (click to change)`, saved `noclipKey=N`, and N toggled Noclip with the menu closed. |
+| F9/F10 conflict caught | **Pass (note)** — F9 was the first default tried, but pressing it also opened the UE4SS developer console: the bundled `ConsoleEnabler` mod logs `ConsoleKey[3]: F9` and `ConsoleKey[4]: F10`. The default was changed to **N**, and F9–F12 are excluded from the rebind choices. |
+| Boost direction (W vs W+R) | **Pass (prior round, 3× default, unchanged code)** — see measurements below: R+W covered 2.04× the W-only distance with the same straight-ahead direction and no downward component. |
+| Noclip exit | **Pass** — earlier run of the same exit code: after W flight the character/HUD appeared at the freecam's new spot; re-entering logged the next spawn at X = 442.5 versus −89.5 initially. |
+| Noclip camera / toggle state | **Pass** — CineCamera post-process disabled on each spawn (sharp view); NOCLIP button flips ON/OFF immediately; quick off/on works. |
+| Noclip camera FOV (no toggle zoom) | **Pass** — entry's first active trace sample was 110° (before the fix the freecam started at ~40.3° and eased to 90°); after exit the first 30 ms sample was 105.73°, then ~110.27° briefly and 110.00° steady (before the fix, 89.48° → 110° over ~1.4 s). |
+| Menu keys/clicks | **Pass** — physical F8 opened/closed the menu; real mouse clicks on presets and Noclip were routed by the native left-mouse binding; Close click verified on the shipped build. |
+| Clean release check | **Pass** — release installed with no helper; both archives verified against source; game launched with the logs below and no errors. |
+
+### Noclip speed / direction measurements
+
+**5× build (this round, verified via in-game commands/hooks because the game was not foreground):**
+
+- Normal walk speed **605.0** → default flight speed **3025.0** (5.0×); log `freecam active; MoveSpeed 600.0 -> 3025.0 (5.0x normal 605.0)`; read-back `MoveSpeed=3025.0`.
+- Forced-boost hook: `Boost (R) ON: 3025.00 -> 6050.00`, read-back `MoveSpeed=6050.0`; release `Boost (R) OFF: restored 3025.00`, read-back `3025.0` (2× the 5× default).
+- Noclip still entered with the same spawn offset and camera fix; exit restored the character/HUD; final read `gold=999999999 souls=9999999`.
+
+**Direction measurements (prior real-input round, default was then 3×; the movement/boost direction code is unchanged):**
+
+- Setup: freecam at `pitch=0.01`, `yaw=0.00`, `MoveSpeed=1815.0`.
+- R held alone (~1 s): `Boost (R) ON: 1815.00 -> 3630.00`, release restored 1815.00; camera position before and after was identical `(-89.51, 13275.59, 424.69)`.
+- W only, held 0.7 s: `(-89.51, 13275.59, 424.69)` → `(1217.25, 13275.59, 424.87)`; ΔX = **1306.76**, ΔZ = **+0.18**.
+- W + R held 0.7 s: `(1217.25, 13275.59, 424.87)` → `(3879.19, 13275.59, 425.22)`; ΔX = **2661.94**, ΔZ = **+0.35**.
+- Distance ratio vs W-only: **2.04×**; same yaw/pitch and same tiny Z change — straight ahead, no downward angle.
+
+Within the speed change, this revision only changes the scalar multiplier from 3.0 to 5.0; a fresh physical W/W+R position capture was not run in the 5× session because Windows denied foreground while the user was active. The 5× default and 2× boost scaling were confirmed by the logs above.
+
+### Noclip camera transition (toggle zoom fix)
+
+The player camera's normal FOV in the tested saloon was **110.00°**. A 30 ms `camwatch` trace recorded the camera manager FOV, the active pawn's CineCamera `FieldOfView`/`CurrentFocalLength`, the view target, and the freecam's post-process blend.
+
+**Before the fix**
+
+- Entry: the first active freecam sample was **40.30°** (`CurrentFocalLength 32.38`) and climbed to the freecam's 90° target over ~2.6 s. The camera manager followed the freecam camera exactly, so entry was a visible zoom-in.
+- Exit: the player camera (`BP_Player_C`, `CineCamera`) was **89.48°** at the first sample and eased to **110°** over ~1.4 s. `PendingViewTarget` was nil throughout and the freecam's location/rotation did not change, so this was the game's own FOV/focal-length transition, not a view-target position blend.
+
+**Fix**
+
+- On enable the mod reads `PlayerCameraManager:GetFOVAngle()` (and the player camera's `CurrentFocalLength`) and configures the spawned freecam CineCamera to that FOV immediately, before it can render a 90° frame. The freecam's post-process is also disabled, as before.
+- On disable the mod starts a 3 s exit guard before calling `F_RemoveFreecam_Server`. It applies the saved FOV/focal length immediately after the call if returning control has already completed, then re-applies it every 5 ms while the game's transition runs. The guard timer is cancelled at the end and does not touch the camera afterward.
+
+**After the fix**
+
+- Entry first active sample: `pcmFov=109.99998`, freecam `CineCamera.FieldOfView=109.99999`, `CurrentFocalLength=8.31847`, `ppBlend=0.0` — no 40°→90° ease.
+- Exit trace: first 30 ms sample **105.73°** (`CurrentFocalLength 8.99562`), next sample **110.27°** (`8.27733`), then ~110.27° for about 0.28 s and **110.00°** from the 3.60 s trace mark. The previous 89.48°→110° gradual ease is gone; the guard log recorded `exit camera held at player FOV 110.00 across the game transition (20 corrections)`. The residual is at most 4.3° for one 30 ms sample, then within 0.3° of the normal FOV until it settles exactly at 110°.
+
+### Why the boost key moved from Shift to R
+
+The user reported that holding Shift while flying forward in Noclip sent the camera diagonally downward ("super fast ... downward angle"). The mod's old boost multiplied the freecam's `MoveSpeed` while Shift was held, but the game's own freecam also reads Shift as its descend control. So Shift was doing two things at once: the game descended, and the mod made that descent faster.
+
+Freecam inspection (`BP_Freecam_C`):
+
+- Properties: `CineCamera`, `DefaultSceneRoot`, `FOV`, `MoveSpeed`, `SceneFocus`, `Sphere`, `UberGraphFrame`, `curve_MouseSensi`, `deltaTick`, `motionVector`.
+- Functions: Enhanced Input handlers for `IA_Aim`, `IA_ScrollDown/Up`, `IA_Shoot`, `IA_SpellA/B/C` and `IA_WepA/B`, plus `ReceiveTick`, `ReceiveBeginPlay`, `ReceivePossessed`, `F_Possess_Client`. There is no Shift/sprint input action in the class; forward/descend keys are read inside its tick.
+
+The mod now uses **R** for the boost and does not reference Shift at all, so the game's own descend behaviour is not amplified or triggered by the mod. R was verified free in the freecam: holding R alone did not move the camera, and W+R flew straight ahead at 2× speed.
+
+Automation note: the CUA tool could not inject a held `LeftShift` (only a generic `Shift`/`shift` key; a key-probe showed `IsInputKeyDown` false for `LeftShift`, `RightShift` and `Shift`, while physical `W` read true). The game's own Shift descend behaviour was therefore not re-driven automatically; the change removes the mod's contribution to the problem, which is what caused the super-fast downward flight.
+
+## Click routing (0.4.0.2 fix, still in use)
+
+The FFWTools overlay this mod is based on routed clicks by hooking the Blueprint function `UI_Template_Button_C:F_ChildClick` with `RegisterHook`. On this game/UE4SS combination that does not work:
+
+- `RegisterHook` on **native** UFUNCTIONs (for example `/Script/UMG.Button:IsPressed`) fired correctly.
+- `RegisterHook` on **Blueprint** UFUNCTIONs (`F_ChildClick`, `F_ClickButton`, `F_HandleMouseType`, `BP_Manager_Menu_C:ReceiveTick`) registered as "script hooks" but never fired, even for direct calls and for the game's own tick.
+
+The mod therefore routes its own clicks:
+
+1. `RegisterKeyBind(Key.LEFT_MOUSE_BUTTON, ...)` — a native UE4SS key binding — supplies the click event.
+2. The layout records each button's absolute viewport rectangle.
+3. On click, the mod reads `WidgetLayoutLibrary:GetMousePositionOnViewport(controller)`, scales by the viewport DPI (`1.333` on the test display), hit-tests the rectangles, and runs that button's action.
+4. The legacy script-hook path in MousePanel is disabled, so a click can never be handled twice.
+
+This mechanism is unchanged from the previous round and was re-confirmed with real clicks on the preset and Noclip buttons.
+
+## Noclip hotkey
+
+- A direct hotkey toggles Noclip without opening the menu; the default is **N** (no config file needed out of the box).
+- The menu's **Noclip key** button starts capture mode (`Press a key... (click to cancel)`). The next supported key press becomes the hotkey; clicking anywhere else cancels.
+- Supported keys: letters A–Z except **W, A, S, D** (flight) and **R** (boost); **F1–F7**; Delete, Home, End, Page Up, Page Down.
+- Excluded keys: **F8/Insert** (menu), **F9/F10** (UE4SS developer console, as logged by ConsoleEnabler), **F11/F12** (fullscreen/screenshot keys), and the flight/boost keys.
+- The binding is saved to `ue4ss\Mods\OutlawMenu\config.txt` as `noclipKey=<id>` (for example `noclipKey=H`) and loaded on startup. Missing file or an unsupported id falls back to **N**. Deleting the file restores default **N**.
+- The capture and rebind were driven with real clicks/key presses, and the binding was verified after a game restart. A config file is only created when a key is changed; the release ZIPs ship without one.
+
+## Currency details
+
+Gold and Souls are the same runtime inventory rows the game uses:
+
+- inventory array: `runtimeInventory_225_2397F74E446B3491AB63C28E8D13ACEC`
+- row name field: `name_2_76A6ED884C1808D1663DD8B1AC4A7534`
+- row amount field: `amount_5_BCEA82214D7F817FDA90DF805AF0C332`
+- rows found: **117** in the tested save
+- target rows: `moneyGold` (Gold) and `moneySoul` (Souls)
+- menu presets for each: **10K = 10,000**, **100K = 100,000**, **1M = 1,000,000**, **999M = 999,999,999**
+- the menu shows the current amounts read from the game; it has no typing fields and no custom value entry
+
+The top-right HUD is `UI_Equipment_PlayerStats_C` inside `UI_PlayerLobby_C` in this saloon session. After a preset is applied, the mod calls the widget's `F_UpdateGold` / `F_UpdateSouls` and updates its TextBlocks directly if needed. A fallback searches transient `UI_Equipment_PlayerStats_C` instances for mission/other HUD layouts; it was added for robustness and was not exercised in a mission.
+
+## Noclip details
+
+- Current 0.4.0.2 `F_SpawnFreecam_Server` and `F_RemoveFreecam_Server` each take two parameters: `Spawn Transform Location` and `Spawn Transform Rotation`.
+- Spawn transform comes from `PlayerCameraManager:GetCameraLocation()/GetCameraRotation()` with a **100 cm horizontal forward offset** to clear the player mesh.
+- The spawned CineCamera defaults: `FieldOfView ~90`, `CurrentAperture 0.5`, `CurrentFocusDistance ~20.4`, `PostProcessBlendWeight 1.0`, DOF f-stop 4 — blurred. Setting `PostProcessBlendWeight = 0.0` gives the clear view.
+- **Entry FOV / no zoom:** the freecam's FOV and focal length are set to the active player camera's values immediately on spawn (110° in the tested saloon), instead of the freecam's 90° default. See the camera transition section above for the trace.
+- **Exit FOV / no zoom:** the normal FOV and focal length are captured on enable and held for 3 s after removal while the game's transition runs; the mod stops touching the camera after that.
+- **Default speed:** on enable, the mod reads `CharacterMovement.MaxWalkSpeed` from the player pawn (605.0 in the lobby) and sets the freecam's `MoveSpeed` to `normal × 5.0` = **3025.0** (fallback: 5× the freecam's default 600 = 3000 if unmeasured). The freecam logs `MoveSpeed 600.0 -> 3025.0 (5.0x normal 605.0)`.
+- **Boost:** hold **R** to apply `MoveSpeed × 2.0` (3025 → 6050) and restore on release. If the game's scroll wheel changes speed while boosting, the new value becomes the boost base. R was verified not to be a freecam movement key.
+- **Shift:** the mod no longer reads Shift. Shift remains the game's own freecam descend control, which is why holding Shift while flying forward points the flight downward as the game intends.
+- **Active state:** active only while the controller actually possesses the freecam (`BP_Freecam_C`); the button updates immediately on exit and Noclip can be switched straight back on. The possessed freecam is also preferred for the camera fix, so a quick off/on toggle still clears the new camera's blur.
+- **Exit:** the character is placed at the freecam's current position and facing, so you stay where you flew. Exiting while the camera is inside geometry or outside the map leaves the character there; fly to a safe spot before turning Noclip off.
+
+## Screenshots
+
+- `screenshots/menu-hud-sync.jpg` — preset-only menu on the 5× build with the **Noclip key: N** button; Gold was set to 10,000 with the 10K preset (via the dev command in this quick capture) and the top HUD matches (Souls shown at their original 9,999,999).
+- `screenshots/menu-noclip-on.jpg` — menu with NOCLIP: ON and the Noclip key button, over a sharp freecam view.
+- `screenshots/noclip-freecam.jpg` — freecam view with the menu closed; HUD hidden, view clear.
+
+## Not tested
+
+- Entering a mission map or playing through a mission (mission-layout HUD fallback unexercised).
+- Multiple players, multiplayer clients or dedicated servers. The mod is intended for offline play or your own hosted session.
+- A game restart followed by reloading currency from disk to re-confirm persistence; the hotkey config persistence across a restart was verified, and in-session save messages/save-object read-back were verified for currency.
+- Physical Insert key.
+- Physical LeftShift hold (automation could not inject it; see the Shift note above).
+- Compatibility with other currency/movement mods or trainers loaded alongside Outlaw Menu.
+- Noclip camera FOV behavior in mission maps or with other player FOV settings; only the saloon's 110° base FOV was measured. The mod captures the FOV and focal length at runtime rather than hard-coding 110°.
+
+## Restore state
+
+Gold and Souls were changed during testing and restored. The final in-game read before stopping the test session:
+
+```text
+gold=999999999 souls=9999999
+```

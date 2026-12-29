@@ -1,0 +1,162 @@
+====================================================================
+ OUTLAW MENU v0.5.6  -  Far Far West
+ Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
+====================================================================
+
+EASIEST INSTALL (ONE CLICK)
+---------------------------
+1. Extract this whole ZIP anywhere (for example Downloads).
+2. Double-click:  INSTALL-OUTLAW-MENU.bat
+3. Click "Yes" when Windows asks for administrator permission.
+4. Wait for "SUCCESS! Outlaw Menu is installed."
+   Press Enter to launch Far Far West (or launch it from Steam).
+5. In game press F8 or Insert to open the menu.
+
+The installer automatically finds Far Far West through Steam, closes the
+game if needed (asks first), backs up any existing ue4ss folder and
+dwmapi.dll to Win64\OutlawMenu-Backups\<date-time>\, installs the mod,
+keeps your existing OutlawMenu\config.txt settings, verifies the files,
+and offers to launch the game. No manual file copying is needed.
+
+If automatic game detection ever fails, paste the Win64 folder path
+(the folder containing FarFarWest-Win64-Shipping.exe) when prompted.
+
+Manual install (optional): extract this ZIP into the Win64 folder next
+to FarFarWest-Win64-Shipping.exe (so dwmapi.dll and ue4ss are there).
+
+WHAT IT IS
+----------
+A separate in-game tabbed mod menu for Far Far West with 12 organized tabs:
+  - RESOURCES: Gold and Souls presets (10K, 100K, 1M, 999M), plus
+    Blueprints, Quest Tokens, XP Tickets, Fishcoins and Jingle Bells
+    with +100 / +1K / +100K / MAX buttons.
+  - PROGRESS: Max Hero Level, equipped weapon Max Level / +1K XP /
+    +10K XP, Max All Weapons, Max All Magic; STATS CAP +60; SAVE
+    UNLOCKS (Unlock All Challenges / Unlock All Difficulties).
+  - JOKERS: browse 153 collectible Jokers and spawn the selected one
+    in a mission (DIRECT to the run, or GROUND pickup in front of you).
+  - COMBAT: God Mode, Infinite Dash, No Reload, Infinite Ammo, No Recoil,
+    RAPID FIRE, No Spell Cooldown, Freeze Enemies, SELF REVIVE; actions
+    Kill All Enemies, Heal to Full, Refill Ammo, Reset Spell Cooldowns.
+    RAPID FIRE caps your weapon's shot delay at 0.07 s (about 14 shots
+    per second): hold shoot to spray, quick taps fire right away; ammo
+    and reloads still work normally (pair with NO RELOAD or INFINITE
+    AMMO for endless spray). Restores your weapon's normal rate when
+    switched off. INFINITE AMMO keeps your magazine and reserve full
+    (ammo is restored between shots, so auto-reload never starts, even
+    while holding RAPID FIRE).
+    SELF REVIVE (from Nexus mod 151): lethal hits show a centered
+    YES/NO prompt ([Y] revive with 3s protection, [N] stay dead);
+    solo freezes time while the prompt is open; works in co-op without
+    the time freeze (co-op path untested live).
+  - AIM & ESP: aim assist (HOLD AIM / ALWAYS), priority, FOV, smoothing,
+    shoot smoothing, switch delay, breakaway, heal-bell HP, filters,
+    ESP overlay, Auto-pause; ALL CRITS and RICOCHET AUTO-AIM work; BOW
+    HOMING reports unavailable honestly.
+  - MOVEMENT: Noclip (free camera) with speed presets 5x (default) / 6x
+    / 8x / 10x / 12x / 15x, hold R for 2x boost; COMBAT NOCLIP flies your
+    real character with weapons, spells, ammo and HUD active, moving
+    smoothly where you look (W/S fly along full look pitch+yaw including
+    up/down, A/D strafe, Space up, Left Ctrl down, R 2x boost; jump is
+    suppressed while flying so you cannot fall through the ground);
+    Run Speed, Jump Height (now up to x30), Low Gravity, Slow Motion,
+    You at Normal Speed.
+  - CHARACTER: Third Person toggle + Third Person Dist, Field of View,
+    Damage, Player Size, Giant Heads (honestly unavailable), Rainbow
+    Trail (bullet color tint approximation).
+  - WORLD: Time of Day (Day/Dusk/Night/Default), Weather (Normal/Rain/
+    Storm/Fog/Clear), Restore Original Sky, Reveal Map, Start/Stop Storm
+    Event.
+  - MISSION: built-in cheat-menu mission controls: Finish Objective,
+    Call Extraction, Spawn Boss, Spawn Modifier, End Mission (Win),
+    Add 10 Uranium, Add Disturbance Level, Return to Saloon.
+  - PROPS: 14-prop spawner with navigation, quick spawn and clear.
+  - TELEPORT: Teleport to Look (default key J, rebindable), Teleport to
+    Objective and Teleport to Boss in missions.
+  - SETTINGS: Noclip hotkey rebind, Combat Noclip toggle key rebind,
+    Reset All Cheats.
+Everything is drawn inside the game. There is no separate desktop app.
+
+IN GAME
+-------
+  Open or close the menu:      Insert  or  F8
+  Change tabs:                 click the 12 tab buttons along the top
+  Toggle Noclip directly:      N (default hotkey, works with menu closed)
+  Teleport to look directly:   J (default hotkey, rebindable on TELEPORT)
+  Free-camera Noclip:          MOVEMENT tab, NOCLIP button; presets
+                               5x/6x/8x/10x/12x/15x; hold R for 2x
+  Combat Noclip:               H (default toggle hotkey) or MOVEMENT tab,
+                               COMBAT NOCLIP button; movement stays W A S D,
+                               Space/Left Ctrl, R boost (not rebindable)
+  No Spell Cooldown toggle:    COMBAT tab, NO SPELL COOLDOWN: ON
+                               (spam Q/E/C spells with no cooldowns)
+  Self Revive:                 COMBAT tab, SELF REVIVE: ON; when you
+                               would die press Y to revive (3s protection)
+                               or N to stay dead (solo time is frozen
+                               while the prompt is open)
+  Change toggle keys:          SETTINGS tab (Noclip and Combat Noclip
+                               toggle) / TELEPORT tab (Teleport key),
+                               then press the new key
+  Reset cheats:                SETTINGS tab, RESET ALL CHEATS
+
+BUILT-IN CHEAT MENU FEATURES INCLUDED
+-------------------------------------
+The game's developer cheat menu was mapped live and its working
+features are in Outlaw Menu categories:
+  COMBAT: God Mode (Invincibility), Freeze Enemies (Enemy AI), Kill All
+          Enemies, Refill Ammo, Reset Spell Cooldowns, No Spell CD.
+  WORLD:  Reveal Map, Start/Stop Storm Event, time/weather.
+  MISSION: Finish Objective, Call Extraction, Spawn Boss, Spawn
+          Modifier, End Mission (Win), Add 10 Uranium, Add Disturbance
+          Level, Return to Saloon.
+  PROGRESS: Max Level, Unlock All Challenges, Unlock All Difficulties,
+          add resources/XP equivalents.
+  TELEPORT: Teleport to Objective / Boss; MOVEMENT: Freecam.
+Not included honestly: End Game LOSE (no verified loss function/flag),
+Reset Save File (destructive), Open Shader Map (developer tool), and
+lobby shop/journal/list/recording/debug buttons (not gameplay cheats).
+Add Disturbance Level calls the game function but had no visible effect
+offline. Spawn Modifier verifies modifierMirage on this build.
+
+NOCLIP / COMBAT NOCLIP NOTES
+----------------------------
+- Free-camera Noclip uses the game's own freecam; no zoom when toggled;
+  exiting puts your character at the camera's spot and facing. Fly back
+  to a safe spot before turning it off if you went through a wall.
+- Combat Noclip flies your real character with weapons, spells and HUD.
+  Toggle it with the default H hotkey or the MOVEMENT tab button. Rebind
+  H in SETTINGS -> NOCLIP & COMBAT HOTKEYS (saved as combatKey=).
+  Since v0.5.1, W/S fly smoothly along your full 3D camera look direction
+  (look up/down and W climbs/descends there), A/D strafe, and Space/Left
+  Ctrl remain direct vertical controls. Speed presets and R boost apply.
+  Since v0.5.3, Combat Noclip moves once every rendered frame with the
+  game's real frame time (the same smooth cadence as free-camera Noclip)
+  instead of in 16 ms bursts; the enable log ends with frameLoop=1.
+  While active, JumpZVelocity/GravityScale/JumpMaxCount are zeroed so
+  Space only moves you up (no Falling/falling through ground) and
+  restored when you switch it off, restoring normal jumping.
+- Speed presets apply to both Noclip modes and are saved in
+  ue4ss\Mods\OutlawMenu\config.txt as noclipSpeed= (default 5.0).
+- Hotkeys and speed preset are saved in config.txt:
+  noclipKey=N, noclipSpeed=5.0, teleportKey=J, combatKey=H. Delete
+  config.txt to return to defaults.
+
+SAFETY
+------
+- Use in an offline game or your own hosted session.
+- All changes are client-side. Do not disrupt other players' games.
+- Back up saves before editing (%LOCALAPPDATA%\FarFarWest\Saved\SaveGames).
+- The mod is tied to the tested game build (0.4.0.2, CL 5353).
+- Menu language is English only.
+
+DOCS
+----
+The OutlawMenu-Docs folder has:
+  README.md             full guide, features, controls, limitations
+  CHANGELOG.md          release notes for all versions
+  TEST-EVIDENCE.md      exactly what was tested and what was not
+  THIRD-PARTY-NOTICES.md
+  LICENSE
+  licenses\             third-party license texts
+  screenshots\          tab-resources.jpg ... tab-settings.jpg (every tab)
+                        plus feature screenshots

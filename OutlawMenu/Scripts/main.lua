@@ -1,0 +1,2383 @@
+-- Outlaw Menu - an in-game mod menu for Far Far West.
+-- UE4SS Lua mod for Far Far West 0.4.0.2 (CL 5353, UE 5.8).
+-- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
+-- Value changes are client-side and intended for offline games or your
+-- own hosted session. See README.md for controls, limitations and credits.
+local VERSION = '0.5.6'
+local MOD_NAME = 'Outlaw Menu'
+
+local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
+scriptDir = scriptDir:match('^(.*)/') or '.'
+
+local loadedModules = {}
+local function loadModule(name)
+    if loadedModules[name] ~= nil then return loadedModules[name] end
+    local chunk, err = loadfile(scriptDir .. '/' .. name .. '.lua')
+    if not chunk then
+        error(MOD_NAME .. ': failed to load ' .. name .. ': ' .. tostring(err))
+    end
+    local result = chunk()
+    loadedModules[name] = result
+    return result
+end
+
+-- Stable tab order and ids used by the tab bar and the action router.
+local TAB_ORDER = {
+    { id = 'resources', label = 'RESOURCES' },
+    { id = 'progress', label = 'PROGRESS' },
+    { id = 'jokers', label = 'JOKERS' },
+    { id = 'combat', label = 'COMBAT' },
+    { id = 'aimbot', label = 'AIM & ESP' },
+    { id = 'movement', label = 'MOVEMENT' },
+    { id = 'character', label = 'CHARACTER' },
+    { id = 'world', label = 'WORLD' },
+    { id = 'mission', label = 'MISSION' },
+    { id = 'props', label = 'PROPS' },
+    { id = 'teleport', label = 'TELEPORT' },
+    { id = 'settings', label = 'SETTINGS' },
+}
+
+-- Combat tab lists these toggles in this exact order (2-column grid).
+local COMBAT_TOGGLES = {
+    { id = 'god', label = 'God Mode' },
+    { id = 'infiniteDash', label = 'Infinite Dash' },
+    { id = 'noReload', label = 'No Reload' },
+    { id = 'infiniteAmmo', label = 'Infinite Ammo' },
+    { id = 'noRecoil', label = 'No Recoil' },
+    { id = 'rapidFire', label = 'Rapid Fire' },
+    { id = 'noSpellCd', label = 'No Spell Cooldown' },
+    { id = 'freezeAi', label = 'Freeze Enemies' },
+    { id = 'selfRevive', label = 'Self Revive' },
+}
+
+-- Gold/Souls presets (ids gold-preset-1..4 / souls-preset-1..4 preserved).
+local GOLD_PRESETS = { { '10K', 10000 }, { '100K', 100000 }, { '1M', 1000000 }, { '999M', 999999999 } }
+local SOULS_PRESETS = { { '10K', 10000 }, { '100K', 100000 }, { '1M', 1000000 }, { '999M', 999999999 } }
+
+-- Fallback display names for PlayerProgress resources when label is absent.
+local RESOURCE_NAMES = {
+    blueprints = 'Blueprints',
+    questTokens = 'Quest Tokens',
+    xpTickets = 'XP Tickets',
+    fishcoins = 'Fishcoins',
+    jingleBells = 'Jingle Bells',
+}
+
+-- Resource quick buttons: res-<id>-1..4 -> resourcePreset.
+local RESOURCE_PRESETS = {
+    { '+100', 'add', 100 },
+    { '+1K', 'add', 1000 },
+    { '+100K', 'add', 100000 },
+    { 'MAX', 'set', 9999999 },
+}
+
+local S = {
+    version = VERSION,
+    enabled = true,
+    visible = false,
+    captureKey = false,
+    captureTarget = nil,
+    noclipKey = nil,
+    noclipSpeed = nil,
+    teleportKey = nil,
+    combatKey = nil,
+    activeTab = 'resources',
+}
+
+local function traceback(err)
+    if debug and debug.traceback then
+        return debug.traceback(tostring(err), 2)
+    end
+    return tostring(err)
+end
+
+local function start()
+    local U = loadModule('Util')
+    _G.OutlawMenuUtil = U
+    local UEHelpers = require('UEHelpers')
+    local Economy = loadModule('Economy')
+    local Noclip = loadModule('Noclip')
+    local Hud = loadModule('Hud')
+    local MousePanel = loadModule('MousePanel')
+    local CanvasView = loadModule('CanvasView')
+
+    local log = U.log
+
+    -- New feature modules are authored separately. Load them defensively so a
+    -- missing or broken module never prevents the core menu, Noclip, Gold/Souls
+    -- or DevTest from working: the affected tab/rows show "module unavailable".
+    local moduleLoadErrors = {}
+    local function loadOptional(name)
+        local ok, result = pcall(loadModule, name)
+        if ok and type(result) == 'table' then return result end
+        moduleLoadErrors[name] = tostring(ok and 'module returned ' .. type(result) or result)
+        log('optional module ' .. name .. ' unavailable: ' .. moduleLoadErrors[name])
+        return nil
+    end
+    local Cheats = loadOptional('Cheats')
+    local PlayerProgress = loadOptional('PlayerProgress')
+    local Jokers = loadOptional('Jokers')
+    local Aimbot = loadOptional('Aimbot')
+    local World = loadOptional('World')
+    local Teleport = loadOptional('Teleport')
+    local CheatMenu = loadOptional('CheatMenu')
+    local SelfRevive = loadOptional('SelfRevive')
+
+    local lastErrorKey, lastErrorText, lastErrorTime = nil, nil, 0
+    local function reportError(key, err)
+        local text, now = tostring(err), os.time()
+        if key ~= lastErrorKey or text ~= lastErrorText or now - lastErrorTime >= 5 then
+            log('ERROR [' .. tostring(key) .. '] ' .. text)
+            lastErrorKey, lastErrorText, lastErrorTime = key, text, now
+        end
+    end
+
+    S.Economy = Economy
+    S.Noclip = Noclip
+    S.Hud = Hud
+    S.Cheats = Cheats
+    S.PlayerProgress = PlayerProgress
+    S.Jokers = Jokers
+    S.Aimbot = Aimbot
+    S.World = World
+    S.Teleport = Teleport
+    S.CheatMenu = CheatMenu
+    S.SelfRevive = SelfRevive
+    if Teleport ~= nil and type(Teleport.attachNoclip) == 'function' then
+        pcall(Teleport.attachNoclip, Noclip)
+    end
+    if SelfRevive ~= nil and type(SelfRevive.attachCheats) == 'function' then
+        pcall(SelfRevive.attachCheats, Cheats)
+    end
+    S.moduleLoadErrors = moduleLoadErrors
+    S.activeTab = S.activeTab or 'resources'
+    S.values = { gold = nil, souls = nil }
+    S.message = ''
+    S.messageIsError = false
+    S.economyError = nil
+    S.economyData = nil
+
+    local renderer
+    local espRenderer
+
+    local function localController()
+        local controller = UEHelpers.GetPlayerController()
+        if U.valid(controller) then return controller end
+        for _, candidate in ipairs(FindAllOf('PlayerController') or {}) do
+            local ok, isLocal = pcall(function() return candidate:IsLocalPlayerController() end)
+            if ok and isLocal then return candidate end
+        end
+    end
+
+    local function getMenuManager(controller)
+        local gameInstance = UEHelpers.GetGameInstance()
+        local menu = U.field(gameInstance, 'refBpMenu')
+        if U.valid(menu) then return menu end
+        menu = U.field(U.field(controller, 'Pawn'), 'refBpMenu')
+        if U.valid(menu) then return menu end
+        menu = FindFirstOf('BP_Manager_Menu_C')
+        if U.valid(menu) then return menu end
+        return nil
+    end
+
+    local function objectName(object)
+        if U.valid(object) then return U.text(object:GetFullName()) end
+        return 'invalid'
+    end
+
+    local function diagnose()
+        local controller = localController()
+        local gameInstance = UEHelpers.GetGameInstance()
+        local pawn = U.field(controller, 'Pawn')
+        local gameInstanceMenu = U.field(gameInstance, 'refBpMenu')
+        local pawnMenu = U.field(pawn, 'refBpMenu')
+        local controllers = FindAllOf('PlayerController') or {}
+        local managers = FindAllOf('BP_Manager_Menu_C') or {}
+        local mouse = renderer and renderer.mouse
+        local owns, current = false, false
+        if mouse then
+            pcall(function() owns = mouse:ownsInput() == true end)
+            pcall(function() current = mouse:isCurrent(controller) == true end)
+        end
+        log(string.format(
+            'diagnose: visible=%s attached=%s controller=%s pcs=%d cursor=%s menuGI=%s menuPawn=%s menuByClass=%d storedMenu=%s mouseActive=%s ownsInput=%s current=%s',
+            tostring(S.visible), tostring(renderer and renderer.attached), objectName(controller), #controllers,
+            tostring(controller and U.field(controller, 'bShowMouseCursor')),
+            objectName(gameInstanceMenu), objectName(pawnMenu), #managers,
+            objectName(mouse and mouse.menu), tostring(mouse and mouse.active),
+            tostring(owns), tostring(current)))
+        if mouse and mouse.menu then
+            log('diagnose: stored isUiMode=' .. tostring(U.field(mouse.menu, 'isUiMode'))
+                .. ' priorUi=' .. tostring(mouse.priorUiMode))
+        end
+        for index = 1, math.min(#managers, 3) do
+            log('diagnose: manager instance=' .. objectName(managers[index]))
+        end
+    end
+
+    local function refreshEconomy()
+        local data, err = Economy.read()
+        S.economyData = data
+        S.economyError = (not data) and err or nil
+        if data then
+            S.values.gold = data.gold
+            S.values.souls = data.souls
+        else
+            S.values.gold = nil
+            S.values.souls = nil
+        end
+    end
+
+    local function refreshHud()
+        if not S.economyData then return end
+        local ok, hudOk, hudError = pcall(Hud.refresh, S.values.gold, S.values.souls)
+        if not ok then
+            log('HUD refresh error: ' .. tostring(hudOk))
+        elseif not hudOk then
+            log('HUD refresh skipped: ' .. tostring(hudError))
+        end
+    end
+
+    local function refreshHudProgress()
+        local hudProgress = S.Hud and S.Hud.refreshProgress
+        if type(hudProgress) ~= 'function' then return end
+        local ok, hudOk, hudError = pcall(function()
+            local state
+            if S.PlayerProgress and type(S.PlayerProgress.state) == 'function' then
+                state = S.PlayerProgress.state()
+            end
+            return hudProgress(state)
+        end)
+        if not ok then
+            reportError('hud-progress', hudOk)
+        elseif not hudOk then
+            log('HUD progress refresh skipped: ' .. tostring(hudError))
+        end
+    end
+
+    -- Safe accessor for the optional feature modules. state() is expected to be a
+    -- plain function returning a table; any error is reported as "unavailable".
+    local function readModuleState(module, label)
+        if module == nil then return nil, label .. ' module unavailable.' end
+        local ok, fn = pcall(function() return module.state end)
+        if not ok or type(fn) ~= 'function' then return nil, label .. ' module unavailable.' end
+        local ok2, state = pcall(fn)
+        if not ok2 or type(state) ~= 'table' then return nil, label .. ' module unavailable.' end
+        return state, nil
+    end
+
+    local function stateWithReason(module, label, fallback)
+        local state, err = readModuleState(module, label)
+        if not state then return nil, err end
+        if state.available == false then
+            return state, tostring(state.reason or fallback)
+        end
+        return state, nil
+    end
+
+    local function buildModel()
+        local noclipActive = Noclip.isActive()
+        local noclipAvailable, noclipReason = true, ''
+        if not noclipActive then
+            noclipAvailable, noclipReason = Noclip.canUse()
+        end
+        local cheats, cheatsReason = stateWithReason(S.Cheats, 'Cheats', 'Cheats are not available right now.')
+        local progress, progressReason = stateWithReason(S.PlayerProgress, 'Player Progress', 'Progress data is not available right now.')
+        if progress and progress.available ~= false and progress.canApply == false then
+            progressReason = tostring(progress.reason or progressReason or 'Progress data cannot be changed right now.')
+        end
+        local jokers, jokersReason = stateWithReason(S.Jokers, 'Jokers', 'Jokers are not available right now.')
+        local aimbot, aimbotReason = stateWithReason(S.Aimbot, 'Aimbot', 'Aimbot is not available right now.')
+        local world, worldReason = stateWithReason(S.World, 'World', 'World controls are not available right now.')
+        local teleport, teleportReason = stateWithReason(S.Teleport, 'Teleport', 'Teleport is not available right now.')
+        local cheatMenu, cheatMenuReason = stateWithReason(S.CheatMenu, 'Built-in cheats', 'Mission controls are not available right now.')
+        local selfRevive, selfReviveReason = stateWithReason(S.SelfRevive, 'Self Revive', 'Self Revive is not available right now.')
+        local combatNoclip = Noclip.isCombatActive()
+        local combatNoclipAvailable, combatNoclipReason = true, ''
+        if not combatNoclip then
+            combatNoclipAvailable, combatNoclipReason = Noclip.canUseCombat()
+        end
+        return {
+            version = VERSION,
+            valuesReady = S.economyData ~= nil,
+            gold = S.values.gold,
+            souls = S.values.souls,
+            noclip = noclipActive,
+            noclipAvailable = noclipAvailable,
+            noclipReason = noclipReason or '',
+            combatNoclip = combatNoclip,
+            combatNoclipAvailable = combatNoclipAvailable,
+            combatNoclipReason = combatNoclipReason or '',
+            noclipKeyLabel = (S.noclipKey and S.noclipKey.label) or 'N',
+            noclipSpeed = Noclip.getSpeedMultiplier(),
+            noclipSpeedPresets = Noclip.SPEED_PRESETS,
+            teleportKeyLabel = (S.teleportKey and S.teleportKey.label) or 'J',
+            combatKeyLabel = (S.combatKey and S.combatKey.label) or 'H',
+            capturingKey = S.captureKey == true,
+            captureTarget = S.captureTarget,
+            message = S.message or '',
+            messageIsError = S.messageIsError == true,
+            activeTab = S.activeTab or 'resources',
+            cheats = cheats,
+            cheatsReason = cheatsReason,
+            progress = progress,
+            progressReason = progressReason,
+            jokers = jokers,
+            jokersReason = jokersReason,
+            aimbot = aimbot,
+            aimbotReason = aimbotReason,
+            world = world,
+            worldReason = worldReason,
+            teleport = teleport,
+            teleportReason = teleportReason,
+            cheatMenu = cheatMenu,
+            cheatMenuReason = cheatMenuReason,
+            selfRevive = selfRevive,
+            selfReviveReason = selfReviveReason,
+        }
+    end
+
+    -- Layout is 980x740 at desktop resolutions, centered, DPI-scaled, and clamped
+    -- to viewport-30 with a 760x560 floor. Tabs render into the same shell; every
+    -- scene uses only bar/text/button commands and unique button ids.
+    local function layout(m, vp)
+        local vpW = math.max(1, tonumber(vp and vp.width) or 1280)
+        local vpH = math.max(1, tonumber(vp and vp.height) or 720)
+        local w = math.max(760, math.min(980, vpW - 30))
+        local h = math.max(560, math.min(740, vpH - 30))
+        local scene = {
+            width = w,
+            height = h,
+            marginX = math.max(0, math.floor((vpW - w) / 2)),
+            marginY = math.max(0, math.floor((vpH - h) / 2)),
+            dpiScale = (vp and vp.dpiScale) or 1,
+            commands = {},
+            hits = {},
+        }
+        local c = scene.commands
+
+        local function bar(x, y, bw, bh, color)
+            c[#c + 1] = { kind = 'bar', x = x, y = y, width = bw, height = bh, fraction = 1, color = color }
+        end
+        local function text(value, x, y, width, size, color, extra)
+            local command = { kind = 'text', text = value or '', x = x, y = y, width = width,
+                height = size * 1.6, size = size, color = color or '#F4E7CA' }
+            if extra then for key, item in pairs(extra) do command[key] = item end end
+            c[#c + 1] = command
+        end
+        local function button(id, caption, x, y, width, height, action, value, selected, enabled, background, textColor, fontSize)
+            local isEnabled = enabled ~= false
+            c[#c + 1] = { kind = 'button', id = id, text = caption, x = x, y = y, width = width,
+                height = height, size = fontSize or 14, action = action or id, value = value,
+                selected = selected == true, enabled = isEnabled,
+                backgroundColor = background or (selected and '#B48B49' or '#44363B'),
+                textColor = textColor or (selected and '#17141D' or '#F4E7CA') }
+            scene.hits[#scene.hits + 1] = { kind = 'button', id = id, action = action or id,
+                value = value, enabled = isEnabled,
+                x = scene.marginX + x, y = scene.marginY + y, width = width, height = height }
+        end
+        -- Standard tab/section button with dimmed disabled styling.
+        local function std(id, caption, x, y, bw, bh, action, value, enabled, selected, fontSize, background)
+            local isEnabled = enabled ~= false
+            local isSelected = selected == true
+            local bg = isEnabled and (isSelected and '#B48B49' or (background or '#44363B')) or '#2E2930'
+            local tc = isEnabled and (isSelected and '#17141D' or '#F4E7CA') or '#6D6470'
+            button(id, caption, x, y, bw, bh, action, value, isSelected, isEnabled, bg, tc, fontSize or 13)
+        end
+        local function panel(x, y, pw, ph, color)
+            bar(x, y, pw, ph, color or '#211C25')
+        end
+        local function fmtValue(value)
+            if type(value) ~= 'number' then
+                return value == nil and '-' or tostring(value)
+            end
+            if value ~= value or value == math.huge or value == -math.huge then return '-' end
+            if value % 1 == 0 then return U.formatNumber(value) end
+            return tostring(value)
+        end
+        local function fmtTrim(value, digits)
+            if type(value) ~= 'number' or value ~= value then return '-' end
+            local places = digits or 2
+            local formatted = string.format('%.' .. places .. 'f', value)
+            if formatted:find('.', 1, true) then
+                formatted = formatted:gsub('0+$', ''):gsub('%.$', '')
+            end
+            if formatted == '' or formatted == '-' or tonumber(formatted) == 0 then formatted = '0' end
+            return formatted
+        end
+
+        -- Shell / header.
+        bar(0, 0, w, h, '#17141D')
+        bar(2, 2, w - 4, h - 4, '#9A7349')
+        bar(6, 6, w - 12, h - 12, '#28232D')
+        bar(6, 6, w - 12, 46, '#563E2E')
+        bar(6, 52, w - 12, 2, '#E2B969')
+        text('OUTLAW MENU', 22, 10, 230, 24, '#F4E7CA')
+        -- Deliberately no mod version in the header: screenshots stay valid
+        -- across releases unless the layout changes. The running version is
+        -- still logged at startup (and reported by the installer).
+        text('FAR FAR WEST 0.4.0.2', 238, 21, w - 372, 12, '#E2B969')
+        button('close', 'Close', w - 122, 10, 96, 32, 'close', nil, false, true, '#5A3C2F')
+
+        -- Tab bar: stable tab ids; clicking switches activeTab without closing.
+        local activeTab = tostring(m.activeTab or 'resources')
+        local activeKnown = false
+        for _, tab in ipairs(TAB_ORDER) do
+            if tab.id == activeTab then activeKnown = true; break end
+        end
+        if not activeKnown then activeTab = 'resources' end
+        local tabGap = 4
+        local tabW = math.floor((w - 24 - tabGap * (#TAB_ORDER - 1)) / #TAB_ORDER)
+        local tabFont = #TAB_ORDER > 10 and (w >= 900 and 11 or 10)
+            or (#TAB_ORDER > 9 and 11 or (#TAB_ORDER > 7 and 12 or 13))
+        for index, tab in ipairs(TAB_ORDER) do
+            std('tab-' .. tab.id, tab.label, 12 + (index - 1) * (tabW + tabGap), 62, tabW, 30,
+                'tab', tab.id, true, activeTab == tab.id, tabFont, '#352C31')
+        end
+
+        local cx = 18
+        local cw = w - 36
+        local contentBottom = h - 74
+
+        if activeTab == 'resources' then
+            -- RESOURCES: Gold/Souls presets (unchanged ids/actions) + PlayerProgress resources.
+            local goldCurrent = m.valuesReady and ('Current: ' .. U.formatNumber(m.gold)) or 'Current: unavailable'
+            local soulsCurrent = m.valuesReady and ('Current: ' .. U.formatNumber(m.souls)) or 'Current: unavailable'
+            local innerX = cx + 12
+            local presetGap = 8
+            local presetW = math.floor((cw - 24 - presetGap * 3) / 4)
+
+            panel(cx, 100, cw, 66)
+            text('GOLD', cx + 12, 104, 70, 15, '#E2B969')
+            text(goldCurrent, cx + 86, 106, cw - 120, 13, '#F4E7CA')
+            for i, preset in ipairs(GOLD_PRESETS) do
+                std('gold-preset-' .. i, preset[1], innerX + (i - 1) * (presetW + presetGap), 131,
+                    presetW, 28, 'presetGold', preset[2], m.valuesReady, false, 13, '#352C31')
+            end
+
+            panel(cx, 170, cw, 66)
+            text('SOULS', cx + 12, 174, 70, 15, '#E2B969')
+            text(soulsCurrent, cx + 86, 176, cw - 120, 13, '#F4E7CA')
+            for i, preset in ipairs(SOULS_PRESETS) do
+                std('souls-preset-' .. i, preset[1], innerX + (i - 1) * (presetW + presetGap), 201,
+                    presetW, 28, 'presetSouls', preset[2], m.valuesReady, false, 13, '#352C31')
+            end
+
+            local progress = m.progress
+            local progressAvail = progress ~= nil and progress.available ~= false and progress.canApply ~= false
+            local resources = {}
+            if progress and type(progress.resources) == 'table' then
+                resources = progress.resources
+            end
+            if progress == nil then
+                text(m.progressReason or 'Player Progress module unavailable.', cx + 4, 242, cw - 8, 12,
+                    '#F28B82', { wrap = true, height = 20 })
+            elseif not progressAvail then
+                text(m.progressReason or 'Progress data is not available right now.', cx + 4, 242, cw - 8, 12,
+                    '#F28B82', { wrap = true, height = 20 })
+            else
+                text('OTHER RESOURCES', cx + 4, 242, cw - 8, 12, '#8F8595')
+            end
+
+            local rowTop = 264
+            local rowH, rowStep = 36, 40
+            local noteY = contentBottom - 20
+            local maxRows = math.max(0, math.floor((noteY - 6 - rowTop + (rowStep - rowH)) / rowStep))
+            local shown = math.min(#resources, maxRows)
+            local bx = cx + 238
+            local rowBtnGap = 6
+            local rowBtnW = math.floor((cw - 248 - rowBtnGap * 3) / 4)
+            for index = 1, shown do
+                local item = resources[index]
+                if type(item) == 'table' and item.id ~= nil then
+                    local y0 = rowTop + (index - 1) * rowStep
+                    local itemId = tostring(item.id)
+                    bar(cx, y0, cw, rowH, '#211C25')
+                    text(tostring(item.label or RESOURCE_NAMES[item.id] or itemId), cx + 10, y0 + 7, 118, 13, '#F4E7CA')
+                    text(fmtValue(item.value), cx + 132, y0 + 7, 98, 13, '#E2B969')
+                    for j, preset in ipairs(RESOURCE_PRESETS) do
+                        std('res-' .. itemId .. '-' .. j, preset[1],
+                            bx + (j - 1) * (rowBtnW + rowBtnGap), y0 + 4, rowBtnW, 28,
+                            'resourcePreset', { id = item.id, mode = preset[2], amount = preset[3] },
+                            progressAvail, false, 12, '#352C31')
+                    end
+                end
+            end
+            text('Gold/Souls preset buttons apply and save immediately.', cx + 4, noteY, cw - 8, 12, '#8F8595')
+
+        elseif activeTab == 'progress' then
+            -- PROGRESS: character, weapons, magic and extras via PlayerProgress.
+            local progress = m.progress
+            if progress == nil then
+                panel(cx, 100, cw, 96)
+                text('PROGRESS', cx + 14, 108, cw - 28, 15, '#E2B969')
+                text(m.progressReason or 'Progress data is not available right now.', cx + 14, 136, cw - 28,
+                    13, '#F4E7CA', { wrap = true, height = 40 })
+            else
+                local avail = progress.available ~= false and progress.canApply ~= false
+                local colGap = 14
+                local colW = math.floor((cw - colGap) / 2)
+                local lx, rx = cx, cx + colW + colGap
+                local inner = colW - 28
+                local cheats = m.cheats
+                local cheatToggles = (cheats and type(cheats.toggles) == 'table') and cheats.toggles or {}
+                local cheatAvail = cheats ~= nil and cheats.available ~= false
+
+                -- CHARACTER
+                local hasHeroPrestige = progress.heroPrestige ~= nil
+                local charH = hasHeroPrestige and 162 or 96
+                panel(lx, 100, colW, charH)
+                text('CHARACTER', lx + 14, 108, inner, 15, '#E2B969')
+                text('Hero Level: ' .. fmtValue(progress.heroLevel), lx + 14, 134, inner, 14, '#F4E7CA')
+                std('prog-hero-max', 'MAX LEVEL', lx + 14, 158, inner, 32, 'progressAction', 'maxHero',
+                    avail, false, 13, '#44363B')
+                if hasHeroPrestige then
+                    text('Prestige: ' .. fmtValue(progress.heroPrestige), lx + 14, 196, inner, 14, '#F4E7CA')
+                    std('prog-hero-prestige', 'MAX PRESTIGE', lx + 14, 220, inner, 32, 'progressAction',
+                        'maxHeroPrestige', avail, false, 13, '#44363B')
+                end
+
+                -- WEAPONS
+                local wy = 100 + charH + 10
+                panel(lx, wy, colW, 138)
+                text('WEAPONS', lx + 14, wy + 8, inner, 15, '#E2B969')
+                text('Equipped: ' .. tostring(progress.weaponName or '-') .. ' | Level '
+                    .. fmtValue(progress.weaponLevel), lx + 14, wy + 34, inner, 13, '#F4E7CA')
+                local wGap = 8
+                local wbw = math.floor((inner - wGap * 2) / 3)
+                std('prog-weapon-max', 'MAX LEVEL', lx + 14, wy + 58, wbw, 32, 'progressAction', 'maxWeapon',
+                    avail, false, 12, '#44363B')
+                std('prog-weapon-xp1k', '+1K XP', lx + 14 + (wbw + wGap), wy + 58, wbw, 32,
+                    'progressAction', 'weaponXp1000', avail, false, 12, '#44363B')
+                std('prog-weapon-xp10k', '+10K XP', lx + 14 + 2 * (wbw + wGap), wy + 58, wbw, 32,
+                    'progressAction', 'weaponXp10000', avail, false, 12, '#44363B')
+                if progress.weaponPrestige ~= nil then
+                    local half = math.floor((inner - 8) / 2)
+                    std('prog-weapon-prestige', 'MAX PRESTIGE', lx + 14, wy + 96, half, 32,
+                        'progressAction', 'weaponPrestigeMax', avail, false, 12, '#44363B')
+                    std('prog-weapons-max-all', 'MAX ALL WEAPONS', lx + 14 + half + 8, wy + 96,
+                        inner - half - 8, 32, 'progressAction', 'maxAllWeapons', avail, false, 12, '#44363B')
+                else
+                    std('prog-weapons-max-all', 'MAX ALL WEAPONS', lx + 14, wy + 96, inner, 32,
+                        'progressAction', 'maxAllWeapons', avail, false, 13, '#44363B')
+                end
+
+                -- MAGIC
+                panel(rx, 100, colW, 88)
+                text('MAGIC', rx + 14, 108, inner, 15, '#E2B969')
+                std('prog-magic-max-all', 'MAX ALL MAGIC', rx + 14, 136, inner, 32,
+                    'progressAction', 'maxAllMagic', avail, false, 13, '#44363B')
+
+                -- EXTRAS
+                local ey = 198
+                panel(rx, ey, colW, 216)
+                text('EXTRAS', rx + 14, ey + 8, inner, 15, '#E2B969')
+                text('Stat Points: ' .. fmtValue(progress.statPoints), rx + 14, ey + 32, inner, 14, '#F4E7CA')
+                local half = math.floor((inner - 8) / 2)
+                std('prog-stats-1', '+1', rx + 14, ey + 56, half, 32, 'progressAction', 'statPoints1',
+                    avail, false, 13, '#44363B')
+                std('prog-stats-10', '+10', rx + 14 + half + 8, ey + 56, inner - half - 8, 32,
+                    'progressAction', 'statPoints10', avail, false, 13, '#44363B')
+                text('Joker Slots: ' .. fmtValue(progress.jokerSlots), rx + 14, ey + 96, inner, 14, '#F4E7CA')
+                std('prog-slots-1', '+1', rx + 14, ey + 120, half, 32, 'progressAction', 'jokerSlots1',
+                    avail, false, 13, '#44363B')
+                std('prog-slots-max', 'MAX', rx + 14 + half + 8, ey + 120, inner - half - 8, 32,
+                    'progressAction', 'jokerSlotsMax', avail, false, 13, '#44363B')
+
+                local statsEntry = cheatToggles.stats60
+                local statsOn = type(statsEntry) == 'table' and statsEntry.on == true
+                local statsEnabled = cheatAvail and type(statsEntry) == 'table' and statsEntry.available ~= false
+                button('cheat-stats60', 'STATS CAP +60' .. (statsOn and ': ON' or ': OFF'),
+                    rx + 14, ey + 164, inner, 34, 'toggleCheat', 'stats60', statsOn, statsEnabled,
+                    statsEnabled and (statsOn and '#B48B49' or '#44363B') or '#2E2930',
+                    statsEnabled and (statsOn and '#17141D' or '#F4E7CA') or '#6D6470', 12)
+
+                -- SAVE UNLOCKS (built-in cheat menu save actions)
+                panel(lx, 354, colW, 88)
+                text('SAVE UNLOCKS', lx + 14, 362, inner, 14, '#E2B969')
+                std('prog-unlock-challenges', 'UNLOCK ALL CHALLENGES', lx + 14, 388, half, 34,
+                    'cheatMenu', 'unlockAllChallenges', avail, false, 11, '#44363B')
+                std('prog-unlock-difficulties', 'UNLOCK ALL DIFFICULTIES', lx + 14 + half + 8, 388,
+                    inner - half - 8, 34, 'cheatMenu', 'unlockAllDifficulties', avail, false, 11, '#44363B')
+
+                if not avail then
+                    text(m.progressReason or 'Progress data is not available right now.', cx + 14, 448, cw - 28,
+                        12, '#F28B82', { wrap = true, height = 30 })
+                else
+                    text('Changes save through the game. Unlock actions open/close the game cheat bridge briefly.',
+                        cx + 14, 448, cw - 28, 11, '#8F8595', { wrap = true, height = 30 })
+                end
+            end
+
+        elseif activeTab == 'jokers' then
+            -- JOKERS: browse, choose mode and spawn the selected Joker.
+            local jokers = m.jokers
+            if jokers == nil then
+                panel(cx, 100, cw, 100)
+                text('JOKERS', cx + 14, 108, cw - 28, 15, '#E2B969')
+                text(m.jokersReason or 'Jokers module unavailable.', cx + 14, 136, cw - 28, 13, '#F4E7CA',
+                    { wrap = true, height = 40 })
+            else
+                local avail = jokers.available ~= false
+                local selected = type(jokers.selected) == 'table' and jokers.selected or nil
+                local items = type(jokers.items) == 'table' and jokers.items or {}
+                local count = #items
+                local index = tonumber(jokers.index) or 0
+                local name = selected and tostring(selected.name or selected.id or 'Unknown Joker') or 'No Joker selected'
+                local rarity = selected and tostring(selected.rarity or '-') or '-'
+                local slots = selected and selected.slots
+                slots = slots ~= nil and tostring(slots) or '-'
+
+                panel(cx, 100, cw, 96)
+                text(name, cx + 16, 110, cw - 32, 18, '#E2B969')
+                text('Rarity: ' .. rarity .. ' | Slots: ' .. slots .. ' | ' .. fmtValue(index) .. '/' .. fmtValue(count),
+                    cx + 16, 142, cw - 32, 13, '#F4E7CA')
+
+                local inner = cw - 32
+                local navGap = 8
+                local navW = math.floor((inner - navGap * 3) / 4)
+                -- Browsing and mode selection read local catalog data and work
+                -- in the saloon; only spawning requires a live mission.
+                local catalogReady = count > 0
+                    and not tostring(jokers.reason or ''):lower():find('catalog', 1, true)
+                local canNav = catalogReady
+                std('joker-prev10', '<<', cx + 16, 206, navW, 36, 'jokerNav', -10, canNav, false, 14, '#352C31')
+                std('joker-prev', '<', cx + 16 + (navW + navGap), 206, navW, 36, 'jokerNav', -1,
+                    canNav, false, 14, '#352C31')
+                std('joker-next', '>', cx + 16 + 2 * (navW + navGap), 206, navW, 36, 'jokerNav', 1,
+                    canNav, false, 14, '#352C31')
+                std('joker-next10', '>>', cx + 16 + 3 * (navW + navGap), 206, navW, 36, 'jokerNav', 10,
+                    canNav, false, 14, '#352C31')
+
+                local mode = tostring(jokers.mode or 'direct')
+                local modeLabel = mode == 'ground' and 'MODE: GROUND (drop in front)' or 'MODE: DIRECT (add to run)'
+                std('joker-mode', modeLabel, cx + 16, 250, inner, 36, 'jokerMode', nil, catalogReady, false, 13, '#352C31')
+
+                local canSpawn = avail and count > 0
+                button('joker-spawn', 'SPAWN SELECTED JOKER', cx + 16, 294, inner, 46, 'jokerSpawn', nil,
+                    false, canSpawn, canSpawn and '#B48B49' or '#2E2930',
+                    canSpawn and '#17141D' or '#6D6470', 15)
+
+                text('Jokers can be spawned in a mission, not in the saloon.', cx + 16, 350, inner, 13, '#E2B969')
+                if not avail then
+                    text(m.jokersReason or 'Jokers are not available right now.', cx + 16, 378, inner, 12,
+                        '#F28B82', { wrap = true, height = 36 })
+                end
+            end
+
+        elseif activeTab == 'combat' then
+            -- COMBAT: 9 cheats toggles (2 columns) + one-shot actions.
+            local cheats = m.cheats
+            local toggles = (cheats and type(cheats.toggles) == 'table') and cheats.toggles or {}
+            local avail = cheats ~= nil and cheats.available ~= false
+            local selfRevive = m.selfRevive
+            local selfReviveAvail = selfRevive ~= nil and selfRevive.available ~= false
+            text('TOGGLES', cx + 4, 100, cw - 8, 12, '#8F8595')
+            local colGap = 10
+            local colW = math.floor((cw - colGap) / 2)
+            local rowH, rowStep = 34, 38
+            local gridTop = 122
+            for i, def in ipairs(COMBAT_TOGGLES) do
+                local col = (i - 1) % 2
+                local row = math.floor((i - 1) / 2)
+                local x = cx + col * (colW + colGap)
+                local y = gridTop + row * rowStep
+                if def.id == 'selfRevive' then
+                    local on = selfRevive ~= nil and selfRevive.enabled == true
+                    local enabled = selfReviveAvail
+                    local label = def.label
+                    local bg = enabled and (on and '#B48B49' or '#44363B') or '#2E2930'
+                    local tc = enabled and (on and '#17141D' or '#F4E7CA') or '#6D6470'
+                    button('cheat-selfRevive', label .. (on and ': ON' or ': OFF'), x, y, colW, rowH,
+                        'toggleSelfRevive', nil, on, enabled, bg, tc, 13)
+                else
+                    local entry = toggles[def.id]
+                    if type(entry) ~= 'table' then entry = nil end
+                    local label = entry and entry.label and tostring(entry.label) or def.label
+                    local on = entry ~= nil and entry.on == true
+                    local enabled = avail and entry ~= nil and entry.available ~= false
+                    local bg = enabled and (on and '#B48B49' or '#44363B') or '#2E2930'
+                    local tc = enabled and (on and '#17141D' or '#F4E7CA') or '#6D6470'
+                    button('cheat-' .. def.id, label .. (on and ': ON' or ': OFF'), x, y, colW, rowH,
+                        'toggleCheat', def.id, on, enabled, bg, tc, 13)
+                end
+            end
+
+            text('ACTIONS', cx + 4, 316, cw - 8, 12, '#8F8595')
+            local actionDefs = {
+                { id = 'killAll', label = 'KILL ALL ENEMIES' },
+                { id = 'heal', label = 'HEAL TO FULL' },
+                { id = 'refillAmmo', label = 'REFILL AMMO' },
+                { id = 'resetSpellCd', label = 'RESET SPELL COOLDOWNS' },
+            }
+            local actGap = 10
+            local actW = math.floor((cw - actGap) / 2)
+            for i, def in ipairs(actionDefs) do
+                local col = (i - 1) % 2
+                local row = math.floor((i - 1) / 2)
+                std('cheat-action-' .. def.id, def.label, cx + col * (actW + actGap), 336 + row * 38,
+                    actW, 34, 'cheatAction', def.id, avail, false, 12, '#44363B')
+            end
+            text('Rapid Fire: fire delay 0.07 s - tap or hold shoot. Infinite Ammo: magazine and reserve stay full. No Spell Cooldown keeps cooldowns at 0. Self Revive: lethal hits show YES/NO (Y = revive, N = die).',
+                cx + 4, 416, cw - 8, 10, '#BCB1A3', { wrap = true, height = 44 })
+            if not avail then
+                text(m.cheatsReason or 'Cheats are not available right now.', cx + 4, 464, cw - 8, 11,
+                    '#F28B82', { wrap = true, height = 24 })
+            end
+
+        elseif activeTab == 'aimbot' then
+            -- AIMBOT: master assist toggle, sliders and target toggles in two columns.
+            local aim = m.aimbot
+            local aimToggles = (aim and type(aim.toggles) == 'table') and aim.toggles or {}
+            local avail = aim ~= nil and aim.available ~= false
+            local function aimOn(id) return aimToggles[id] == true end
+
+            local masterOn = aimOn('aimbot')
+            button('aim-aimbot', 'AIM ASSIST' .. (masterOn and ': ON' or ': OFF'), cx, 100, cw, 40,
+                'aimToggle', 'aimbot', masterOn, avail,
+                avail and (masterOn and '#B48B49' or '#44363B') or '#2E2930',
+                avail and (masterOn and '#17141D' or '#F4E7CA') or '#6D6470', 15)
+
+            local colGap = 14
+            local colW = math.floor((cw - colGap) / 2)
+            local lx, rx = cx, cx + colW + colGap
+            local rowH, rowStep = 34, 40
+            local top = 150
+
+            local function aimToggleButton(buttonId, toggleId, label, x, y, bw, bh, fontSize)
+                local on = aimOn(toggleId)
+                local enabled = avail
+                local bg = enabled and (on and '#B48B49' or '#44363B') or '#2E2930'
+                local tc = enabled and (on and '#17141D' or '#F4E7CA') or '#6D6470'
+                button(buttonId, label .. (on and ': ON' or ': OFF'), x, y, bw, bh, 'aimToggle', toggleId,
+                    on, enabled, bg, tc, fontSize or 13)
+            end
+            local function adjustRow(prefix, label, valueText, key, delta, y, rowEnabled)
+                text(label .. ': ' .. valueText, lx + 6, y + 9, colW - 130, 13, '#F4E7CA')
+                std(prefix .. '-dec', '-', lx + colW - 116, y + 3, 52, 34, 'aimAdjust',
+                    { key = key, delta = -delta }, rowEnabled, false, 16, '#352C31')
+                std(prefix .. '-inc', '+', lx + colW - 58, y + 3, 52, 34, 'aimAdjust',
+                    { key = key, delta = delta }, rowEnabled, false, 16, '#352C31')
+            end
+
+            local mode = aim and tostring(aim.mode or 'HOLD') or 'HOLD'
+            local modeLabel = 'MODE: ' .. (mode == 'ALWAYS' and 'ALWAYS' or 'HOLD AIM')
+            std('aim-mode', modeLabel, lx, top, colW, rowH, 'aimCycle', 'mode', avail, false, 13, '#352C31')
+            local priority = aim and tostring(aim.priority or 'SMART') or 'SMART'
+            std('aim-priority', 'PRIORITY: ' .. priority, lx, top + rowStep, colW, rowH, 'aimCycle',
+                'priority', avail, false, 13, '#352C31')
+
+            local fov = aim and aim.fov
+            local fovText = type(fov) == 'number' and (fmtTrim(fov, 0) .. '\194\176') or '-'
+            adjustRow('aim-fov', 'FOV', fovText, 'fov', 5, top + 2 * rowStep, avail and type(fov) == 'number')
+
+            local smooth = aim and aim.smooth
+            local smoothText = type(smooth) == 'number' and (fmtTrim(smooth, 0) .. '%') or '-'
+            adjustRow('aim-smooth', 'Smoothing', smoothText, 'smooth', 5, top + 3 * rowStep,
+                avail and type(smooth) == 'number')
+
+            local shootSmooth = aim and aim.shootSmooth
+            local shootSmoothText = type(shootSmooth) == 'number' and (fmtTrim(shootSmooth, 0) .. '%') or '-'
+            adjustRow('aim-shootsmooth', 'Shoot Smooth', shootSmoothText, 'shootSmooth', 5, top + 4 * rowStep,
+                avail and type(shootSmooth) == 'number')
+
+            local heal = aim and aim.healThreshold
+            local healText = '-'
+            if type(heal) == 'number' then healText = heal >= 101 and 'ALWAYS' or fmtTrim(heal, 0) end
+            adjustRow('aim-heal', 'Heal Bell HP', healText, 'healThreshold', 5, top + 5 * rowStep,
+                avail and type(heal) == 'number')
+
+            local ricochets = aim and aim.ricochets
+            local richText = type(ricochets) == 'number' and fmtTrim(ricochets, 0) or '-'
+            adjustRow('aim-rich', 'Ricochets', richText, 'ricochets', 1, top + 6 * rowStep,
+                avail and type(ricochets) == 'number')
+
+            local switchDelay = aim and aim.switchDelay
+            local switchText = type(switchDelay) == 'number'
+                and (string.format('%.2f', switchDelay) .. 's') or '-'
+            adjustRow('aim-switchdelay', 'Switch Delay', switchText, 'switchDelay', 0.05,
+                top + 7 * rowStep, avail and type(switchDelay) == 'number')
+
+            local breakaway = aim and aim.breakaway
+            local breakText = type(breakaway) == 'number'
+                and (string.format('%.1f', breakaway) .. '\194\176') or '-'
+            adjustRow('aim-breakaway', 'Breakaway', breakText, 'breakaway', 0.5,
+                top + 8 * rowStep, avail and type(breakaway) == 'number')
+
+            -- Right column: target filters + effect toggles.
+            local targetGap = 6
+            local targetW = math.floor((colW - targetGap * 2) / 3)
+            local targetDefs = {
+                { id = 'enemies', label = 'ENEMIES' },
+                { id = 'pigsBells', label = 'PIGS+BELLS' },
+                { id = 'gifts', label = 'GIFTS' },
+            }
+            for i, def in ipairs(targetDefs) do
+                local on = aimOn(def.id)
+                local bg = avail and (on and '#B48B49' or '#44363B') or '#2E2930'
+                local tc = avail and (on and '#17141D' or '#F4E7CA') or '#6D6470'
+                button('aim-target-' .. def.id, def.label, rx + (i - 1) * (targetW + targetGap), top,
+                    targetW, rowH, 'aimToggle', def.id, on, avail, bg, tc, 12)
+            end
+            aimToggleButton('aim-autocrit', 'autoCrit', 'ALL CRITS', rx, top + rowStep, colW, rowH, 13)
+            aimToggleButton('aim-bowhoming', 'bowHoming', 'BOW HOMING', rx, top + 2 * rowStep, colW, rowH, 13)
+            aimToggleButton('aim-richauto', 'ricochetAutoAim', 'RICOCHET AUTO-AIM', rx, top + 3 * rowStep, colW, rowH, 13)
+            aimToggleButton('aim-esp', 'esp', 'ESP', rx, top + 4 * rowStep, colW, rowH, 13)
+            aimToggleButton('aim-autopause', 'autoPause', 'AUTO-PAUSE', rx, top + 5 * rowStep, colW, rowH, 13)
+
+            local statusY = 524
+            if aim and aim.targetName ~= nil and tostring(aim.targetName) ~= '' then
+                text('TARGET: ' .. tostring(aim.targetName), cx + 4, statusY, cw - 8, 13, '#E2B969')
+                statusY = statusY + 22
+            end
+            if not avail then
+                text(m.aimbotReason or 'Aimbot is not available right now.', cx + 4, statusY, cw - 8, 12,
+                    '#F28B82', { wrap = true, height = 34 })
+            end
+
+        elseif activeTab == 'movement' then
+            -- MOVEMENT: Noclip section (unchanged behavior/copy) + FUN cheat values.
+            local cheats = m.cheats
+            local values = (cheats and type(cheats.values) == 'table') and cheats.values or {}
+            local cheatsToggles = (cheats and type(cheats.toggles) == 'table') and cheats.toggles or {}
+            local avail = cheats ~= nil and cheats.available ~= false
+            local colGap = 14
+            local colW = math.floor((cw - colGap) / 2)
+            local lx, rx = cx, cx + colW + colGap
+            local panelH = 380
+
+            -- NOCLIP (free camera)
+            panel(lx, 100, colW, panelH)
+            text('NOCLIP', lx + 14, 108, colW - 28, 16, '#E2B969')
+            button('toggleNoclip', m.noclip and 'NOCLIP: ON' or 'NOCLIP: OFF', lx + 14, 134, colW - 28, 40,
+                'toggleNoclip', nil, m.noclip, m.noclip or m.noclipAvailable,
+                m.noclip and '#B48B49' or (m.noclipAvailable and '#44363B' or '#2E2930'),
+                m.noclip and '#17141D' or (m.noclipAvailable and '#F4E7CA' or '#6D6470'), 13)
+            if m.noclip or m.noclipAvailable then
+                local speedValue = tonumber(m.noclipSpeed) or Noclip.getSpeedMultiplier() or 5
+                text(string.format('Free camera noclip: fly at %.0fx normal speed.', speedValue),
+                    lx + 14, 180, colW - 28, 12, '#F4E7CA')
+                text('Mouse look | W A S D fly | Hold R 2x', lx + 14, 200, colW - 28, 12, '#F4E7CA')
+                text('For offline games or your own hosted session.', lx + 14, 222, colW - 28, 10, '#E2B969',
+                    { wrap = true, height = 22 })
+                text(string.format('DEFAULT SPEED PRESET: %.0fx (shared)', speedValue),
+                    lx + 14, 250, colW - 28, 11, '#E2B969')
+                local presets = (type(m.noclipSpeedPresets) == 'table') and m.noclipSpeedPresets
+                    or Noclip.SPEED_PRESETS
+                local presetGap = 5
+                local presetW = math.floor((colW - 28 - presetGap * (#presets - 1)) / #presets)
+                for i, preset in ipairs(presets) do
+                    std('noclip-speed-' .. tostring(preset), string.format('%.0fx', preset),
+                        lx + 14 + (i - 1) * (presetW + presetGap), 268, presetW, 30,
+                        'noclipSpeed', preset, true, speedValue == preset, 12, '#352C31')
+                end
+                local combatOn = m.combatNoclip == true
+                local combatEnabled = combatOn or m.combatNoclipAvailable ~= false
+                button('noclip-combat', combatOn and 'COMBAT NOCLIP: ON' or 'COMBAT NOCLIP: OFF',
+                    lx + 14, 310, colW - 28, 38, 'toggleNoclipCombat', nil, combatOn, combatEnabled,
+                    combatEnabled and (combatOn and '#B48B49' or '#44363B') or '#2E2930',
+                    combatEnabled and (combatOn and '#17141D' or '#F4E7CA') or '#6D6470', 13)
+                text('Combat Noclip: fly as your character with weapons, spells, ammo and HUD active. W flies along where you look, including up and down.',
+                    lx + 14, 356, colW - 28, 11, '#F4E7CA', { wrap = true, height = 30 })
+                text('W A S D fly where you look | Space up | Left Ctrl down | Hold R 2x boost.',
+                    lx + 14, 390, colW - 28, 11, '#BCB1A3', { wrap = true, height = 30 })
+                if not combatEnabled then
+                    text(m.combatNoclipReason or '', lx + 14, 424, colW - 28, 10, '#F28B82',
+                        { wrap = true, height = 30 })
+                else
+                    text('Toggle hotkey: ' .. (m.combatKeyLabel or 'H') .. ' (change it on SETTINGS).',
+                        lx + 14, 424, colW - 28, 10, '#BCB1A3')
+                end
+            else
+                text(m.noclipReason or 'Enter an offline game or host a session first.', lx + 14, 190,
+                    colW - 28, 13, '#F4E7CA', { wrap = true, height = 60 })
+            end
+
+            -- MOVEMENT VALUES
+            panel(rx, 100, colW, panelH)
+            text('MOVEMENT VALUES', rx + 14, 108, colW - 28, 16, '#E2B969')
+            local function moveRow(y, prefix, label, valueText, key, delta, rowEnabled)
+                text(label .. ': ' .. valueText, rx + 14, y + 8, colW - 208, 13, '#F4E7CA')
+                std(prefix .. '-dec', '-', rx + colW - 190, y, 50, 36, 'cheatAdjust',
+                    { key = key, delta = -delta }, rowEnabled, false, 15, '#352C31')
+                std(prefix .. '-inc', '+', rx + colW - 136, y, 50, 36, 'cheatAdjust',
+                    { key = key, delta = delta }, rowEnabled, false, 15, '#352C31')
+                std(prefix .. '-reset', 'RESET', rx + colW - 82, y, 68, 36, 'cheatReset', key,
+                    rowEnabled, false, 11, '#352C31')
+            end
+
+            local runSpeed = values.runSpeed
+            local runSpeedText = type(runSpeed) == 'number' and ('x' .. fmtTrim(runSpeed, 2)) or '-'
+            moveRow(132, 'move-speed', 'Run Speed', runSpeedText, 'runSpeed', 0.5,
+                avail and type(runSpeed) == 'number')
+
+            local jump = values.jump
+            local jumpText = type(jump) == 'number' and ('x' .. fmtTrim(jump, 2)) or '-'
+            moveRow(174, 'move-jump', 'Jump Height', jumpText, 'jump', 0.25,
+                avail and type(jump) == 'number')
+
+            local lowGravity = cheatsToggles.lowGravity
+            if type(lowGravity) ~= 'table' then lowGravity = nil end
+            local lowGravityLabel = lowGravity and lowGravity.label and tostring(lowGravity.label) or 'Low Gravity'
+            local lowGravityOn = lowGravity ~= nil and lowGravity.on == true
+            local lowGravityEnabled = avail and lowGravity ~= nil and lowGravity.available ~= false
+            button('cheat-lowGravity', lowGravityLabel .. (lowGravityOn and ': ON' or ': OFF'),
+                rx + 14, 216, colW - 28, 36, 'toggleCheat', 'lowGravity', lowGravityOn, lowGravityEnabled,
+                lowGravityEnabled and (lowGravityOn and '#B48B49' or '#44363B') or '#2E2930',
+                lowGravityEnabled and (lowGravityOn and '#17141D' or '#F4E7CA') or '#6D6470', 13)
+
+            local slowMotion = values.slowMotion
+            local slowMotionText = '-'
+            if type(slowMotion) == 'number' then
+                local percent = slowMotion <= 1 and slowMotion * 100 or slowMotion
+                slowMotionText = fmtTrim(percent, 2) .. '%'
+            end
+            moveRow(262, 'move-slow', 'Slow Motion', slowMotionText, 'slowMotion', 10,
+                avail and type(slowMotion) == 'number')
+
+            local youNormal = cheatsToggles.youNormalSpeed
+            local youOn = type(youNormal) == 'table' and youNormal.on == true
+            local youEnabled = avail and type(youNormal) == 'table' and youNormal.available ~= false
+            button('cheat-youNormalSpeed', 'YOU AT NORMAL SPEED' .. (youOn and ': ON' or ': OFF'),
+                rx + 14, 304, colW - 28, 36, 'toggleCheat', 'youNormalSpeed', youOn, youEnabled,
+                youEnabled and (youOn and '#B48B49' or '#44363B') or '#2E2930',
+                youEnabled and (youOn and '#17141D' or '#F4E7CA') or '#6D6470', 12)
+            text('Slow Motion slows the world; You at Normal Speed keeps your character at full speed.',
+                rx + 14, 348, colW - 28, 11, '#BCB1A3', { wrap = true, height = 30 })
+            if not avail then
+                text(m.cheatsReason or 'Cheats are not available right now.', rx + 14, 382, colW - 28,
+                    12, '#F28B82', { wrap = true, height = 30 })
+            end
+
+
+        elseif activeTab == 'character' then
+            -- CHARACTER: third-person camera, FOV, damage, size and visual effects.
+            local cheats = m.cheats
+            local values = (cheats and type(cheats.values) == 'table') and cheats.values or {}
+            local cheatsToggles = (cheats and type(cheats.toggles) == 'table') and cheats.toggles or {}
+            local cheatsAvail = cheats ~= nil and cheats.available ~= false
+            local world = m.world
+            local worldAvail = world ~= nil and world.available ~= false
+            local worldToggles = (world and type(world.toggles) == 'table') and world.toggles or {}
+            local colGap = 14
+            local colW = math.floor((cw - colGap) / 2)
+            local lx, rx = cx, cx + colW + colGap
+            local inner = colW - 28
+
+            -- Left: camera and player combat values.
+            panel(lx, 100, colW, 380)
+            text('CAMERA & PLAYER', lx + 14, 108, inner, 15, '#E2B969')
+            local function adjustRow(baseX, y, prefix, label, valueText, key, delta, rowEnabled)
+                text(label .. ': ' .. valueText, baseX + 14, y + 8, inner - 160, 12, '#F4E7CA')
+                std(prefix .. '-dec', '-', baseX + colW - 148, y, 36, 34, 'cheatAdjust',
+                    { key = key, delta = -delta }, rowEnabled, false, 15, '#352C31')
+                std(prefix .. '-inc', '+', baseX + colW - 108, y, 36, 34, 'cheatAdjust',
+                    { key = key, delta = delta }, rowEnabled, false, 15, '#352C31')
+                std(prefix .. '-reset', 'RESET', baseX + colW - 70, y, 56, 34, 'cheatReset', key,
+                    rowEnabled, false, 10, '#352C31')
+            end
+
+            local tpToggle = cheatsToggles.thirdPerson
+            local tpOn = type(tpToggle) == 'table' and tpToggle.on == true
+            local tpEnabled = cheatsAvail and type(tpToggle) == 'table' and tpToggle.available ~= false
+            button('cheat-thirdPerson', 'THIRD PERSON' .. (tpOn and ': ON' or ': OFF'),
+                lx + 14, 134, inner, 36, 'toggleCheat', 'thirdPerson', tpOn, tpEnabled,
+                tpEnabled and (tpOn and '#B48B49' or '#44363B') or '#2E2930',
+                tpEnabled and (tpOn and '#17141D' or '#F4E7CA') or '#6D6470', 12)
+
+            local tpDist = values.thirdPersonDistance
+            local tpText = type(tpDist) == 'number' and (fmtTrim(tpDist, 1) .. ' m') or '-'
+            adjustRow(lx, 180, 'fun-tpdist', 'Third Person Dist', tpText, 'thirdPersonDistance', 0.5,
+                cheatsAvail and type(tpDist) == 'number')
+
+            local fov = values.fov
+            local fovText = type(fov) == 'number' and (fmtTrim(fov, 0) .. '\194\176') or '-'
+            adjustRow(lx, 226, 'fun-fov', 'Field of View', fovText, 'fov', 5,
+                cheatsAvail and type(fov) == 'number')
+
+            local damage = values.damage
+            local damageText = type(damage) == 'number' and ('x' .. fmtTrim(damage, 2)) or '-'
+            adjustRow(lx, 272, 'fun-damage', 'Damage', damageText, 'damage', 0.5,
+                cheatsAvail and type(damage) == 'number')
+
+            text('Third Person uses the distance above. FOV and Damage re-apply live in the background.',
+                lx + 14, 324, inner, 11, '#BCB1A3', { wrap = true, height = 36 })
+            if not cheatsAvail then
+                text(m.cheatsReason or 'Cheats are not available right now.', lx + 14, 374, inner, 11,
+                    '#F28B82', { wrap = true, height = 30 })
+            end
+
+            -- Right: appearance and visual effects.
+            panel(rx, 100, colW, 380)
+            text('APPEARANCE & EFFECTS', rx + 14, 108, inner, 15, '#E2B969')
+            local size = values.size
+            local sizeText = type(size) == 'number' and ('x' .. fmtTrim(size, 2)) or '-'
+            adjustRow(rx, 134, 'char-size', 'Player Size', sizeText, 'size', 0.25,
+                cheatsAvail and type(size) == 'number')
+
+            local function charWorldToggle(id, label, y)
+                local entry = worldToggles[id]
+                local info = type(entry) == 'table' and entry or nil
+                local isAvailable = worldAvail and info ~= nil and info.available ~= false
+                local on = info ~= nil and info.on == true
+                local caption = label .. (isAvailable and (on and ': ON' or ': OFF') or ': N/A')
+                button('cheat-' .. id, caption, rx + 14, y, inner, 36, 'worldToggle', id,
+                    on, isAvailable, isAvailable and (on and '#B48B49' or '#44363B') or '#2E2930',
+                    isAvailable and (on and '#17141D' or '#F4E7CA') or '#6D6470', 12)
+                if info and info.available == false and info.reason and info.reason ~= '' then
+                    text(info.reason, rx + 14, y + 38, inner, 10, '#8F8595', { wrap = true, height = 24 })
+                end
+            end
+            charWorldToggle('giantHeads', 'GIANT HEADS', 186)
+            charWorldToggle('rainbowTrail', 'RAINBOW TRAIL', 262)
+            text('Rainbow Trail tints live player bullet colors (no trail class exists on this build). Giant Heads is unavailable honestly.',
+                rx + 14, 328, inner, 11, '#BCB1A3', { wrap = true, height = 44 })
+
+        elseif activeTab == 'world' then
+            -- WORLD: time of day, weather, map reveal and storm event.
+            local world = m.world
+            local worldAvail = world ~= nil and world.available ~= false
+            local weather = world and tostring(world.weather or 'normal') or 'normal'
+            local tod = world and tostring(world.timeOfDay or 'default') or 'default'
+            local cm = m.cheatMenu
+            local cmAvail = cm ~= nil and cm.available ~= false
+            local colGap = 14
+            local colW = math.floor((cw - colGap) / 2)
+            local lx, rx = cx, cx + colW + colGap
+            local inner = colW - 28
+
+            panel(lx, 100, colW, 380)
+            text('TIME OF DAY', lx + 14, 108, inner, 15, '#E2B969')
+            local todDefs = { { id = 'day', label = 'DAY' }, { id = 'dusk', label = 'DUSK' },
+                { id = 'night', label = 'NIGHT' }, { id = 'default', label = 'DEFAULT' } }
+            local todGap = 6
+            local todW = math.floor((inner - todGap * (#todDefs - 1)) / #todDefs)
+            for i, def in ipairs(todDefs) do
+                std('world-tod-' .. def.id, def.label, lx + 14 + (i - 1) * (todW + todGap), 132,
+                    todW, 34, 'worldTime', def.id, worldAvail, tod == def.id, 12, '#352C31')
+            end
+            text('WEATHER', lx + 14, 180, inner, 15, '#E2B969')
+            local weatherDefs = { { id = 'normal', label = 'NORMAL' }, { id = 'rain', label = 'RAIN' },
+                { id = 'storm', label = 'STORM' }, { id = 'fog', label = 'FOG' }, { id = 'clear', label = 'CLEAR' } }
+            local wGap = 4
+            local wW = math.floor((inner - wGap * (#weatherDefs - 1)) / #weatherDefs)
+            for i, def in ipairs(weatherDefs) do
+                std('world-weather-' .. def.id, def.label, lx + 14 + (i - 1) * (wW + wGap), 204,
+                    wW, 34, 'worldWeather', def.id, worldAvail, weather == def.id, 10, '#352C31')
+            end
+            local function modeLabel(textValue, fallback)
+                local value = tostring(textValue or fallback)
+                return value:sub(1, 1):upper() .. value:sub(2)
+            end
+            text('Current sky: ' .. modeLabel(tod, 'default') .. ' / ' .. modeLabel(weather, 'normal'),
+                lx + 14, 250, inner, 13, '#F4E7CA')
+            button('world-reset', 'RESTORE ORIGINAL SKY', lx + 14, 276, inner, 36, 'worldReset', nil,
+                false, worldAvail, '#5A3C2F', '#F4E7CA', 12)
+            text('Time of day changes sun height, light color, fog and scene tint.', lx + 14, 326,
+                inner, 11, '#BCB1A3', { wrap = true, height = 30 })
+            text('Weather: Normal, Rain, Storm, Fog or Clear. Rain/storm activate the game rain effect.',
+                lx + 14, 360, inner, 11, '#BCB1A3', { wrap = true, height = 44 })
+            if not worldAvail then
+                text(m.worldReason or 'Atmosphere is not available in this world.', lx + 14, 414,
+                    inner, 11, '#F28B82', { wrap = true, height = 32 })
+            end
+
+            panel(rx, 100, colW, 380)
+            text('WORLD CONTROLS', rx + 14, 108, inner, 15, '#E2B969')
+            std('world-reveal-map', 'REVEAL MAP', rx + 14, 136, inner, 38, 'cheatMenu', 'revealMap',
+                cmAvail, false, 13, '#44363B')
+            std('world-storm-start', 'START STORM EVENT', rx + 14, 184, inner, 38, 'cheatMenu', 'startStorm',
+                cmAvail, false, 13, '#44363B')
+            std('world-storm-stop', 'STOP STORM EVENT', rx + 14, 232, inner, 36, 'cheatMenu', 'stopStorm',
+                cmAvail, false, 12, '#5A3C2F')
+            text('Reveal Map shows the mission map. Storm Event spawns and starts the game storm event (mission only) - separate from the Weather: Storm sky preset.',
+                rx + 14, 282, inner, 11, '#F4E7CA', { wrap = true, height = 56 })
+            text('Weather presets change sky, fog, rain and lighting without starting a mission event.',
+                rx + 14, 346, inner, 11, '#BCB1A3', { wrap = true, height = 36 })
+            if not cmAvail then
+                text(m.cheatMenuReason or 'Mission controls are not available right now.', rx + 14, 410,
+                    inner, 11, '#F28B82', { wrap = true, height = 30 })
+            end
+
+        elseif activeTab == 'mission' then
+            -- MISSION: equivalents of the built-in cheat menu mission/combat actions.
+            local cm = m.cheatMenu
+            local cmAvail = cm ~= nil and cm.available ~= false
+            local inMission = cm ~= nil and cm.inMission == true
+            local colGap = 14
+            local colW = math.floor((cw - colGap) / 2)
+            local lx, rx = cx, cx + colW + colGap
+            local inner = colW - 28
+
+            panel(lx, 100, colW, 380)
+            text('MISSION CONTROLS', lx + 14, 108, inner, 15, '#E2B969')
+            text(inMission and 'Status: mission active' or 'Status: not in a mission (enter a mission first)',
+                lx + 14, 132, inner, 11, inMission and '#7BC47F' or '#E2B969')
+            std('mission-finish-objective', 'FINISH OBJECTIVE', lx + 14, 158, inner, 36, 'cheatMenu',
+                'finishObjective', cmAvail, false, 13, '#44363B')
+            std('mission-extraction', 'CALL EXTRACTION', lx + 14, 200, inner, 36, 'cheatMenu',
+                'callExtraction', cmAvail, false, 13, '#44363B')
+            std('mission-spawn-boss', 'SPAWN BOSS', lx + 14, 242, inner, 36, 'cheatMenu',
+                'spawnBoss', cmAvail, false, 13, '#44363B')
+            std('mission-spawn-modifier', 'SPAWN MODIFIER', lx + 14, 284, inner, 36, 'cheatMenu',
+                'spawnModifier', cmAvail, false, 13, '#44363B')
+            std('mission-endgame', 'END MISSION (WIN)', lx + 14, 326, inner, 36, 'cheatMenu',
+                'endGameWin', cmAvail, false, 13, '#5A3C2F')
+            if not cmAvail then
+                text(m.cheatMenuReason or 'Mission controls are not available right now.',
+                    lx + 14, 374, inner, 11, '#F28B82', { wrap = true, height = 30 })
+            end
+
+            panel(rx, 100, colW, 380)
+            text('RESOURCES & WORLD', rx + 14, 108, inner, 15, '#E2B969')
+            std('mission-uranium', 'ADD 10 URANIUM', rx + 14, 136, inner, 38, 'cheatMenu',
+                'addUranium', cmAvail, false, 13, '#44363B')
+            local uranium = cm and cm.uranium
+            text('Uranium picked up: ' .. (type(uranium) == 'number' and fmtTrim(uranium, 0) or '-'),
+                rx + 14, 180, inner, 12, '#F4E7CA')
+            std('mission-disturbance', 'ADD DISTURBANCE LEVEL', rx + 14, 208, inner, 36, 'cheatMenu',
+                'addDisturbance', cmAvail, false, 12, '#44363B')
+            std('mission-return', 'RETURN TO SALOON', rx + 14, 250, inner, 36, 'cheatMenu',
+                'returnToLobby', cmAvail, false, 12, '#5A3C2F')
+            text('Also in this menu: Teleport to Objective/Boss (TELEPORT), Reveal Map and Storm Event (WORLD), Refill Ammo and Reset Spell Cooldowns (COMBAT), God Mode and Freeze Enemies (COMBAT), Unlock All Challenges/Difficulties (PROGRESS).',
+                rx + 14, 298, inner, 11, '#BCB1A3', { wrap = true, height = 56 })
+            text('Built-in End Game LOSE, Reset Save File and Open Shader Map are not exposed (no verified loss function; reset is destructive; shader map is a developer tool).',
+                rx + 14, 358, inner, 10, '#8F8595', { wrap = true, height = 44 })
+
+        elseif activeTab == 'props' then
+            -- PROPS: spawn game prop actors in front of the player (World module).
+            local world = m.world
+            local worldAvail = world ~= nil and world.available ~= false
+            local props = (world and type(world.props) == 'table') and world.props or {}
+            local items = (type(props.items) == 'table') and props.items or {}
+            local index = tonumber(props.index) or 1
+            if #items > 0 and (index < 1 or index > #items) then index = ((index - 1) % #items) + 1 end
+            local selected = props.selected
+            if type(selected) ~= 'table' then selected = items[index] end
+            local colGap = 14
+            local colW = math.floor((cw - colGap) / 2)
+            local lx, rx = cx, cx + colW + colGap
+            local inner = colW - 28
+
+            panel(lx, 100, colW, 380)
+            text('PROP SPAWNER', lx + 14, 108, inner, 15, '#E2B969')
+            local selectedLabel = selected and tostring(selected.label or selected.id) or 'No prop selected'
+            text(selectedLabel, lx + 14, 140, inner, 20, '#F4E7CA')
+            text(string.format('%d / %d', index, #items), lx + 14, 172, inner, 12, '#BCB1A3')
+            local navGap = 6
+            local navW = math.floor((inner - navGap * 3) / 4)
+            local navDefs = { { '<<', -10 }, { '<', -1 }, { '>', 1 }, { '>>', 10 } }
+            for i, def in ipairs(navDefs) do
+                std('prop-nav-' .. i, def[1], lx + 14 + (i - 1) * (navW + navGap), 198,
+                    navW, 34, 'worldPropNav', def[2], worldAvail and #items > 0, false, 15, '#352C31')
+            end
+            button('prop-spawn', 'SPAWN IN FRONT', lx + 14, 248, inner, 40, 'worldPropSpawnSelected', nil,
+                false, worldAvail and #items > 0, worldAvail and '#B48B49' or '#2E2930',
+                worldAvail and '#17141D' or '#6D6470', 14)
+            button('prop-clear', 'CLEAR SPAWNED PROPS', lx + 14, 298, inner, 36, 'worldClearProps', nil,
+                false, worldAvail, '#5A3C2F', '#F4E7CA', 12)
+            text('Spawned props: ' .. tostring(props.spawnedCount or 0), lx + 14, 346, inner, 13, '#E2B969')
+            text('Props spawn 150 cm ahead of your character using the game actor spawner. Up to 30 are tracked.',
+                lx + 14, 374, inner, 11, '#BCB1A3', { wrap = true, height = 34 })
+
+            panel(rx, 100, colW, 380)
+            text('QUICK SPAWN', rx + 14, 108, inner, 15, '#E2B969')
+            local quickGap = 8
+            local quickW = math.floor((inner - quickGap) / 2)
+            local quickCount = math.min(#items, 8)
+            for i = 1, quickCount do
+                local item = items[i]
+                if type(item) == 'table' then
+                    local row = math.floor((i - 1) / 2)
+                    local col = (i - 1) % 2
+                    std('prop-quick-' .. tostring(item.id), tostring(item.label or item.id),
+                        rx + 14 + col * (quickW + quickGap), 138 + row * 44, quickW, 36,
+                        'worldPropSpawn', item.id, worldAvail, false, 11, '#352C31')
+                end
+            end
+            text('Choose props on the left for the full list (<< / >> step 10). Clear removes only props spawned by this menu.',
+                rx + 14, 326, inner, 11, '#BCB1A3', { wrap = true, height = 44 })
+            if not worldAvail then
+                text(m.worldReason or 'Props are not available right now.', rx + 14, 414, inner, 11,
+                    '#F28B82', { wrap = true, height = 30 })
+            end
+
+        elseif activeTab == 'teleport' then
+            -- TELEPORT: teleport-to-look (with rebindable key) + mission objective/boss.
+            local colGap = 14
+            local colW = math.floor((cw - colGap) / 2)
+            local lx, rx = cx, cx + colW + colGap
+            local inner = colW - 28
+            local tele = m.teleport
+            local teleAvail = tele ~= nil and tele.available ~= false
+            local inMission = tele ~= nil and tele.inMission == true
+            local capturingTeleport = m.capturingKey == true and m.captureTarget == 'teleport'
+            local keyLabel = m.teleportKeyLabel or 'J'
+
+            panel(lx, 100, colW, 380)
+            text('TELEPORT', lx + 14, 108, inner, 15, '#E2B969')
+            button('teleport-look', 'TELEPORT TO LOOK', lx + 14, 136, inner, 40,
+                'teleportLook', nil, false, teleAvail,
+                teleAvail and '#B48B49' or '#2E2930', teleAvail and '#17141D' or '#6D6470', 14)
+            button('rebindTeleport', capturingTeleport and 'Press a key...  (click to cancel)'
+                    or ('Teleport key: ' .. keyLabel .. '  (click to change)'),
+                lx + 14, 186, inner, 36, 'rebindTeleport', nil, capturingTeleport, true,
+                capturingTeleport and '#6B5535' or '#352C31', nil, 13)
+            text('Default key: J. Press it in-game to teleport to where you look.',
+                lx + 14, 228, inner, 11, '#BCB1A3', { wrap = true, height = 30 })
+            button('teleport-objective', 'TELEPORT TO OBJECTIVE', lx + 14, 264, inner, 40,
+                'teleportObjective', nil, false, teleAvail,
+                teleAvail and '#44363B' or '#2E2930', teleAvail and '#F4E7CA' or '#6D6470', 13)
+            button('teleport-boss', 'TELEPORT TO BOSS', lx + 14, 310, inner, 40,
+                'teleportBoss', nil, false, teleAvail,
+                teleAvail and '#44363B' or '#2E2930', teleAvail and '#F4E7CA' or '#6D6470', 13)
+            if inMission and tele ~= nil then
+                local obj = tostring(tele.objectiveLabel or 'none'):gsub('^BP_Area_', '')
+                local boss = tostring(tele.bossLabel or 'none'):gsub('^BP_Area_', '')
+                text('Mission areas: objective ' .. obj .. ' | boss ' .. boss,
+                    lx + 14, 362, inner, 11, '#F4E7CA', { wrap = true, height = 44 })
+            else
+                text('No active mission. Enter a mission to use objective and boss teleports.',
+                    lx + 14, 362, inner, 11, '#BCB1A3', { wrap = true, height = 44 })
+            end
+            if not teleAvail then
+                text(m.teleportReason or 'Teleport is not available right now.',
+                    lx + 14, 416, inner, 11, '#F28B82', { wrap = true, height = 30 })
+            end
+
+            panel(rx, 100, colW, 380)
+            text('HOW TELEPORT WORKS', rx + 14, 108, inner, 15, '#E2B969')
+            text('TELEPORT TO LOOK traces from your camera to the surface you aim at and places your character there (15 m forward if no surface is hit).',
+                rx + 14, 136, inner, 12, '#F4E7CA', { wrap = true, height = 44 })
+            text('The teleport key works in normal play and in Combat Noclip. If the free-camera Noclip is active, teleport exits it at the destination so your character lands there.',
+                rx + 14, 190, inner, 12, '#F4E7CA', { wrap = true, height = 56 })
+            text('TELEPORT TO OBJECTIVE / BOSS uses the active mission objective and boss area actors (the same targets as the game cheat menu).',
+                rx + 14, 254, inner, 12, '#F4E7CA', { wrap = true, height = 48 })
+            text('Choose a key above, then press it. Click anywhere in the menu to cancel. Offline or your own hosted session recommended.',
+                rx + 14, 314, inner, 11, '#BCB1A3', { wrap = true, height = 48 })
+
+        elseif activeTab == 'settings' then
+            -- SETTINGS: Noclip hotkey rebind (moved here), notes, reset and version.
+            local colGap = 14
+            local colW = math.floor((cw - colGap) / 2)
+            local lx, rx = cx, cx + colW + colGap
+            local inner = colW - 28
+            local capturingNoclip = m.capturingKey == true and m.captureTarget == 'noclip'
+            local capturingCombat = m.capturingKey == true and m.captureTarget == 'combat'
+
+            panel(lx, 100, colW, 172)
+            text('NOCLIP & COMBAT HOTKEYS', lx + 14, 108, inner, 15, '#E2B969')
+            button('rebindNoclip', capturingNoclip and 'Press a key...  (click to cancel)'
+                    or ('Noclip key: ' .. m.noclipKeyLabel .. '  (click to change)'),
+                lx + 14, 136, inner, 36, 'rebindNoclip', nil, capturingNoclip, true,
+                capturingNoclip and '#6B5535' or '#352C31', nil, 13)
+            button('rebindCombat', capturingCombat and 'Press a key...  (click to cancel)'
+                    or ('Combat Noclip toggle key: ' .. (m.combatKeyLabel or 'H') .. '  (click to change)'),
+                lx + 14, 180, inner, 36, 'rebindCombat', nil, capturingCombat, true,
+                capturingCombat and '#6B5535' or '#352C31', nil, 13)
+            text('Choose a key for Noclip or Combat Noclip toggle, then press it. Click anywhere in the menu to cancel.',
+                lx + 14, 224, inner, 12, '#BCB1A3', { wrap = true, height = 40 })
+
+            panel(lx, 282, colW, 160)
+            text('MENU KEYS', lx + 14, 290, inner, 15, '#E2B969')
+            text('Insert or F8 - open or close the menu', lx + 14, 314, inner, 12, '#F4E7CA')
+            text('Mouse - click buttons to apply changes', lx + 14, 334, inner, 12, '#F4E7CA')
+            text('Noclip: ' .. m.noclipKeyLabel .. '  |  Teleport: ' .. m.teleportKeyLabel
+                .. '  |  Combat: ' .. (m.combatKeyLabel or 'H'), lx + 14, 354, inner, 12, '#F4E7CA')
+            text('Teleport key is on TELEPORT; Noclip and Combat Noclip toggles are above.',
+                lx + 14, 374, inner, 11, '#BCB1A3', { wrap = true, height = 30 })
+            text('Hotkeys work while the game window is active.', lx + 14, 410, inner, 11, '#BCB1A3')
+
+            panel(rx, 100, colW, 142)
+            text('CLIENT-SIDE / OFFLINE', rx + 14, 108, inner, 15, '#E2B969')
+            text('Gold, Souls, progress and cheats are client-side.', rx + 14, 134, inner, 12, '#BCB1A3',
+                { wrap = true, height = 20 })
+            text('Use in offline games or your own hosted session.', rx + 14, 158, inner, 12, '#BCB1A3',
+                { wrap = true, height = 20 })
+            text('Other players may not see your changes.', rx + 14, 182, inner, 12, '#BCB1A3',
+                { wrap = true, height = 20 })
+            text('Back up your saves before changing values.', rx + 14, 206, inner, 12, '#BCB1A3',
+                { wrap = true, height = 20 })
+
+            panel(rx, 252, colW, 130)
+            text('RESET', rx + 14, 260, inner, 15, '#E2B969')
+            button('reset-cheats', 'RESET ALL CHEATS', rx + 14, 286, inner, 40, 'resetCheats', nil,
+                false, true, '#5A3C2F', '#F4E7CA', 14)
+            text('Resets cheat toggles and movement values.', rx + 14, 334, inner, 12, '#8F8595',
+                { wrap = true, height = 20 })
+
+            text('Outlaw Menu | Resources, Progress, Jokers, Combat, Aim & ESP, Movement, Character, World, Mission, Props, Teleport, Settings',
+                cx + 4, 452, cw - 8, 12, '#8F8595')
+        end
+
+        -- Footer: existing message line + hint line.
+        local footerY = h - 66
+        bar(6, footerY, w - 12, 60, '#17141D')
+        bar(6, footerY, w - 12, 1, '#51444B')
+        if m.message ~= '' then
+            local color = m.messageIsError and '#F28B82' or '#83C6A4'
+            text(m.message, 24, h - 58, w - 48, 14, color, { wrap = true, height = 30 })
+        end
+        text('Insert or F8: menu | Click buttons to apply | Values save through the game',
+            24, h - 26, w - 48, 11, '#8F8595')
+
+        S.lastScene = scene
+        return scene
+    end
+
+    local function renderMenu()
+        if not S.visible then return end
+        local ok, err = pcall(function() renderer:render(buildModel()) end)
+        if not ok then
+            reportError('render', err)
+            S.visible = false
+            pcall(function() renderer:render(nil) end)
+        end
+    end
+
+    local function openMenu()
+        refreshEconomy()
+        S.captureKey = false
+        S.captureTarget = nil
+        S.message = S.economyData and '' or ('Values unavailable: ' .. tostring(S.economyError or 'unknown error'))
+        S.messageIsError = S.economyData == nil
+        S.visible = true
+        renderMenu()
+        refreshHud()
+    end
+
+    local function closeMenu()
+        if not S.visible then return end
+        S.captureKey = false
+        S.captureTarget = nil
+        S.visible = false
+        local ok, err = pcall(function() renderer:render(nil) end)
+        if not ok then reportError('close', err) end
+    end
+
+    local function toggleMenu()
+        if S.visible then closeMenu() else openMenu() end
+    end
+
+    -- Call a module action. Returns ok,message; propagates false,message or
+    -- errors and reports absent optional functions as "Not available.".
+    local function moduleCall(module, label, functionName, ...)
+        if module == nil then return false, label .. ' module unavailable.' end
+        local fn
+        local okLookup, value = pcall(function() return module[functionName] end)
+        if okLookup then fn = value end
+        if type(fn) ~= 'function' then return false, 'Not available.' end
+        local ok, first, second = pcall(fn, ...)
+        if not ok then return false, 'Action failed: ' .. tostring(first) end
+        if first == false then return false, tostring(second or 'Action failed.') end
+        local message = second
+        if message == nil and type(first) == 'string' then message = first end
+        if message == nil then message = 'Done.' end
+        return true, tostring(message)
+    end
+
+    local writeNoclipConfig
+
+    local function handleAction(action, value)
+        log('action ' .. tostring(action) .. ' value=' .. tostring(value))
+        local function setResult(ok, message)
+            S.message = tostring(message or '')
+            S.messageIsError = not ok
+        end
+
+        if action == 'close' then
+            closeMenu()
+            return
+        end
+        if action == 'tab' then
+            local tabId = tostring(value or '')
+            for _, tab in ipairs(TAB_ORDER) do
+                if tab.id == tabId then S.activeTab = tabId; break end
+            end
+            return
+        end
+        if action == 'presetGold' or action == 'presetSouls' then
+            local kind = action == 'presetGold' and 'gold' or 'souls'
+            local ok, message, result = Economy.setValue(kind, value)
+            S.message = tostring(message or '')
+            S.messageIsError = not ok
+            refreshEconomy()
+            if ok then refreshHud() end
+            return
+        end
+        if action == 'toggleNoclip' then
+            local ok, message = Noclip.toggle()
+            S.message = tostring(message or '')
+            S.messageIsError = not ok
+            return
+        end
+        if action == 'toggleNoclipCombat' then
+            local ok, message = Noclip.toggleCombat()
+            S.message = tostring(message or '')
+            S.messageIsError = not ok
+            return
+        end
+        if action == 'toggleSelfRevive' then
+            local ok, message = moduleCall(S.SelfRevive, 'Self Revive', 'toggle')
+            setResult(ok, message)
+            return
+        end
+        if action == 'rebindNoclip' then
+            local wasCapturing = S.captureKey == true and S.captureTarget == 'noclip'
+            S.captureKey = not wasCapturing
+            S.captureTarget = S.captureKey and 'noclip' or nil
+            S.message = S.captureKey and 'Press the key you want for Noclip, or click to cancel.'
+                or 'Noclip key change cancelled.'
+            S.messageIsError = false
+            return
+        end
+        if action == 'rebindCombat' then
+            local wasCapturing = S.captureKey == true and S.captureTarget == 'combat'
+            S.captureKey = not wasCapturing
+            S.captureTarget = S.captureKey and 'combat' or nil
+            S.message = S.captureKey
+                and 'Press the key you want for Combat Noclip toggle, or click to cancel.'
+                or 'Combat Noclip key change cancelled.'
+            S.messageIsError = false
+            return
+        end
+        if action == 'rebindTeleport' then
+            local wasCapturing = S.captureKey == true and S.captureTarget == 'teleport'
+            S.captureKey = not wasCapturing
+            S.captureTarget = S.captureKey and 'teleport' or nil
+            S.message = S.captureKey and 'Press the key you want for Teleport-to-Look, or click to cancel.'
+                or 'Teleport key change cancelled.'
+            S.messageIsError = false
+            return
+        end
+        if action == 'teleportLook' or action == 'teleportObjective' or action == 'teleportBoss' then
+            local fnName = action == 'teleportLook' and 'teleportToLook'
+                or (action == 'teleportObjective' and 'teleportToObjective' or 'teleportToBoss')
+            local ok, message = moduleCall(S.Teleport, 'Teleport', fnName)
+            setResult(ok, message)
+            return
+        end
+        if action == 'noclipSpeed' then
+            local requested = tonumber(value)
+            local ok, message = Noclip.setSpeedMultiplier(requested)
+            if ok then
+                S.noclipSpeed = Noclip.getSpeedMultiplier()
+                local saved = writeNoclipConfig()
+                message = string.format('Noclip speed preset: %.0fx%s',
+                    S.noclipSpeed, saved and '. Saved.' or ' for this session (config.txt not writable).')
+                S.messageIsError = not saved
+                log('noclip speed preset set to ' .. tostring(S.noclipSpeed) .. 'x'
+                    .. (saved and '' or ' (config write failed)'))
+            else
+                S.messageIsError = true
+            end
+            S.message = tostring(message or '')
+            return
+        end
+
+        -- New tabbed-menu actions: every module call is guarded and returns ok/message.
+        if action == 'resourcePreset' then
+            local spec = type(value) == 'table' and value or {}
+            local amount = tonumber(spec.amount)
+            if spec.id == nil or amount == nil then
+                setResult(false, 'Invalid resource preset.')
+                return
+            end
+            local fnName = spec.mode == 'set' and 'setResource' or 'addResource'
+            local ok, message = moduleCall(S.PlayerProgress, 'Player Progress', fnName, spec.id, amount)
+            setResult(ok, message)
+            refreshEconomy()
+            refreshHud()
+            if ok then refreshHudProgress() end
+            return
+        end
+        if action == 'progressAction' then
+            local id = tostring(value or '')
+            local mod = S.PlayerProgress
+            if mod == nil then
+                setResult(false, 'Player Progress module unavailable.')
+                return
+            end
+            local function has(name) return type(mod[name]) == 'function' end
+            local ok, message
+            if id == 'maxHero' then
+                if has('maxLevel') then ok, message = moduleCall(mod, 'Player Progress', 'maxLevel', 'hero')
+                elseif has('setLevel') then ok, message = moduleCall(mod, 'Player Progress', 'setLevel', 'hero', 999)
+                else ok, message = false, 'Not available.' end
+            elseif id == 'maxHeroPrestige' then
+                if has('maxLevel') then ok, message = moduleCall(mod, 'Player Progress', 'maxLevel', 'heroPrestige')
+                elseif has('setLevel') then ok, message = moduleCall(mod, 'Player Progress', 'setLevel', 'heroPrestige', 999)
+                else ok, message = false, 'Not available.' end
+            elseif id == 'maxWeapon' then
+                if has('maxLevel') then ok, message = moduleCall(mod, 'Player Progress', 'maxLevel', 'equippedWeapon')
+                elseif has('setLevel') then ok, message = moduleCall(mod, 'Player Progress', 'setLevel', 'equippedWeapon', 999)
+                else ok, message = false, 'Not available.' end
+            elseif id == 'weaponPrestigeMax' then
+                ok, message = moduleCall(mod, 'Player Progress', 'setPrestige', 'equippedWeapon')
+            elseif id == 'maxAllWeapons' then
+                ok, message = moduleCall(mod, 'Player Progress', 'maxAllLevels', 'weapon')
+            elseif id == 'maxAllMagic' then
+                ok, message = moduleCall(mod, 'Player Progress', 'maxAllLevels', 'magic')
+            elseif id == 'weaponXp1000' then
+                ok, message = moduleCall(mod, 'Player Progress', 'addWeaponXp', 1000)
+            elseif id == 'weaponXp10000' then
+                ok, message = moduleCall(mod, 'Player Progress', 'addWeaponXp', 10000)
+            elseif id == 'statPoints1' then
+                ok, message = moduleCall(mod, 'Player Progress', 'addStatPoints', 1)
+            elseif id == 'statPoints10' then
+                ok, message = moduleCall(mod, 'Player Progress', 'addStatPoints', 10)
+            elseif id == 'jokerSlots1' then
+                ok, message = moduleCall(mod, 'Player Progress', 'addJokerSlots', 1)
+            elseif id == 'jokerSlotsMax' then
+                ok, message = moduleCall(mod, 'Player Progress', 'setJokerSlotsMax')
+            else
+                ok, message = false, 'Not available.'
+            end
+            setResult(ok, message)
+            if ok then
+                refreshEconomy()
+                refreshHud()
+                refreshHudProgress()
+            end
+            return
+        end
+        if action == 'jokerNav' then
+            local delta = tonumber(value)
+            if not delta then
+                setResult(false, 'Invalid Joker step.')
+                return
+            end
+            local ok, message = moduleCall(S.Jokers, 'Jokers', 'step', delta)
+            setResult(ok, message)
+            return
+        end
+        if action == 'jokerMode' then
+            local ok, message = moduleCall(S.Jokers, 'Jokers', 'cycleMode')
+            setResult(ok, message)
+            return
+        end
+        if action == 'jokerSpawn' then
+            local ok, message = moduleCall(S.Jokers, 'Jokers', 'spawnSelected')
+            setResult(ok, message)
+            return
+        end
+        if action == 'toggleCheat' then
+            local ok, message = moduleCall(S.Cheats, 'Cheats', 'toggle', tostring(value or ''))
+            setResult(ok, message)
+            return
+        end
+        if action == 'cheatAction' then
+            local ok, message = moduleCall(S.Cheats, 'Cheats', 'perform', tostring(value or ''))
+            setResult(ok, message)
+            return
+        end
+        if action == 'cheatMenu' then
+            local fnName = tostring(value or '')
+            local ok, message = moduleCall(S.CheatMenu, 'Mission controls', fnName)
+            setResult(ok, message)
+            return
+        end
+        if action == 'cheatAdjust' then
+            local spec = type(value) == 'table' and value or {}
+            local delta = tonumber(spec.delta)
+            if spec.key == nil or delta == nil then
+                setResult(false, 'Invalid cheat adjustment.')
+                return
+            end
+            local ok, message = moduleCall(S.Cheats, 'Cheats', 'adjust', spec.key, delta)
+            setResult(ok, message)
+            return
+        end
+        if action == 'cheatReset' then
+            local ok, message = moduleCall(S.Cheats, 'Cheats', 'reset', tostring(value or ''))
+            setResult(ok, message)
+            return
+        end
+        if action == 'aimToggle' then
+            local ok, message = moduleCall(S.Aimbot, 'Aimbot', 'toggle', tostring(value or ''))
+            setResult(ok, message)
+            return
+        end
+        if action == 'aimCycle' then
+            local ok, message = moduleCall(S.Aimbot, 'Aimbot', 'cycle', tostring(value or ''))
+            setResult(ok, message)
+            return
+        end
+        if action == 'aimAdjust' then
+            local spec = type(value) == 'table' and value or {}
+            local delta = tonumber(spec.delta)
+            if spec.key == nil or delta == nil then
+                setResult(false, 'Invalid aim adjustment.')
+                return
+            end
+            local ok, message = moduleCall(S.Aimbot, 'Aimbot', 'adjust', spec.key, delta)
+            setResult(ok, message)
+            return
+        end
+        if action == 'resetCheats' then
+            local ok, message = moduleCall(S.Cheats, 'Cheats', 'resetAll')
+            if ok then
+                local worldOk, worldMessage = moduleCall(S.World, 'World', 'resetAll')
+                if not worldOk and S.World ~= nil then
+                    message = tostring(message or '') .. ' (' .. tostring(worldMessage or 'world reset incomplete') .. ')'
+                end
+                if S.CheatMenu ~= nil and type(S.CheatMenu.resetAll) == 'function' then
+                    pcall(S.CheatMenu.resetAll)
+                end
+                if S.SelfRevive ~= nil and type(S.SelfRevive.resetAll) == 'function' then
+                    pcall(S.SelfRevive.resetAll)
+                end
+            end
+            setResult(ok, message)
+            return
+        end
+        -- World: weather, time of day, props and world toggles.
+        if action == 'worldWeather' then
+            local ok, message = moduleCall(S.World, 'World', 'setWeather', tostring(value or ''))
+            setResult(ok, message)
+            return
+        end
+        if action == 'worldTime' then
+            local ok, message = moduleCall(S.World, 'World', 'setTimeOfDay', tostring(value or ''))
+            setResult(ok, message)
+            return
+        end
+        if action == 'worldReset' then
+            local ok, message = moduleCall(S.World, 'World', 'resetAtmosphere')
+            setResult(ok, message)
+            return
+        end
+        if action == 'worldToggle' then
+            local ok, message = moduleCall(S.World, 'World', 'toggle', tostring(value or ''))
+            setResult(ok, message)
+            return
+        end
+        if action == 'worldPropNav' then
+            local delta = tonumber(value)
+            if not delta then
+                setResult(false, 'Invalid prop step.')
+                return
+            end
+            local ok, message = moduleCall(S.World, 'World', 'propStep', delta)
+            setResult(ok, message)
+            return
+        end
+        if action == 'worldPropSpawn' then
+            local ok, message = moduleCall(S.World, 'World', 'propSpawnId', tostring(value or ''))
+            setResult(ok, message)
+            return
+        end
+        if action == 'worldPropSpawnSelected' then
+            local ok, message = moduleCall(S.World, 'World', 'propSpawnSelected')
+            setResult(ok, message)
+            return
+        end
+        if action == 'worldClearProps' then
+            local ok, message = moduleCall(S.World, 'World', 'clearProps')
+            setResult(ok, message)
+            return
+        end
+    end
+
+    local function scheduleAction(action, value)
+        local scheduled, scheduleError = pcall(function()
+            ExecuteInGameThread(function()
+                local ok, err = pcall(function()
+                    handleAction(action, value)
+                    if S.visible then renderMenu() end
+                end)
+                if not ok then
+                    reportError('action ' .. tostring(action), err)
+                    S.message = 'Menu action failed. See UE4SS.log.'
+                    S.messageIsError = true
+                    if S.visible then pcall(renderMenu) end
+                end
+            end)
+        end)
+        if not scheduled then reportError('schedule ' .. tostring(action), scheduleError) end
+    end
+
+    -- Slate mouse hit-testing on this UE 5.8 build does not deliver clicks to
+    -- the overlay's buttons, and UE4SS script hooks on Blueprint functions do
+    -- not fire under the 0.4.0.2 signature set. Route clicks ourselves: the
+    -- input callback is a native key binding, and the layout above records
+    -- each button's absolute viewport rectangle for hit-testing.
+    local function handleMouseClick()
+        if not S.visible or not S.lastScene then return end
+        if S.captureKey then
+            local target = S.captureTarget
+            S.captureKey = false
+            S.captureTarget = nil
+            if target == 'teleport' then
+                S.message = 'Teleport key change cancelled.'
+            elseif target == 'noclip' then
+                S.message = 'Noclip key change cancelled.'
+            elseif target == 'combat' then
+                S.message = 'Combat Noclip toggle key change cancelled.'
+            else
+                S.message = 'Key change cancelled.'
+            end
+            S.messageIsError = false
+            renderMenu()
+            return
+        end
+        local controller = localController()
+        if not U.valid(controller) then return end
+        local libraryClass = StaticFindObject('/Script/UMG.WidgetLayoutLibrary')
+        if not U.valid(libraryClass) then return end
+        local library = libraryClass:GetCDO()
+        local readOk, position = pcall(function()
+            return library:GetMousePositionOnViewport(controller)
+        end)
+        if not readOk or not position then return end
+        local mx, my = tonumber(position.X), tonumber(position.Y)
+        if not mx or not my then return end
+        local scene = S.lastScene
+        local dpi = tonumber(scene.dpiScale) or 1
+        local x, y = mx * dpi, my * dpi
+        local target
+        for index = #scene.hits, 1, -1 do
+            local hit = scene.hits[index]
+            if hit.kind == 'button' and x >= hit.x and x <= hit.x + hit.width
+                and y >= hit.y and y <= hit.y + hit.height then
+                target = hit
+                break
+            end
+        end
+        if not target then return end
+        if target.enabled ~= false then
+            handleAction(target.action, target.value)
+            if S.visible then renderMenu() end
+        end
+    end
+
+    renderer = CanvasView.new({
+        getController = localController,
+        layout = layout,
+        onAction = scheduleAction,
+        mousePanel = MousePanel,
+        getMenu = getMenuManager,
+        externalClicks = true,
+        zOrder = 9960,
+    })
+
+    -- Passive ESP overlay: a second CanvasView host that draws plain text labels
+    -- without MousePanel or hit targets. CanvasView.passive skips input widgets and
+    -- marks the host HitTestInvisible, so gameplay mouse-look/clicks are untouched.
+    local function espLayout(model, vp)
+        local vpW = math.max(1, tonumber(vp and vp.width) or 1920)
+        local vpH = math.max(1, tonumber(vp and vp.height) or 1080)
+        local scene = {
+            width = vpW,
+            height = vpH,
+            marginX = 0,
+            marginY = 0,
+            dpiScale = (vp and vp.dpiScale) or 1,
+            commands = {},
+            hits = {},
+        }
+        local entries = (type(model) == 'table' and type(model.entries) == 'table') and model.entries or {}
+        local placed = {}
+        local maxEntries = math.min(#entries, 64)
+        local fontSize, lineHeight = 12, 18
+        for index = 1, maxEntries do
+            local entry = entries[index]
+            if type(entry) == 'table' and type(entry.x) == 'number' and type(entry.y) == 'number'
+                and entry.x == entry.x and entry.y == entry.y then
+                local name = entry.name ~= nil and tostring(entry.name) or ''
+                if name == '' then name = 'Target' end
+                -- Aimbot returns world-unit (cm) distances; show meters.
+                local distance = tonumber(entry.distance)
+                local label = name
+                if distance and distance == distance then
+                    label = label .. '  ' .. tostring(math.floor(distance / 100)) .. 'm'
+                end
+                local width = math.min(vpW, math.max(36, #label * 7 + 12))
+                local color = (distance and distance > 0 and distance <= 1500) and '#F28B82' or '#E2B969'
+                local x = math.floor(entry.x)
+                local y = math.floor(entry.y)
+                x = math.max(2, math.min(vpW - width - 2, x))
+                y = math.max(2, math.min(vpH - lineHeight - 2, y))
+                -- Nudge overlapping labels down so names stay readable.
+                for _ = 1, 12 do
+                    local overlaps = false
+                    for _, box in ipairs(placed) do
+                        if x < box.x + box.width and x + width > box.x
+                            and y < box.y + lineHeight and y + lineHeight > box.y then
+                            overlaps = true
+                            break
+                        end
+                    end
+                    if not overlaps then break end
+                    y = y + lineHeight
+                    if y > vpH - lineHeight - 2 then
+                        y = vpH - lineHeight - 2
+                        break
+                    end
+                end
+                placed[#placed + 1] = { x = x, y = y, width = width }
+                scene.commands[#scene.commands + 1] = {
+                    kind = 'text', text = label, x = x, y = y, width = width, height = lineHeight,
+                    size = fontSize, color = color,
+                }
+            end
+        end
+        S.lastEspScene = scene
+        return scene
+    end
+
+    espRenderer = CanvasView.new({
+        getController = localController,
+        layout = espLayout,
+        passive = true,
+        zOrder = 9940,
+    })
+
+    local espShown = false
+    local function hideEspOverlay()
+        if espShown or espRenderer.attached then
+            local ok, err = pcall(function() espRenderer:render(nil) end)
+            if not ok then reportError('esp', err) end
+        end
+        espShown = false
+    end
+
+    local function updateEspOverlay()
+        local aimbot = S.Aimbot
+        if not S.enabled or aimbot == nil or type(aimbot.espEntries) ~= 'function' then
+            hideEspOverlay()
+            return
+        end
+        local stateOk, aimState = pcall(function()
+            return type(aimbot.state) == 'function' and aimbot.state() or nil
+        end)
+        local espOn = stateOk and type(aimState) == 'table' and type(aimState.toggles) == 'table'
+            and aimState.toggles.esp == true
+        if not espOn then
+            hideEspOverlay()
+            return
+        end
+        local viewport
+        local vpOk, vp = pcall(function() return espRenderer:viewport() end)
+        if vpOk and type(vp) == 'table' and tonumber(vp.width) and tonumber(vp.height)
+            and tonumber(vp.width) > 1 and tonumber(vp.height) > 1 then
+            viewport = vp
+        else
+            viewport = { width = 2560, height = 1440, dpiScale = 1 }
+        end
+        local entriesOk, entries = pcall(aimbot.espEntries, viewport)
+        if not entriesOk then
+            reportError('esp', entries)
+            hideEspOverlay()
+            return
+        end
+        if type(entries) ~= 'table' or #entries == 0 then
+            hideEspOverlay()
+            return
+        end
+        local ok, err = pcall(function() espRenderer:render({ entries = entries }) end)
+        if not ok then
+            reportError('esp', err)
+            espShown = false
+            local hideOk, hideErr = pcall(function() espRenderer:render(nil) end)
+            if not hideOk then reportError('esp', hideErr) end
+            return
+        end
+        espShown = true
+    end
+
+    -- Self Revive prompt overlay: passive CanvasView above the menu/ESP. It
+    -- shows a centered YES/NO prompt while a lethal hit is intercepted.
+    local function promptLayout(model, vp)
+        local vpW = math.max(1, tonumber(vp and vp.width) or 1920)
+        local vpH = math.max(1, tonumber(vp and vp.height) or 1080)
+        local boxW = math.min(680, math.max(340, vpW - 60))
+        local boxH = 210
+        local x = math.floor((vpW - boxW) / 2)
+        local y = math.floor(vpH * 0.30)
+        local scene = {
+            width = vpW,
+            height = vpH,
+            marginX = 0,
+            marginY = 0,
+            dpiScale = (vp and vp.dpiScale) or 1,
+            commands = {},
+            hits = {},
+        }
+        local c = scene.commands
+        local function bar(bx, by, bw, bh, color)
+            c[#c + 1] = { kind = 'bar', x = bx, y = by, width = bw, height = bh, fraction = 1, color = color }
+        end
+        local function text(value, tx, ty, tw, size, color, justify, wrap)
+            c[#c + 1] = { kind = 'text', text = value, x = tx, y = ty, width = tw, height = size * 1.7,
+                size = size, color = color, justification = justify or 0, wrap = wrap == true }
+        end
+        bar(x - 3, y - 3, boxW + 6, boxH + 6, '#B48B49')
+        bar(x, y, boxW, boxH, '#17141D')
+        bar(x, y, boxW, 3, '#E2B969')
+        bar(x, y + boxH - 3, boxW, 3, '#8C3B32')
+        text('SELF REVIVE', x + 20, y + 18, boxW - 40, 26, '#E2B969', 1)
+        text('YOU WOULD HAVE DIED', x + 20, y + 60, boxW - 40, 16, '#F4E7CA', 1)
+        text('[Y]  YES  -  Revive now (3 seconds protection)', x + 20, y + 96, boxW - 40, 15, '#7BC47F', 1)
+        text('[N]  NO  -  Stay dead', x + 20, y + 124, boxW - 40, 15, '#F28B82', 1)
+        local note
+        if model and model.solo and model.frozen then
+            note = 'Solo: time is frozen while this prompt is open.'
+        elseif model and model.solo then
+            note = 'Solo: press Y or N.'
+        else
+            note = 'Co-op: no time freeze - teammates can also revive you.'
+        end
+        text(note, x + 20, y + 162, boxW - 40, 12, '#BCB1A3', 1, true)
+        return scene
+    end
+
+    local promptRenderer = CanvasView.new({
+        getController = localController,
+        layout = promptLayout,
+        passive = true,
+        zOrder = 9975,
+    })
+    local promptShown = false
+    local function updateSelfRevivePrompt()
+        local mod = S.SelfRevive
+        local active = false
+        local promptState = nil
+        if mod ~= nil and type(mod.promptState) == 'function' then
+            local ok, value = pcall(mod.promptState)
+            if ok and type(value) == 'table' and value.active == true then
+                active = true
+                promptState = value
+            end
+        end
+        if not active then
+            if promptShown or promptRenderer.attached then
+                pcall(function() promptRenderer:render(nil) end)
+            end
+            promptShown = false
+            return
+        end
+        local ok, err = pcall(function() promptRenderer:render(promptState) end)
+        if not ok then
+            reportError('selfrevive-prompt', err)
+            promptShown = false
+            pcall(function() promptRenderer:render(nil) end)
+            return
+        end
+        promptShown = true
+    end
+    S.promptRenderer = promptRenderer
+
+    local function updateVisible()
+        if not S.visible then return end
+        refreshEconomy()
+        renderMenu()
+    end
+
+    local function bindMenuKey(code, label)
+        local ok, result = pcall(RegisterKeyBind, code, function()
+            ExecuteInGameThread(function()
+                local toggled, err = pcall(toggleMenu)
+                if not toggled then reportError('key ' .. label, err) end
+            end)
+        end)
+        if ok then log('menu key bound: ' .. label)
+        else log('could not bind key ' .. label .. ': ' .. tostring(result)) end
+    end
+
+    -- Rebindable Noclip (default N), Teleport-to-Look (default J) and Combat
+    -- Noclip toggle (default H) hotkeys. Chosen keys are stored in config.txt
+    -- next to the Scripts folder. Movement keys, R (boost), F8/Insert (menu)
+    -- and F9-F12 (UE4SS console/fullscreen/screenshot) are intentionally not
+    -- offered as bindings.
+    local NOCLIP_KEY_DEFAULT = 'N'
+    local TELEPORT_KEY_DEFAULT = 'J'
+    local COMBAT_KEY_DEFAULT = 'H'
+    local KEY_DEFS = {}
+    local function addKeyDef(id, label, vk, ue)
+        KEY_DEFS[#KEY_DEFS + 1] = { id = id, label = label, vk = vk, ue = ue }
+    end
+    for _, name in ipairs({ 'B', 'C', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P',
+        'Q', 'T', 'U', 'V', 'X', 'Y', 'Z' }) do
+        addKeyDef(name, name, string.byte(name), name)
+    end
+    for index = 1, 7 do addKeyDef('F' .. index, 'F' .. index, 0x6F + index, 'F' .. index) end
+    addKeyDef('DELETE', 'Delete', 0x2E, 'Delete')
+    addKeyDef('HOME', 'Home', 0x24, 'Home')
+    addKeyDef('END', 'End', 0x23, 'End')
+    addKeyDef('PAGEUP', 'Page Up', 0x21, 'PageUp')
+    addKeyDef('PAGEDOWN', 'Page Down', 0x22, 'PageDown')
+    local keyById = {}
+    for _, def in ipairs(KEY_DEFS) do keyById[def.id] = def end
+
+    local modRoot = scriptDir:match('^(.*)/') or scriptDir
+    local configPath = modRoot .. '/config.txt'
+    local function readNoclipConfig()
+        local handle = io and io.open and io.open(configPath, 'r')
+        if not handle then return nil end
+        local content = handle:read('*a')
+        handle:close()
+        if type(content) ~= 'string' then return nil end
+        return content:match('noclipKey%s*=%s*([%w_]+)'),
+            content:match('noclipSpeed%s*=%s*([%d%.]+)'),
+            content:match('teleportKey%s*=%s*([%w_]+)'),
+            content:match('combatKey%s*=%s*([%w_]+)')
+    end
+    writeNoclipConfig = function()
+        local handle = io and io.open and io.open(configPath, 'w')
+        if not handle then return false end
+        handle:write('# Outlaw Menu settings\n')
+        handle:write('noclipKey=' .. tostring(S.noclipKey and S.noclipKey.id or NOCLIP_KEY_DEFAULT) .. '\n')
+        handle:write('noclipSpeed=' .. tostring(S.noclipSpeed or Noclip.getSpeedMultiplier()) .. '\n')
+        handle:write('teleportKey=' .. tostring(S.teleportKey and S.teleportKey.id or TELEPORT_KEY_DEFAULT) .. '\n')
+        handle:write('combatKey=' .. tostring(S.combatKey and S.combatKey.id or COMBAT_KEY_DEFAULT) .. '\n')
+        handle:close()
+        return true
+    end
+
+    local function pickTeleportDefault(avoidId)
+        for _, id in ipairs({ 'J', 'K', 'L', 'B', 'H', 'O', 'P', 'U', 'Z' }) do
+            if keyById[id] and id ~= avoidId then return keyById[id] end
+        end
+        return keyById[TELEPORT_KEY_DEFAULT]
+    end
+    local function pickCombatDefault(used)
+        for _, id in ipairs({ 'H', 'K', 'L', 'O', 'P', 'U', 'Z', 'G', 'M', 'T' }) do
+            if keyById[id] and not used[id] then return keyById[id] end
+        end
+        return keyById[COMBAT_KEY_DEFAULT]
+    end
+
+    local savedKeyId, savedSpeedId, savedTeleportKeyId, savedCombatKeyId = readNoclipConfig()
+    local savedKey = savedKeyId and keyById[savedKeyId] or nil
+    S.noclipKey = savedKey or keyById[NOCLIP_KEY_DEFAULT]
+    local savedTeleportKey = savedTeleportKeyId and keyById[savedTeleportKeyId] or nil
+    if savedTeleportKey and S.noclipKey and savedTeleportKey.id == S.noclipKey.id then
+        log('teleport key in config.txt conflicts with noclip key; using default')
+        savedTeleportKey = nil
+    end
+    S.teleportKey = savedTeleportKey or pickTeleportDefault(S.noclipKey and S.noclipKey.id)
+    local speedOk = false
+    if savedSpeedId ~= nil then
+        speedOk = Noclip.setSpeedMultiplier(tonumber(savedSpeedId))
+    end
+    if not speedOk then Noclip.setSpeedMultiplier(Noclip.DEFAULT_SPEED_MULTIPLIER) end
+    S.noclipSpeed = Noclip.getSpeedMultiplier()
+    if speedOk then
+        log(string.format('noclip speed preset: %.0fx (from config.txt)', S.noclipSpeed))
+    else
+        log(string.format('noclip speed preset: %.0fx (default)', S.noclipSpeed))
+    end
+
+    local hotkeyUsed = {}
+    if S.noclipKey then hotkeyUsed[S.noclipKey.id] = true end
+    if S.teleportKey then hotkeyUsed[S.teleportKey.id] = true end
+    local savedCombatKey = savedCombatKeyId and keyById[savedCombatKeyId] or nil
+    if savedCombatKey and hotkeyUsed[savedCombatKey.id] then
+        log('combat key in config.txt conflicts with another hotkey; using default')
+        savedCombatKey = nil
+    end
+    S.combatKey = savedCombatKey or pickCombatDefault(hotkeyUsed)
+    if hotkeyUsed[S.combatKey.id] then S.combatKey = pickCombatDefault(hotkeyUsed) end
+    hotkeyUsed[S.combatKey.id] = true
+
+    local keyBindOk = {}
+    local function rejectKey(def, message)
+        S.message = 'That key is already used for ' .. message .. '. Pick another.'
+        S.messageIsError = true
+        if S.visible then renderMenu() end
+        return false
+    end
+    local function setNoclipKey(def)
+        if S.teleportKey and def.id == S.teleportKey.id then
+            rejectKey(def, 'Teleport-to-Look')
+            return
+        end
+        if S.combatKey and def.id == S.combatKey.id then
+            rejectKey(def, 'Combat Noclip toggle')
+            return
+        end
+        S.noclipKey = def
+        S.captureKey = false
+        S.captureTarget = nil
+        local saved = writeNoclipConfig()
+        S.message = 'Noclip key set to ' .. def.label
+            .. (saved and '. Saved.' or ' for this session (config.txt not writable).')
+        S.messageIsError = not saved
+        log('noclip hotkey set to ' .. def.label .. (saved and '' or ' (config write failed)'))
+        if S.visible then renderMenu() end
+    end
+    local function setTeleportKey(def)
+        if S.noclipKey and def.id == S.noclipKey.id then
+            rejectKey(def, 'Noclip')
+            return
+        end
+        if S.combatKey and def.id == S.combatKey.id then
+            rejectKey(def, 'Combat Noclip toggle')
+            return
+        end
+        S.teleportKey = def
+        S.captureKey = false
+        S.captureTarget = nil
+        local saved = writeNoclipConfig()
+        S.message = 'Teleport key set to ' .. def.label
+            .. (saved and '. Saved.' or ' for this session (config.txt not writable).')
+        S.messageIsError = not saved
+        log('teleport hotkey set to ' .. def.label .. (saved and '' or ' (config write failed)'))
+        if S.visible then renderMenu() end
+    end
+    local function setCombatToggleKey(def)
+        if S.noclipKey and def.id == S.noclipKey.id then
+            rejectKey(def, 'Noclip')
+            return
+        end
+        if S.teleportKey and def.id == S.teleportKey.id then
+            rejectKey(def, 'Teleport-to-Look')
+            return
+        end
+        S.combatKey = def
+        S.captureKey = false
+        S.captureTarget = nil
+        local saved = writeNoclipConfig()
+        S.message = 'Combat Noclip toggle key set to ' .. def.label
+            .. (saved and '. Saved.' or ' for this session (config.txt not writable).')
+        S.messageIsError = not saved
+        log('combat noclip hotkey set to ' .. def.label .. (saved and '' or ' (config write failed)'))
+        if S.visible then renderMenu() end
+    end
+    local function toggleNoclipHotkey()
+        ExecuteInGameThread(function()
+            if S.captureKey then return end
+            local ok, err = pcall(function()
+                handleAction('toggleNoclip')
+                if S.visible then renderMenu() end
+            end)
+            if not ok then reportError('noclip key', err) end
+        end)
+    end
+    local function toggleCombatHotkey()
+        ExecuteInGameThread(function()
+            if S.captureKey then return end
+            local ok, err = pcall(function()
+                handleAction('toggleNoclipCombat')
+                if S.visible then renderMenu() end
+            end)
+            if not ok then reportError('combat noclip key', err) end
+        end)
+    end
+    local function triggerTeleportHotkey()
+        ExecuteInGameThread(function()
+            if S.captureKey then return end
+            local ok, err = pcall(function()
+                local teleOk, message = moduleCall(S.Teleport, 'Teleport', 'teleportToLook')
+                S.message = tostring(message or '')
+                S.messageIsError = not teleOk
+                if S.visible then renderMenu() end
+            end)
+            if not ok then reportError('teleport key', err) end
+        end)
+    end
+    local function onCandidateKey(def)
+        if S.captureKey then
+            ExecuteInGameThread(function()
+                if not S.captureKey then return end
+                local target = S.captureTarget
+                if target == 'teleport' then
+                    setTeleportKey(def)
+                elseif target == 'noclip' then
+                    setNoclipKey(def)
+                elseif target == 'combat' then
+                    setCombatToggleKey(def)
+                else
+                    setNoclipKey(def)
+                end
+            end)
+            return
+        end
+        local revive = S.SelfRevive
+        if revive ~= nil and type(revive.hasPrompt) == 'function' and revive.hasPrompt() then
+            ExecuteInGameThread(function()
+                if not revive.hasPrompt() then return end
+                local ok, err = false, nil
+                if def.id == 'Y' then
+                    ok, err = pcall(revive.confirm)
+                elseif def.id == 'N' then
+                    ok, err = pcall(revive.decline)
+                else
+                    return
+                end
+                if not ok then reportError('selfrevive-key', err) end
+                if S.visible then renderMenu() end
+            end)
+            return
+        end
+        if S.teleportKey and S.teleportKey.id == def.id then
+            triggerTeleportHotkey()
+            return
+        end
+        if S.noclipKey and S.noclipKey.id == def.id then
+            toggleNoclipHotkey()
+            return
+        end
+        if S.combatKey and S.combatKey.id == def.id then toggleCombatHotkey() end
+    end
+    for _, candidate in ipairs(KEY_DEFS) do
+        local def = candidate
+        local ok, result = pcall(RegisterKeyBind, def.vk, function() onCandidateKey(def) end)
+        keyBindOk[def.id] = ok
+        if not ok then log('could not register candidate key ' .. def.label .. ': ' .. tostring(result)) end
+    end
+    S.noclipKeyBindOk = keyBindOk
+    S.teleportKeyBindOk = keyBindOk
+    S.combatKeyBindOk = keyBindOk
+    log('noclip hotkey: ' .. S.noclipKey.label .. ((savedKey and savedKey.id == S.noclipKey.id) and ' (from config.txt)' or ' (default)')
+        .. (keyBindOk[S.noclipKey.id] and '' or ' (binding failed)'))
+    log('teleport hotkey: ' .. S.teleportKey.label
+        .. ((savedTeleportKey and savedTeleportKey.id == S.teleportKey.id) and ' (from config.txt)' or ' (default)')
+        .. (keyBindOk[S.teleportKey.id] and '' or ' (binding failed)'))
+    log('combat noclip hotkey: ' .. S.combatKey.label
+        .. ((savedCombatKey and savedCombatKey.id == S.combatKey.id) and ' (from config.txt)' or ' (default)')
+        .. (keyBindOk[S.combatKey.id] and '' or ' (binding failed)'))
+
+    bindMenuKey(0x2D, 'Insert')
+    bindMenuKey(0x77, 'F8')
+    do
+        local ok, result = pcall(RegisterKeyBind, Key.LEFT_MOUSE_BUTTON, function()
+            ExecuteInGameThread(function()
+                local clicked, err = pcall(handleMouseClick)
+                if not clicked then reportError('click', err) end
+            end)
+        end)
+        if ok then
+            log('mouse click routing bound')
+        else
+            log('could not bind mouse click routing: ' .. tostring(result))
+        end
+    end
+
+    LoopInGameThreadWithDelay(250, function()
+        if not S.enabled then return end
+        local ok, err = pcall(updateVisible)
+        if not ok then reportError('update', err) end
+    end)
+    LoopInGameThreadWithDelay(50, function()
+        if not S.enabled then return end
+        local ok, err = pcall(Noclip.updateBoost)
+        if not ok then reportError('boost', err) end
+    end)
+    -- Self Revive: intercepts lethal/ghost state, freezes solo time while the
+    -- Y/N prompt is open, revives with 3 s protection, and updates the prompt overlay.
+    LoopInGameThreadWithDelay(50, function()
+        if not S.enabled then return end
+        local revive = S.SelfRevive
+        if revive ~= nil and type(revive.tick) == 'function' then
+            local ok, err = pcall(revive.tick)
+            if not ok then reportError('selfrevive', err) end
+        end
+        local okPrompt, promptErr = pcall(updateSelfRevivePrompt)
+        if not okPrompt then reportError('selfrevive-prompt', promptErr) end
+    end)
+    -- Combat noclip runtime: maintains Flying mode, camera-look flight
+    -- (smoothed 3D velocity, W follows look pitch/yaw), speed preset and R boost.
+    -- Driven once per rendered frame via the engine-tick frame loop so the real
+    -- character moves every frame, the same cadence as free-camera Noclip; the
+    -- old 16 ms wall-clock timer skipped frames above ~62 FPS and snapped the
+    -- character forward in bursts. Falls back to the 16 ms loop when this UE4SS
+    -- build has no frame-based delayed actions.
+    local function updateCombatNoclip()
+        if not S.enabled then return end
+        local ok, err = pcall(Noclip.updateCombat)
+        if not ok then reportError('combat-noclip', err) end
+    end
+    local combatFrameLoop = false
+    local engineTickFlag = rawget(_G, 'EngineTickAvailable')
+    if type(LoopInGameThreadAfterFrames) == 'function' and engineTickFlag ~= false then
+        local ok, handle = pcall(LoopInGameThreadAfterFrames, 1, updateCombatNoclip)
+        if ok and handle ~= nil then
+            combatFrameLoop = true
+        else
+            log('per-frame combat noclip loop unavailable (' .. tostring(handle) .. '); using 16 ms loop')
+        end
+    end
+    if type(Noclip.setFrameLoop) == 'function' then pcall(Noclip.setFrameLoop, combatFrameLoop) end
+    if combatFrameLoop then
+        log('combat noclip driver: per-frame engine tick loop')
+    else
+        LoopInGameThreadWithDelay(16, updateCombatNoclip)
+        log('combat noclip driver: 16 ms fallback loop')
+    end
+    -- Fast re-apply for values the game resets every frame (FOV / player time
+    -- dilation). The game eases CineCamera.FieldOfView ~20% back toward 110
+    -- every tick, so re-apply close to frame rate while FOV/slow-motion is active.
+    LoopInGameThreadWithDelay(16, function()
+        if not S.enabled then return end
+        local cheats = S.Cheats
+        if cheats == nil or type(cheats.fastTick) ~= 'function' then return end
+        local ok, err = pcall(cheats.fastTick)
+        if not ok then reportError('cheats-fast-tick', err) end
+    end)
+    LoopInGameThreadWithDelay(150, function()
+        if not S.enabled then return end
+        local world = S.World
+        if world == nil or type(world.tick) ~= 'function' then return end
+        local ok, err = pcall(world.tick)
+        if not ok then reportError('world-tick', err) end
+    end)
+    -- Feature runtime loops run while the menu is closed as well. Each one is
+    -- pcall-guarded and reports errors through the throttled reportError.
+    LoopInGameThreadWithDelay(150, function()
+        if not S.enabled then return end
+        local cheats = S.Cheats
+        if cheats == nil or type(cheats.tick) ~= 'function' then return end
+        local ok, err = pcall(cheats.tick)
+        if not ok then reportError('cheats-tick', err) end
+    end)
+    LoopInGameThreadWithDelay(50, function()
+        if not S.enabled then return end
+        local aimbot = S.Aimbot
+        if aimbot == nil or type(aimbot.tick) ~= 'function' then return end
+        local ok, err = pcall(aimbot.tick, S.visible == true or S.captureKey == true)
+        if not ok then reportError('aimbot-tick', err) end
+    end)
+    LoopInGameThreadWithDelay(100, function()
+        if not S.enabled then
+            hideEspOverlay()
+            return
+        end
+        updateEspOverlay()
+    end)
+
+    S.toggle = toggleMenu
+    S.openMenu = openMenu
+    S.closeMenu = closeMenu
+    S.action = handleAction
+    S.refreshEconomy = refreshEconomy
+    S.renderMenu = renderMenu
+    S.renderer = renderer
+    S.espRenderer = espRenderer
+    S.log = log
+    S.diagnose = diagnose
+
+    local devPath = scriptDir .. '/DevTest.lua'
+    local devFile = io and io.open and io.open(devPath, 'r')
+    if devFile then
+        devFile:close()
+        local chunk, loadError = loadfile(devPath)
+        if not chunk then
+            log('DevTest could not load: ' .. tostring(loadError))
+        else
+            local ok, devError = pcall(chunk, S)
+            if not ok then log('DevTest failed: ' .. tostring(devError)) end
+        end
+    end
+
+    log(MOD_NAME .. ' v' .. VERSION .. ' loaded. Insert or F8 opens the menu.')
+    log(MOD_NAME .. ' v' .. VERSION .. ' loaded: 12 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.')
+end
+
+local ok, err = xpcall(start, traceback)
+if not ok then
+    S.startupError = tostring(err)
+    print('[OutlawMenu] failed to start: ' .. tostring(err) .. '\n')
+end
+return S
