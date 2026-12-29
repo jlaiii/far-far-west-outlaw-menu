@@ -1,9 +1,10 @@
-tools/
 research/
 backups/
 vendor/
 release/
 nexus-upload/
+tools/*
+!tools/DevTest.lua
 *.log
 *.dmp
 config.txt

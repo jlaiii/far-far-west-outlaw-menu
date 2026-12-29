@@ -9,6 +9,7 @@ An in-game tabbed mod menu for **Far Far West** with Gold/Souls and resource pre
 - **Type:** UE4SS Lua mod
 - **Loader used for testing:** UE4SS v3.0.1-1183 with the Far Far West 0.4.0.2 signature set
 - **Downloads:** [GitHub Releases v0.5.7](https://github.com/jlaiii/far-far-west-outlaw-menu/releases/tag/v0.5.7) · [Nexus Mods](https://www.nexusmods.com/farfarwest/mods/153)
+- **Source and developer guides:** [GitHub](https://github.com/jlaiii/far-far-west-outlaw-menu) — AI agents start with `AGENTS.md`; humans with `docs/DEVELOPING.md`
 
 > Use it in **offline games or your own hosted session**. All changes are client-side; do not use them to disrupt other players' games. Back up your saves first.
 
@@ -464,6 +465,18 @@ Back up `%LOCALAPPDATA%\FarFarWest\Saved\SaveGames` before changing values. The 
 | `screenshots/noclip-freecam.jpg` | Noclip freecam view (v0.1.0) |
 
 All 12 `tab-*.jpg` screenshots were re-captured live at 2560×1440 from the v0.5.6 build. In v0.5.7 only the **MISSION** tab changed (new Mission Item Drop Loop panel), so `tab-mission.jpg` was re-captured from the clean v0.5.7 build; the other 11 tab screenshots remain valid because the menu header shows only the game build (`FAR FAR WEST 0.4.0.2`) and no mod version, and the SETTINGS footer no longer shows a version either. Tab screenshots only need refreshing when the menu layout or text actually changes. `selfrevive-prompt.jpg` is from the v0.5.0 Self Revive live test (feature unchanged). Older feature screenshots from earlier versions remain for preserved features.
+
+## Developing, forking and AI agents
+
+The source code is the `OutlawMenu/` folder in this repository (plain Lua 5.4, no build step, MIT licensed). The release archives also include it under `ue4ss/Mods/OutlawMenu/`.
+
+- **[AGENTS.md](AGENTS.md)** — start here if you are an AI coding agent (or want to point one at this repo): repository map, hard rules, and the fast path for adding or debugging a feature.
+- **[docs/DEVELOPING.md](docs/DEVELOPING.md)** — architecture, the module contract, a step-by-step guide to adding a feature with `DropLoop.lua` as the worked example, conventions and pitfalls.
+- **[docs/TESTING.md](docs/TESTING.md)** — how to install a dev copy, drive the game with the bundled `tools/DevTest.lua` command helper, read `UE4SS.log` and clean up.
+- **[How each feature works](#how-each-feature-works)** (above) — the game classes, fields and functions behind every feature, and what was verified live.
+- **`tools/DevTest.lua`** — development-only test helper. Never include it in a release archive.
+
+To modify the mod: copy `OutlawMenu/` into `ue4ss/Mods/OutlawMenu/` (see `docs/TESTING.md`), edit a script, restart the game and check `UE4SS.log`. Bug reports, forks and pull requests are welcome on GitHub.
 
 ## Credits and licenses
 

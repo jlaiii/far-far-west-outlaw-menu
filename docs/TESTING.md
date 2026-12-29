@@ -1,0 +1,227 @@
+# Testing and debugging live
+
+Outlaw Menu has no automated test suite: every behaviour is verified in the
+running game. This page explains how to set up a development copy, drive it
+from a script with `tools/DevTest.lua`, read the log, and clean up afterwards.
+
+## 1. What you need
+
+- **Far Far West 0.4.0.2** (Steam AppID `3124540`, build 27610343, UE 5.8.4).
+  Other game versions are untested - class names, RPCs and fields used by the
+  mod are tied to this build.
+- **UE4SS v3.0.1-1183** with the 0.4.0.2 settings and signatures. The easiest
+  source is the `OutlawMenu-vX.Y.Z-WithUE4SS.zip` release archive: it contains
+  `dwmapi.dll`, `ue4ss\` (UE4SS core, `UE4SS-settings.ini`, signatures) and
+  `ue4ss\Mods\OutlawMenu\`.
+- The development helper `tools/DevTest.lua` from this repository.
+
+Paths below use `<Win64>` for the game's binary folder, typically
+
+```
+<Steam>\steamapps\common\FarFarWest\FarFarWest\Binaries\Win64
+```
+
+(the folder that contains `FarFarWest-Win64-Shipping.exe`).
+
+## 2. Development install
+
+```
+<Win64>\ue4ss\Mods\OutlawMenu\Scripts\*.lua        the mod (OutlawMenu/Scripts/ in this repo)
+<Win64>\ue4ss\Mods\OutlawMenu\Scripts\DevTest.lua  copy of tools/DevTest.lua  (dev only!)
+<Win64>\ue4ss\Mods\OutlawMenu\enabled.txt          enables the mod in UE4SS
+<Win64>\ue4ss\Mods\OutlawMenu\test-command.txt     command file DevTest polls (you create/overwrite it)
+<Win64>\ue4ss\Mods\OutlawMenu\config.txt           optional settings written by SETTINGS (keys, noclip speed)
+<Win64>\ue4ss\UE4SS.log                            the log
+```
+
+`main.lua` only loads `DevTest.lua` if the file exists next to it, so a
+normal install never runs it. To update after editing, copy your changed
+`.lua` files into `Scripts\` and restart the game.
+
+DevTest is a development tool: **never copy it into a release archive** and
+remove it (with `test-command.txt` and any test `config.txt`) before you take
+a "clean" verification run.
+
+## 3. Launching and getting into a session
+
+1. Back up your saves first if you are going to use anything that writes
+   progress or resources: `%LOCALAPPDATA%\FarFarWest\Saved\SaveGames`.
+2. Start the game (for example `Start-Process 'steam://rungameid/3124540'`).
+3. On the title screen: accept the notice/OK prompt, choose **CREATE
+   SESSION**, then **OFFLINE/LAN**. After loading you are in the saloon
+   (`BP_Player_Lobby_C` pawn).
+4. With DevTest installed the menu opens by itself once the player pawn
+   exists (`DevTest auto-opened the menu in ...` in the log). Otherwise press
+   **Insert** or **F8**. Keyboard and mouse input only reach the game while
+   its window is focused.
+5. **To test mission-only features** start a mission from the saloon.
+   `callfn:BP_Player_Lobby_C:F_StartMissionPreparation` (DevTest) opens the
+   mission selection; pick a marker and start the mission (the game loads the
+   map for roughly 30-45 s). `cheatmenu:returnToLobby` goes back to the
+   saloon. Mission-only features include the Drop Loop, the built-in mission
+   controls and Joker spawning; permanent resource edits are saloon-only.
+
+## 4. Driving DevTest
+
+DevTest polls `test-command.txt` every **400 ms**. Write a single command
+into the file (overwrite it; no newline needed). Every command is logged as
+
+```
+[OutlawMenu] DevTest command: <command>
+```
+
+followed by its result lines. Notes:
+
+- Leave **more than ~500 ms** between two writes; a command overwritten before
+  the poll is missed.
+- **Identical consecutive text is ignored** (so re-writing the same command
+  does nothing). Interleave another command - `speed` is a cheap no-op - or
+  vary the command (for example `dropadjust:amount:0`).
+- `DevTest unknown command: ...` means the text did not match any branch in
+  `runCommand` at the bottom of `tools/DevTest.lua`.
+
+From PowerShell:
+
+```powershell
+$mod = '<Win64>\ue4ss\Mods\OutlawMenu'
+Set-Content -LiteralPath "$mod\test-command.txt" -Value 'open' -NoNewline
+Start-Sleep -Milliseconds 700
+Set-Content -LiteralPath "$mod\test-command.txt" -Value 'state' -NoNewline
+Start-Sleep -Milliseconds 700
+Select-String -Path '<Win64>\ue4ss\UE4SS.log' -Pattern 'DevTest command:|DevTest |\[DropLoop\]' |
+    Select-Object -Last 40 | ForEach-Object { $_.Line }
+```
+
+DevTest commands that mirror menu buttons call the same action path as a
+real click (`runAfterAction` -> `S.action(...)`), log `DevTest <label>
+ok=true|false message=<menu status>` and re-render the menu.
+
+### Command reference
+
+Core / state
+
+| Command | Effect |
+| --- | --- |
+| `open` / `close` | Show/hide the menu. |
+| `tab:<id>` | Switch tab: `resources`, `progress`, `jokers`, `combat`, `aimbot`, `movement`, `character`, `world`, `mission`, `props`, `teleport`, `settings`. |
+| `state` | Dump menu, noclip/combat noclip, cheats, progress, jokers, aimbot, world, teleport, self revive state (large; the main verification tool). |
+| `read` | Log current Gold/Souls. |
+| `invdump` / `invrefresh` | Dump the runtime inventory rows / call the game's inventory-cache and HUD refresh. |
+| `diagnose`, `uiinfo`, `hudtext`, `pawninfo`, `pcinfo`, `playerstats`, `fintype:` | UI, HUD, pawn, controller and class diagnostics. |
+
+Economy and progress
+
+| Command | Effect |
+| --- | --- |
+| `presetGold:<n>` / `presetSouls:<n>` | Apply a Gold/Souls preset through the menu action path. |
+| `resource:<id>:<set\|add>:<amount>` | Edit a resource (`blueprints`, `questTokens`, `xpTickets`, `fishcoins`, `jingleBells`). |
+| `progress:<id>` | Progress action (`maxHero`, `maxWeapon`, `weaponXp1000`, `weaponXp10000`, `maxAllWeapons`, `maxAllMagic`, `statPoints1`, `statPoints10`, `jokerSlots1`, `jokerSlotsMax`). |
+| `devsetrow:<key>:<amount>` | Diagnostic direct row write/append (use only to restore originals). |
+
+Combat, movement, aim
+
+| Command | Effect |
+| --- | --- |
+| `cheat:<id>` | Toggle a cheat: `god`, `infiniteDash`, `noReload`, `infiniteAmmo`, `noRecoil`, `rapidFire`, `noSpellCd`, `freezeAi`, `thirdPerson`, `stats60`, `lowGravity`, `youNormalSpeed`. (Self Revive is its own `selfrevive` command.) |
+| `cheatact:<id>` | One-shot action (`refillAmmo`, `resetSpellCd`, `killAll`, `heal`, `revealMap`, ...). |
+| `cheatadj:<key>:<delta>` / `cheatreset:<key>` | Adjust/reset a value (`runSpeed`, `jump`, `size`, `slowMotion`, plus `thirdPersonDistance`, `damage`, `fov`). |
+| `resetcheats` | Run the RESET ALL CHEATS action (all modules' `resetAll`). |
+| `rapidstate`, `ammostate`, `combatstate` | Dump Rapid Fire, Infinite Ammo, Combat Noclip diagnostics. |
+| `noclip`, `noclipspeed:<n>`, `noclipcombat`, `speed` | Noclip toggles/speed preset; `speed` logs the freecam MoveSpeed (also the no-op interleave command). |
+| `combatup:true\|false`, `combatdown:true\|false`, `combatfwd:...`, `combatback:...`, `combatleft:...`, `combatright:...` | Force Combat Noclip movement inputs (set them back to `false` after testing). |
+| `aimtoggle:<id>`, `aimcycle:<key>`, `aimadj:<key>:<delta>`, `aimreset`, `espstate` | Aim assist / ESP toggles, modes, adjustments, reset and ESP state dump. |
+
+World, mission, teleport, Jokers, props
+
+| Command | Effect |
+| --- | --- |
+| `worldtime:<day\|dusk\|night\|default>`, `worldweather:<normal\|rain\|storm\|fog\|clear>`, `worldreset` | Sky / weather presets and restore. |
+| `worldtoggle:<giantHeads\|rainbowTrail>` | World toggles. |
+| `propnav:<n>`, `propspawn`, `propspawn:<id>`, `propclear` | Props selector / spawn / clear. |
+| `cheatmenu:<fn>` | Built-in cheat action: `finishObjective`, `callExtraction`, `spawnBoss`, `spawnModifier`, `addUranium`, `addDisturbance`, `endGameWin`, `returnToLobby`, `startStorm`, `stopStorm`, `revealMap`, `unlockAllChallenges`, `unlockAllDifficulties`. |
+| `teleportlook`, `teleportobj`, `teleportboss`, `rebindteleport`, `rebindnoclip`, `rebindcombat` | Teleport actions and key-rebind UI actions. |
+| `jokerstep:<n>`, `jokermode`, `jokerspawn` | Browse Jokers, cycle DIRECT/GROUND, spawn selected (mission only). |
+| `selfrevive`, `selfreviveyes`, `selfreviveno` | Self Revive toggle and YES/NO on the active prompt. `callfn:BP_Player_C:F_RequestDeath_Client` in a mission triggers the ghost window. |
+
+Drop loop (v0.5.7)
+
+| Command | Effect |
+| --- | --- |
+| `dropstate` | Dump `active`, `inMission`, `interval`, `amount`, `dropped`, per-item counts, `failed`, `tracked`, `pulled`, `reason`, selected items. |
+| `droponce` | Drop one batch now through `DropLoop.dropOnce()`. |
+| `dropadjust:<interval\|amount>:<delta>` | Adjust a setting through `DropLoop.adjust`. |
+
+The Drop Loop's menu actions (`dropLoopToggle`, `dropItemToggle`,
+`dropAmountPreset`) are exercised with real foreground clicks on the MISSION
+tab; add `runAfterAction('drop...', 'dropLoopToggle', nil)` branches to
+DevTest if you want scriptable toggles.
+
+Generic reflection / probing (no code changes needed)
+
+| Command | Effect |
+| --- | --- |
+| `findclass:<substr>` / `classes:<keyword>` | Find loaded classes by name. |
+| `classinfo:<Class[:kw]>` | List properties/functions of a class (optionally filtered by keywords). |
+| `instinfo:<Class[:kw]\|prop\|prop>` | Dump a live instance: fields, nested paths, functions. |
+| `cdoinfo:<Class[:kw]>` | Dump a class-default object (static defaults). |
+| `actors:<substr>` | List actors in the world whose name contains the text. |
+| `fnparams:<kind>:<fn>` | List the parameters of a reflected function. `<kind>`: `gs` (BP_GameState_C), `ps` (BP_PlayerState_C), `pc` (player controller), `gi` (game instance), `menu` (BP_Manager_Menu_C), `stats`, `lobbylive`. |
+| `callfn:<Class>:<Fn>[:args]` | Call a reflected function on a live instance (see `parseCallArgs` for argument syntax). |
+| `arradump:<path>`, `setprop:<path>=<value>` | Dump an array property / set a property value on a live object. |
+| `spawnprop:<classpath>:<dist>`, `spawnpropserver:<classpath>:<dist>`, `destroyprops`, `destroyclass:<name>` | Prop/actor spawning probes. |
+| `trigger:<buttonId>`, `click:<buttonId>`, `clickraw:<buttonId>` | Legacy mouse-panel trigger probes. Outlaw Menu routes its own clicks from the left-mouse key binding, so these do **not** fire Outlaw Menu buttons - use `runAfterAction` commands or real foreground clicks. |
+
+`tools/DevTest.lua` also contains older probe commands (`v04*`, `v06*`,
+`camwatch`, `pcminfo`, ...) kept from development rounds; they are harmless
+diagnostics.
+
+## 5. Reading the log
+
+`<Win64>\ue4ss\UE4SS.log` is the primary verification channel. Useful
+patterns:
+
+- `OutlawMenu` - everything this mod prints (`print` from `U.log`).
+- `DevTest command:` - each command DevTest received.
+- `[DropLoop]`, `[Cheats]`, `[Noclip]`, `[Aimbot]` - module log tags.
+- `ERROR [` - throttled error reports from `reportError(key, err)`;
+  the first line after startup problems is usually `outlaw menu failed to
+  start` or `optional module <Name> unavailable`.
+- `Outlaw Menu v0.5.7 loaded:` - startup banner (two lines at startup: a
+  short "Insert or F8 opens the menu" line and the capability summary).
+
+Example filter:
+
+```powershell
+$log = '<Win64>\ue4ss\UE4SS.log'
+Select-String -Path $log -Pattern 'OutlawMenu\]|\[Cheats\]|\[Aimbot\]|\[DropLoop\]|\[Noclip\]' |
+    Select-Object -Last 120 | ForEach-Object { $_.Line }
+```
+
+## 6. Saving evidence, cleaning up
+
+1. Record what you ran and what the log showed in `TEST-EVIDENCE.md` (results
+   table plus the key log lines), including what was **not** tested.
+2. Restore saves you backed up, or put original values back through the mod.
+3. Remove the development files from the live mod folder:
+
+   ```powershell
+   $mod = '<Win64>\ue4ss\Mods\OutlawMenu'
+   Remove-Item -LiteralPath "$mod\Scripts\DevTest.lua","$mod\test-command.txt","$mod\config.txt" -ErrorAction SilentlyContinue
+   ```
+
+4. Restore the clean release scripts (or re-run the installer) and confirm a
+   clean start: the log should contain `Outlaw Menu v... loaded`, no
+   `DevTest` lines, and no `[OutlawMenu] ERROR`.
+5. A release archive must not contain `DevTest.lua`, `test-command.txt`,
+   `config.txt`, logs or crash dumps.
+
+## 7. Known testing limits
+
+- Verified mostly in solo Offline/LAN sessions (saloon `L_Lobby` plus
+  Woodlands / Canyon missions). Co-op behaviour (for example the Self Revive
+  no-freeze path) is untested.
+- The Drop Loop was stress-checked at 50 pickups/s (amount 5 x all three at
+  0.30 s) and 30/s (amount 1 x all three at 0.10 s); the maximum setting
+  (amount 10 x all three at 0.10 s) was not stress-tested.
+- Some values are only observable through game fields/HUD read-backs (there
+  is no screenshot-based regression test); record the fields you checked.
