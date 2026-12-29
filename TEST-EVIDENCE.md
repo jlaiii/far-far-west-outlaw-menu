@@ -14,7 +14,8 @@
 | Toast auto-hide | **Pass** — log `13:00:24.165 startup toast hidden after 15 s`; screenshot `%TEMP%\ffw-v0522-hidden.png` on main menu shows no toast remaining. |
 | ABOUT version | **Pass** — opened menu on `tab:about`; screenshot `%TEMP%\ffw-v0522-about.png` shows `Version 0.5.22` under `OUTLAW MENU` with all text fitting the panel. |
 | Not live-tested | Boot-to-saloon transition while toast is within its 15 s window; non-16:9 aspect ratios. |
-| GitHub Release `v0.5.22` | Pending release build/publish. |
+| Clean install | **Pass** — live `OutlawMenu` folder cleaned to v0.5.22 (18 scripts, no `DevTest.lua`, `test-command.txt` or `config.txt`; script bytes match workspace). Restarted game at 13:02:26: `noclip hotkey: N (default)`, `teleport hotkey: J (default)`, `combat noclip hotkey: H (default)`, `saved mod profile: none yet ...`, `Outlaw Menu v0.5.22 loaded`, `13:02:26.667 startup toast shown: Outlaw Menu v0.5.22 loaded (bottom-left, 15 s)`. Game left running. |
+| GitHub Release `v0.5.22` | **Published** — release id 502877934, tag `v0.5.22` at commit `37ae009` (`37ae009d4810a56d296ea78ce8e13c753caae717`), `make_latest=true`; API `/releases/latest` returns `v0.5.22`; assets: `OutlawMenu-v0.5.22-ModOnly.zip` (13,078,815 B, `sha256:6ac8d560…`), `OutlawMenu-v0.5.22-WithUE4SS.zip` (21,819,266 B, `sha256:d56211da…`), `SHA256SUMS.txt` (198 B) — all HTTP 200. Build checks PASS. Pages `built` for `37ae009`; live site shows `Outlaw Menu v0.5.22`, v0.5.22 toast note; live README Version 0.5.22. |
 
 ### Key live log lines (2026-12-29 13:00 local)
 
