@@ -147,28 +147,26 @@ World, mission, teleport, Jokers, props
 | `cheatmenu:<fn>` | Built-in cheat action: `finishObjective`, `callExtraction`, `spawnBoss`, `spawnModifier`, `addUranium`, `addDisturbance`, `endGameWin`, `returnToLobby`, `startStorm`, `stopStorm`, `revealMap`, `unlockAllChallenges`, `unlockAllDifficulties`. |
 | `teleportlook`, `teleportobj`, `teleportboss`, `rebindteleport`, `rebindnoclip`, `rebindcombat` | Teleport actions and key-rebind UI actions. |
 | `jokerstep:<n>`, `jokermode`, `jokerspawn` | Browse Jokers, cycle DIRECT/GROUND, spawn selected (mission only). |
-| `selfrevive` | Self Revive toggle (automatic since v0.5.8: while ON, every lethal hit/ghost is revived immediately; state logs `enabled=`, `auto=true`, `revives=`, `lastError=`, `protectionRemaining=`). `callfn:BP_Player_C:F_RequestDeath_Client` in a mission triggers the ghost window. `selfreviveyes` / `selfreviveno` are accepted but only log that Self Revive is automatic (no prompt any more). |
-| `state` (relevant fields) | `STATE cheats` lists `god:on/off` and `god(unavailable)` (guest session) with the reason under `STATE cheats unavailable ...`; `STATE selfrevive` lists `enabled`, `auto`, `revives`, `inMission`, `protectionRemaining`, `lastError`. |
+| `selfrevive` | Self Revive toggle (automatic since v0.5.8: while ON, every lethal hit/ghost is revived immediately; state logs `enabled=`, `auto=true`, `godSafety=`, `revives=`, `lastError=`, `protectionRemaining=`). `callfn:BP_Player_C:F_RequestDeath_Client` in a mission triggers the ghost window. `selfreviveyes` / `selfreviveno` are accepted but only log that Self Revive is automatic (no prompt any more). While God Mode is ON the same auto-revive runs as a safety net (`godSafety=true` when Self Revive toggle is OFF). |
+| `state` (relevant fields) | `STATE cheats` lists `god:on/off` and any toggle marked `(unavailable)` with the reason under `STATE cheats unavailable ...` (e.g. a missing game field); `STATE selfrevive` lists `enabled`, `auto`, `godSafety`, `revives`, `inMission`, `protectionRemaining`, `lastError`. |
 
-Drop loop (v0.5.7+, host check since v0.5.8)
+Drop loop (v0.5.7+; co-op host + guest since v0.5.10)
 
 | Command | Effect |
 | --- | --- |
-| `dropstate` | Dump `active`, `inMission`, `isHost`, `guestBlocked`, `interval`, `amount`, `dropped`, per-item counts, `failed`, `tracked`, `pulled`, `reason`, selected items. |
-| `droponce` | Drop one batch now through `DropLoop.dropOnce()` (also subject to the mission + host checks). |
+| `dropstate` | Dump `active`, `inMission`, `isHost`, `friendsOnly`, `interval`, `amount`, `dropped`, per-item counts, `failed`, `tracked`, `pulled`, `reason`, selected items. |
+| `droponce` | Drop one batch now through `DropLoop.dropOnce()` (subject to the mission check). |
 | `dropadjust:<interval\|amount>:<delta>` | Adjust a setting through `DropLoop.adjust` directly. |
-| `droptoggle` | Menu action `dropLoopToggle` through the action path (OFF when running; ON only in a mission as host). |
+| `droptoggle` | Menu action `dropLoopToggle` through the action path (OFF when running; ON only in a mission). |
 | `dropitem:<gold\|souls\|uranium>` | Menu action `dropItemToggle`. |
 | `dropamount:<1-10>` | Menu action `dropAmountPreset`. |
 | `dropinterval:<delta>` / `dropamountadj:<delta>` | Menu action `dropAdjust` for interval (seconds, e.g. `0.05`) or amount (e.g. `1`). |
 
-In a guest session (joined online lobby, `isHost=false`) `dropstate` reports
-`guestBlocked=true`, `inMission=false` and `reason=Item drops are offline /
-own hosted session only ...`; `droptoggle` logs `DevTest droptoggle
-ok=false message=...` and `[DropLoop] loop blocked: guest in another host's
-online session ...`, and nothing is sent to the host. To see the guest path
-live you have to join an online session as a client (title screen -> online
-play); everything else can be tested offline.
+`dropstate` reports `friendsOnly=true` and `isHost` (offline/host true, a
+guest false). The loop works in both (v0.5.10) — spawn calls go to the session
+host. Online, use it only with friends in their lobby (a matchmade guest was
+removed by the game in v0.5.7 with "The ban hammer has spoken!"). Testing real
+co-op needs a second client; everything else can be tested offline.
 
 Generic reflection / probing (no code changes needed)
 
@@ -232,12 +230,14 @@ Select-String -Path $log -Pattern 'OutlawMenu\]|\[Cheats\]|\[Aimbot\]|\[DropLoop
 ## 7. Known testing limits
 
 - Verified mostly in solo Offline/LAN sessions (saloon `L_Lobby` plus
-  Woodlands / Canyon missions). Co-op guest behaviour cannot be reproduced
-  with one client: the 2026-12-29 user matchmade co-op log showed old-prompt
-  Self Revive revives working as a client and God Mode/Drop Loop failing or
-  getting kicked as a guest; v0.5.8 therefore gates God Mode and the Drop
-  Loop to host/offline sessions (`isHost=true` offline) and makes Self Revive
-  automatic. See `TEST-EVIDENCE.md` v0.5.8.
+  Woodlands / Canyon missions). Real two-player co-op cannot be reproduced
+  with one client: the 2026-12-29 user matchmade co-op log showed
+  `F_Revive_Server` revives working as a guest and `F_SpawnActor_Server`
+  spawning pickups as a guest (before the game removed them from that random
+  lobby). v0.5.10 supports co-op as host and guest — no host gate; God Mode
+  as a guest relies on local health top-ups plus the automatic revive safety
+  net, Drop Loop relies on the host processing spawn RPCs. See
+  `TEST-EVIDENCE.md` v0.5.10.
 - **Forced death is not a damage test:** `callfn:BP_Player_C:F_RequestDeath_Client`
   swaps to the ghost even with God Mode's `invincible=true`; to test God Mode
   use real enemy hits (e.g. `cheatmenu:spawnBoss` and let the boss attack).

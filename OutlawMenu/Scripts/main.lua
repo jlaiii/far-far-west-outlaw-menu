@@ -1,9 +1,9 @@
 -- Outlaw Menu - an in-game mod menu for Far Far West.
 -- UE4SS Lua mod for Far Far West 0.4.0.2 (CL 5353, UE 5.8).
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
--- Value changes are client-side and intended for offline games or your
--- own hosted session. See README.md for controls, limitations and credits.
-local VERSION = '0.5.9'
+-- Client-side cheats for offline play and co-op with friends (host or guest).
+-- Use online only with friends in their lobby. See README.md for details.
+local VERSION = '0.5.10'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -869,7 +869,7 @@ local function start()
                 text(string.format('Free camera noclip: fly at %.0fx normal speed.', speedValue),
                     lx + 14, 180, colW - 28, 12, '#F4E7CA')
                 text('Mouse look | W A S D fly | Hold R 2x', lx + 14, 200, colW - 28, 12, '#F4E7CA')
-                text('For offline games or your own hosted session.', lx + 14, 222, colW - 28, 10, '#E2B969',
+                text('Play offline or co-op with friends.', lx + 14, 222, colW - 28, 10, '#E2B969',
                     { wrap = true, height = 22 })
                 text(string.format('DEFAULT SPEED PRESET: %.0fx (shared)', speedValue),
                     lx + 14, 250, colW - 28, 11, '#E2B969')
@@ -900,7 +900,7 @@ local function start()
                         lx + 14, 424, colW - 28, 10, '#BCB1A3')
                 end
             else
-                text(m.noclipReason or 'Enter an offline game or host a session first.', lx + 14, 190,
+                text(m.noclipReason or 'Enter a game or session first.', lx + 14, 190,
                     colW - 28, 13, '#F4E7CA', { wrap = true, height = 60 })
             end
 
@@ -1331,7 +1331,7 @@ local function start()
                 rx + 14, 190, inner, 12, '#F4E7CA', { wrap = true, height = 56 })
             text('TELEPORT TO OBJECTIVE / BOSS uses the active mission objective and boss area actors (the same targets as the game cheat menu).',
                 rx + 14, 254, inner, 12, '#F4E7CA', { wrap = true, height = 48 })
-            text('Choose a key above, then press it. Click anywhere in the menu to cancel. Offline or your own hosted session recommended.',
+            text('Choose a key above, then press it. Click anywhere in the menu to cancel. Play offline or co-op with friends.',
                 rx + 14, 314, inner, 11, '#BCB1A3', { wrap = true, height = 48 })
 
         elseif activeTab == 'settings' then
@@ -1367,14 +1367,14 @@ local function start()
             text('Hotkeys work while the game window is active.', lx + 14, 410, inner, 11, '#BCB1A3')
 
             panel(rx, 100, colW, 142)
-            text('CLIENT-SIDE / OFFLINE', rx + 14, 108, inner, 15, '#E2B969')
+            text('CLIENT-SIDE / CO-OP', rx + 14, 108, inner, 15, '#E2B969')
             text('Gold, Souls, progress and cheats are client-side.', rx + 14, 134, inner, 12, '#BCB1A3',
                 { wrap = true, height = 20 })
-            text('Use in offline games or your own hosted session.', rx + 14, 158, inner, 12, '#BCB1A3',
+            text('Play offline or online co-op with friends.', rx + 14, 158, inner, 12, '#BCB1A3',
                 { wrap = true, height = 20 })
-            text('Other players may not see your changes.', rx + 14, 182, inner, 12, '#BCB1A3',
+            text('In online games, use it only with friends in their lobby.', rx + 14, 182, inner, 12, '#F4E7CA',
                 { wrap = true, height = 20 })
-            text('Back up your saves before changing values.', rx + 14, 206, inner, 12, '#BCB1A3',
+            text('Other players may not see your changes. Back up saves.', rx + 14, 206, inner, 12, '#BCB1A3',
                 { wrap = true, height = 20 })
 
             panel(rx, 252, colW, 130)
@@ -1440,7 +1440,7 @@ local function start()
             text('FAN PROJECT / DISCLAIMER', rx + 14, 474, inner, 15, '#E2B969')
             text('Not affiliated with Evil Raptor, Fireshine Games, Nexus Mods or DeepSeek.',
                 rx + 14, 500, inner, 12, '#BCB1A3', { wrap = true, height = 36 })
-            text('Offline games or your own hosted session only - be fair to other players.',
+            text('Play offline or co-op with friends - only in friends\' lobbies online.',
                 rx + 14, 542, inner, 12, '#F4E7CA', { wrap = true, height = 36 })
         end
 

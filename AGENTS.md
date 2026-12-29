@@ -27,21 +27,23 @@ debug, extend or fork the mod. Read it first, then the docs it links to.
 | `tools/DevTest.lua` | Development-only command-file test helper and probe console. **Never ship it in a release archive.** |
 | `docs/DEVELOPING.md` | Architecture, module contract, step-by-step "add a feature", conventions and pitfalls. |
 | `docs/TESTING.md` | How to install a dev copy, drive the game with DevTest, read the log, clean up. |
-| `README.md` | User manual, plus **"How each feature works"** (the game classes, fields and functions behind every feature). |
+| `README.md` | Short front page: what it is, features table, install, controls, co-op note, links. |
+| `docs/REFERENCE.md` | Full reference: detailed feature behaviour, the game classes/fields/functions behind each feature, limitations, troubleshooting, save safety, screenshots. |
 | `docs/index.html`, `docs/styles.css`, `docs/script.js` | GitHub Pages project website (`https://jlaiii.github.io/far-far-west-outlaw-menu/`), served from `main` `/docs`; `docs/site-img/` holds its image copies. |
 | `CHANGELOG.md`, `TEST-EVIDENCE.md` | What changed in each version, and exactly what was verified live (and what was not). |
 
 ## Hard rules
 
-1. **Offline games or your own hosted session only.** Every change is
-   client-side. Do not add anything designed to disrupt other players.
-   Anything that spawns actors or calls Server RPCs must check that the
-   local player is the session host (`BP_PlayerState_C.isHost == true`;
-   see `isHostPlayer` in `DropLoop.lua` / `Cheats.lua`) and refuse with a
-   clear message in someone else's online lobby - a guest using the v0.5.7
-   drop loop in a matchmade lobby was removed from the session by the game,
-   and God Mode as a guest only re-filled local health (the host still
-   applied the lethal damage), so both are host-only since v0.5.8.
+1. **Offline and co-op with friends only.** Every change is client-side; do
+   not add anything designed to disrupt other players. Co-op is supported
+   as host **and** guest (v0.5.10) — do not hard-block guests. Put the
+   friends-only rule in the menu once (SETTINGS -> CLIENT-SIDE / CO-OP and
+   ABOUT), not in every tab: use it online only with friends in your
+   own/friends' lobbies. A matchmade guest was removed by the game while
+   dropping items ("The ban hammer has spoken!"), which is why the notice
+   exists; hosts process Server RPCs from guests, so the features work in a
+   friend's session. Anything that calls Server RPCs should still degrade
+   cleanly (clear reason) when no session is ready.
 2. **Never fake an unavailable feature.** Stat Points, Joker Slots, Prestige,
    Giant Heads, Bow Homing, End Game LOSE, Reset Save File and Open Shader Map
    had no working game mechanism on the tested build; they show an honest
@@ -71,10 +73,11 @@ debug, extend or fork the mod. Read it first, then the docs it links to.
    `CHANGELOG.md`, `README.md` and a `TEST-EVIDENCE.md` section. The menu
    itself shows only the tested game build (`FAR FAR WEST 0.4.0.2`), not the
    mod version, so tab screenshots stay valid across releases.
-9. **God Mode and the Drop Loop are offline / own hosted session only.**
-   Both refuse guest sessions (`BP_PlayerState_C.isHost == false`) with a
-   clear reason and never send Server RPCs or half-apply local state in
-   someone else's lobby. Self Revive is an automatic COMBAT toggle.
+9. **Co-op with friends (host or guest) is supported (v0.5.10).** God Mode
+   and Drop Loop are no longer gated on `isHost`; the only co-op wording is
+   the small friends-only note in SETTINGS/ABOUT. Self Revive is an
+   automatic COMBAT toggle and also runs as God Mode's safety revive while
+   God Mode is ON (so guests stay alive when the host applies damage).
 
 ## Fast path: add or debug a feature
 
@@ -111,7 +114,7 @@ debug, extend or fork the mod. Read it first, then the docs it links to.
 
 - The maintainer's probe notes and research logs. Script comments may cite
   `research/...` files; those are not published. The durable findings are in
-  `README.md` ("How each feature works"), `CHANGELOG.md` and `TEST-EVIDENCE.md`.
+  `docs/REFERENCE.md` ("How each feature works"), `CHANGELOG.md` and `TEST-EVIDENCE.md`.
 - A packaging script. Official zips are assembled from `OutlawMenu/` plus the
   UE4SS runtime and the installer scripts (see `docs/DEVELOPING.md` →
   "Packaging"); the latest built zips are on the GitHub Releases page.

@@ -1,3 +1,62 @@
+# Outlaw Menu v0.5.10 — test evidence
+
+**Date:** 29 December 2026  
+**Mod:** Outlaw Menu v0.5.10 (source update on GitHub `main`, not packaged as a release)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Scope:** co-op with friends as host or guest (Drop Loop host gate removed, God Mode guest gate removed + Self Revive safety revive while God Mode is ON, single friends-only note in SETTINGS/ABOUT), simplified README + `docs/REFERENCE.md`, docs and website co-op wording.
+
+## Results summary (v0.5.10)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 17 `OutlawMenu/Scripts/*.lua` and `tools/DevTest.lua` passed `tools/check_lua.py` after the final edits. |
+| Startup log | **Pass** — `Outlaw Menu v0.5.10 loaded. Insert or F8 opens the menu.` then `Outlaw Menu v0.5.10 loaded: 13 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.`; no `[OutlawMenu] ERROR` lines. |
+| Saloon state (offline) | **Pass** — `STATE cheats available=true ... toggles{god:off,...}`; `STATE selfrevive ... enabled=false auto=true godSafety=false revives=0 inMission=false`; `dropstate ... inMission=false isHost=true friendsOnly=true ... reason=Enter a mission first`. `cheat:god` -> `ok=true message=God Mode: ON.`; `STATE cheats` shows `god:on`; `STATE selfrevive ... enabled=false auto=true godSafety=true`. |
+| God Mode safety revive (Woodlands mission, God Mode ON, Self Revive toggle OFF) | **Pass** — `STATE selfrevive ... enabled=false auto=true godSafety=true revives=0 inMission=true`; `callfn:BP_Player_C:F_RequestDeath_Client` -> 40 ms later `[SelfRevive] auto revived #1; health restored; protection=false`; `STATE selfrevive ... godSafety=true revives=1 inMission=true protectionRemaining=0.56`. |
+| Drop Loop in mission (offline host, v0.5.10 ungated code path) | **Pass** — `droptoggle` -> `ok=true message=Item drop loop: ON - Gold, every 0.30 s, 1 per drop.`; `[DropLoop] loop ON items=Gold every=0.30s amount=1`; `first drop spawned=1 failed=0`; `dropstate active=true inMission=true isHost=true friendsOnly=true ... dropped=10 gold=10 ... failed=0 tracked=3 pulled=8`; `droptoggle` OFF -> `loop OFF total=16 gold=16 ... pulled=12` / `ok=true message=Item drop loop: OFF (16 pickups dropped).`; final `dropstate active=false inMission=true isHost=true friendsOnly=true ... dropped=16 gold=16 ... failed=0 tracked=0 pulled=15`. No host/guest block path remains. |
+| Self Revive toggle (God Mode OFF) | **Pass** — `cheat:god` -> OFF; `selfrevive` -> `ok=true message=Self Revive: ON...`; `STATE selfrevive ... enabled=true auto=true godSafety=false revives=1 inMission=true`; forced death -> `[SelfRevive] auto revived #2; health restored; protection=true`; `revives=2`; `[SelfRevive] 3s protection ended`; `resetcheats` -> `ok=true`; final `STATE cheats ... god:off` and `STATE selfrevive ... enabled=false auto=true godSafety=false revives=0`. |
+| Co-op guest behaviour | **Not live-tested (single client)** — code paths verified statically: no `isHostPlayer` gate in `DropLoop.missionReady`/`toggleLoop` or `Cheats.toggleAvailability`/`applyGod`/`tick`; `SelfRevive.tick` runs while God Mode is ON (`Cheats.isGodModeOn`); `DropLoop.state()` returns `friendsOnly=true, isHost=<bool>`. Prior user co-op log evidence (2026-12-29 session, old prompt build): `BP_PlayerGhost_C:F_Revive_Server` revives worked repeatedly as a guest and `BP_PlayerState_C:F_SpawnActor_Server` spawned pickups as a guest before the game removed the guest from a random matchmade lobby ("The ban hammer has spoken!"). The friends-only rule is now a single small SETTINGS/ABOUT note. |
+| Docs / website | **Applied** — README rewritten from ~70 KB to ~6 KB; detailed tabs/how-it-works/limitations/troubleshooting moved to `docs/REFERENCE.md` (~63 KB); `AGENTS.md`, `docs/DEVELOPING.md`, `docs/TESTING.md`, `docs/index.html` updated to co-op wording (no "host-only / own hosted session only" wording left in active docs). |
+| Clean up / restore | **Pass** — live `OutlawMenu` restored from `%TEMP%\ffw-mod-clean-v057-c` (20 files, 17 scripts, no `DevTest.lua`, `test-command.txt` or `config.txt`); saves restored from `%TEMP%\ffw-save-pre-v0510` (`.save` sha256 `e47a7121c132933e6e4ebe84671583d58026dee3569084aad2e31fc0ad3a6c86`, `.bak` `ce9dbc86d82e073dc70b891f56d614ebce1f02f4ccde44264bde9bb644550ae1`); game closed. |
+
+### Details from the live dev log (2026-12-29 03:26–03:36 local)
+
+```
+03:26:37 [Lua] [OutlawMenu] Outlaw Menu v0.5.10 loaded. Insert or F8 opens the menu.
+03:26:37 [Lua] [OutlawMenu] Outlaw Menu v0.5.10 loaded: 13 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.
+03:28:57 [Lua] [OutlawMenu] DevTest auto-opened the menu in BP_Player_Lobby_C ...
+03:29:32 [Lua] [OutlawMenu] STATE cheats available=true reason= toggles{god:off,...}
+03:29:32 [Lua] [OutlawMenu] STATE selfrevive available=true reason= enabled=false auto=true godSafety=false revives=0 inMission=false protectionRemaining=0.00 lastError=
+03:29:34 [Lua] [OutlawMenu] DevTest dropstate active=false inMission=false isHost=true friendsOnly=true interval=0.30 amount=1 dropped=0 gold=0 souls=0 uranium=0 failed=0 tracked=0 pulled=0 reason=Enter a mission first (pickups only drop during a mission). items[gold=true,souls=false,uranium=false]
+03:29:59 [Lua] [OutlawMenu] DevTest cheat god ok=true message=God Mode: ON.
+03:30:01 [Lua] [OutlawMenu] STATE cheats available=true reason= toggles{god:on,...}
+03:30:01 [Lua] [OutlawMenu] STATE selfrevive available=true reason= enabled=false auto=true godSafety=true revives=0 inMission=false protectionRemaining=0.00 lastError=
+03:35:53 [Lua] [OutlawMenu] DIAG v06snap[mission] ... ctrlPawn=BP_Player_C /Game/Levels/L_Map_Woodlands...
+03:35:54 [Lua] [OutlawMenu] STATE selfrevive available=true reason= enabled=false auto=true godSafety=true revives=0 inMission=true protectionRemaining=0.00 lastError=
+03:36:00 [Lua] [OutlawMenu] DIAG callfn BP_Player_C.F_RequestDeath_Client ok=true args=0 results=0 []
+03:36:00 [Lua] [OutlawMenu] [SelfRevive] auto revived #1; health restored; protection=false
+03:36:03 [Lua] [OutlawMenu] STATE selfrevive available=true reason= enabled=false auto=true godSafety=true revives=1 inMission=true protectionRemaining=0.56 lastError=
+03:36:05 [Lua] [OutlawMenu] [DropLoop] loop ON items=Gold every=0.30s amount=1
+03:36:05 [Lua] [OutlawMenu] DevTest droptoggle ok=true message=Item drop loop: ON - Gold, every 0.30 s, 1 per drop.
+03:36:05 [Lua] [OutlawMenu] [DropLoop] first drop spawned=1 failed=0 items=Gold every=0.30s amount=1
+03:36:08 [Lua] [OutlawMenu] DevTest dropstate active=true inMission=true isHost=true friendsOnly=true interval=0.30 amount=1 dropped=10 gold=10 souls=0 uranium=0 failed=0 tracked=3 pulled=8 reason= items[gold=true,souls=false,uranium=false]
+03:36:10 [Lua] [OutlawMenu] [DropLoop] loop OFF total=16 gold=16 souls=0 uranium=0 pulled=12
+03:36:10 [Lua] [OutlawMenu] DevTest droptoggle ok=true message=Item drop loop: OFF (16 pickups dropped).
+03:36:12 [Lua] [OutlawMenu] DevTest dropstate active=false inMission=true isHost=true friendsOnly=true interval=0.30 amount=1 dropped=16 gold=16 souls=0 uranium=0 failed=0 tracked=0 pulled=15 reason= items[gold=true,souls=false,uranium=false]
+03:36:18 [Lua] [OutlawMenu] DevTest cheat god ok=true message=God Mode: OFF.
+03:36:19 [Lua] [OutlawMenu] DevTest selfrevive ok=true message=Self Revive: ON. You are revived automatically when you would die (3 seconds protection).
+03:36:21 [Lua] [OutlawMenu] STATE selfrevive available=true reason= enabled=true auto=true godSafety=false revives=1 inMission=true protectionRemaining=0.00 lastError=
+03:36:23 [Lua] [OutlawMenu] DIAG callfn BP_Player_C.F_RequestDeath_Client ok=true args=0 results=0 []
+03:36:23 [Lua] [OutlawMenu] [SelfRevive] auto revived #2; health restored; protection=true
+03:36:26 [Lua] [OutlawMenu] STATE selfrevive available=true reason= enabled=true auto=true godSafety=false revives=2 inMission=true protectionRemaining=0.16 lastError=
+03:36:26 [Lua] [OutlawMenu] [SelfRevive] 3s protection ended
+03:36:29 [Lua] [OutlawMenu] DevTest resetcheats ok=true message=All cheats and movement values reset.
+03:36:30 [Lua] [OutlawMenu] STATE selfrevive available=true reason= enabled=false auto=true godSafety=false revives=0 inMission=true protectionRemaining=0.00 lastError=
+```
+
+---
+
 # Outlaw Menu v0.5.9 — test evidence
 
 **Date:** 29 December 2026  

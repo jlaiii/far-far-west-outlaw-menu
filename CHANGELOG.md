@@ -1,5 +1,31 @@
 # Outlaw Menu changelog
 
+## 0.5.10 — 2026-12-29
+
+**Co-op with friends is supported again as host or guest** (reversing the v0.5.8 host-only gate), plus a README/docs cleanup. Source update on GitHub (`main`) only — not packaged as a release archive, not uploaded to Nexus; the latest packaged release is still v0.5.7.
+
+### Changed
+
+- **Co-op with friends — host or guest:**
+  - **Drop Loop (`DropLoop.lua`):** removed the `isHostPlayer` guest block from `missionReady` and the guest branch in `toggleLoop`; the loop now runs in any mission, host or guest (spawn RPCs go to the session host). `state()` returns `friendsOnly = true` and `isHost` for diagnostics (replaces `hostOnly` / `guestBlocked`).
+  - **God Mode (`Cheats.lua`):** removed the `isHostPlayer` guest gate from `toggleAvailability('god')` and `applyGod`, and the auto-off branch in `tick`; added `C.isGodModeOn()`.
+  - **Self Revive (`SelfRevive.lua`):** `godModeActive()` uses `Cheats.isGodModeOn`; while God Mode is ON the automatic revive also runs as a co-op safety net (`tick` returns early only when neither Self Revive nor God Mode is on); `state()` adds `godSafety`.
+  - **Friends-only note:** one small line in SETTINGS -> CLIENT-SIDE / CO-OP ("In online games, use it only with friends in their lobby.") and ABOUT ("Play offline or co-op with friends - only in friends' lobbies online."); no per-tab warnings.
+  - `VERSION = '0.5.10'`; DevTest `dropstate` logs `friendsOnly=`, `selfrevive` state logs `godSafety=`.
+- **README simplified (~70 KB -> ~6 KB):** the front page is now title/hero, quick facts, 13-tab feature table, install, controls, co-op note, two screenshots, docs links, credits/license. The old detailed sections (per-tab feature notes, "How each feature works", limitations, troubleshooting, save safety, screenshot gallery) moved (with co-op wording fixes) to **`docs/REFERENCE.md`** (~63 KB).
+- **Docs:** `AGENTS.md`, `docs/DEVELOPING.md`, `docs/TESTING.md` updated for co-op host/guest, `docs/REFERENCE.md`, new `godSafety`/`friendsOnly` state fields and the README split.
+- **Website (`docs/index.html`):** hero lead, float card ("Co-op with friends"), MISSION card, install step 3, About and footer now say co-op with friends / friends' lobbies (site stays static-first; no CSS/JS changes).
+
+### Verified live (v0.5.10 dev build + DevTest, offline Woodlands, 2026-12-29 03:26–03:36 local)
+
+- **Lua syntax:** all 17 `OutlawMenu/Scripts/*.lua` + `tools/DevTest.lua` pass `tools/check_lua.py`.
+- **Startup:** `Outlaw Menu v0.5.10 loaded: 13 tabs, ...`; no `[OutlawMenu] ERROR`.
+- **Saloon:** `STATE cheats` — `god:off` available; `STATE selfrevive ... enabled=false auto=true godSafety=false`; `dropstate ... inMission=false isHost=true friendsOnly=true`; `cheat:god` -> ON (`god:on`), `STATE selfrevive ... godSafety=true`.
+- **Mission (Woodlands, God Mode ON + Self Revive toggle OFF):** `STATE selfrevive enabled=false auto=true godSafety=true inMission=true`; forced death -> `[SelfRevive] auto revived #1; health restored; protection=false` (safety revive) -> `revives=1`.
+- **Drop Loop (same mission):** `droptoggle` ON (`ok=true`, loop ON items=Gold every=0.30s) -> 10 dropped in ~3 s, 0 failed; OFF at 16 dropped (16 gold, 15 pulled); `dropstate` `isHost=true friendsOnly=true`, no guest block.
+- **Self Revive toggle:** God Mode OFF -> `selfrevive` ON; forced death -> `[SelfRevive] auto revived #2; health restored; protection=true`, 3 s protection ended; `resetcheats` -> all toggles off, `revives=0`.
+- **Cleanup:** live mod folder restored to clean v0.5.7 (20 files, 17 scripts, no DevTest/test-command/config); saves restored (`.save` sha256 e47a7121..., `.bak` ce9dbc86...); game closed.
+
 ## 0.5.9 — 2026-12-29
 
 Adds the **ABOUT** tab (13th tab) and a **GitHub Pages website**. Source update on GitHub (`main`) only — not packaged as a release archive, not uploaded to Nexus; the latest packaged release is still v0.5.7.

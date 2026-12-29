@@ -90,6 +90,10 @@ local function findGhost(ctx)
 end
 
 local function godModeActive()
+    if cheatsRef and type(cheatsRef.isGodModeOn) == 'function' then
+        local ok, on = pcall(cheatsRef.isGodModeOn)
+        if ok then return on == true end
+    end
     if cheatsRef and type(cheatsRef.state) == 'function' then
         local ok, st = pcall(cheatsRef.state)
         if ok and type(st) == 'table' and type(st.toggles) == 'table'
@@ -237,7 +241,10 @@ function R.tick()
             end
         end
     end
-    if not enabled then return end
+    -- Co-op safety net: while God Mode is ON, auto-revive lethal hits too.
+    -- Offline/host invincible blocks most deaths; in a friend's lobby the host
+    -- still applies damage, so this keeps God Mode working for guests.
+    if not enabled and not godModeActive() then return end
     local ctx = context()
     if not U.valid(ctx.controller) then return end
     local gs = ctx.gameState
@@ -297,6 +304,7 @@ function R.state()
         reason = reason or '',
         enabled = enabled == true,
         auto = true,
+        godSafety = (enabled ~= true) and godModeActive(),
         revives = autoRevives,
         lastReviveAt = lastReviveAt,
         lastError = lastError or '',

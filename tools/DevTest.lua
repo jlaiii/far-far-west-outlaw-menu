@@ -2340,6 +2340,7 @@ local function stateCommand()
                 .. ' reason=' .. tostring(st.reason)
                 .. ' enabled=' .. tostring(st.enabled == true)
                 .. ' auto=' .. tostring(st.auto == true)
+                .. ' godSafety=' .. tostring(st.godSafety == true)
                 .. ' revives=' .. tostring(st.revives or 0)
                 .. ' inMission=' .. tostring(st.inMission == true)
                 .. ' protectionRemaining=' .. string.format('%.2f', tonumber(st.protectionRemaining) or 0)
@@ -4564,8 +4565,8 @@ local function runCommand(command)
                 local ids = {}
                 for _, it in ipairs(st.items or {}) do ids[#ids + 1] = tostring(it.id) .. '=' .. tostring(it.selected) end
                 local counts = st.counts or {}
-                S.log(string.format('DevTest dropstate active=%s inMission=%s isHost=%s guestBlocked=%s interval=%.2f amount=%d dropped=%d gold=%d souls=%d uranium=%d failed=%d tracked=%d pulled=%d reason=%s items[%s]',
-                    tostring(st.active), tostring(st.inMission), tostring(st.isHost), tostring(st.guestBlocked), tonumber(st.interval) or 0, tonumber(st.amount) or 0,
+                S.log(string.format('DevTest dropstate active=%s inMission=%s isHost=%s friendsOnly=%s interval=%.2f amount=%d dropped=%d gold=%d souls=%d uranium=%d failed=%d tracked=%d pulled=%d reason=%s items[%s]',
+                    tostring(st.active), tostring(st.inMission), tostring(st.isHost), tostring(st.friendsOnly), tonumber(st.interval) or 0, tonumber(st.amount) or 0,
                     tonumber(st.dropped) or 0, tonumber(counts.gold) or 0, tonumber(counts.souls) or 0,
                     tonumber(counts.uranium) or 0, tonumber(st.failedCalls) or 0,
                     tonumber(st.tracked) or 0, tonumber(st.pulled) or 0,

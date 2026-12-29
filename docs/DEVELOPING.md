@@ -258,8 +258,9 @@ Example: add a small "MyFeature" panel on an existing tab.
    (`instinfo:`, `classinfo:`, `findclass:`, `cdoinfo:`, `callfn:`,
    `setprop:`, `fnparams:`) need no new code.
 9. **Test live** (see [TESTING.md](TESTING.md)), then update `README.md`
-   (feature list + "How each feature works"), `CHANGELOG.md`,
-   `TEST-EVIDENCE.md`, and bump `local VERSION` in `main.lua`.
+   (feature table), `docs/REFERENCE.md` (feature details + "How each feature
+   works"), `CHANGELOG.md`, `TEST-EVIDENCE.md`, and bump `local VERSION` in
+   `main.lua`.
 
 ## 6. Conventions and pitfalls learned on this build
 
@@ -267,22 +268,22 @@ Example: add a small "MyFeature" panel on an existing tab.
   set. The mod does not hook Blueprint functions to drive gameplay; it polls
   state in loops and performs RPC/function calls directly on reflected
   objects. Do not design a feature around `RegisterHook` on a BP function.
-- **Server RPCs are callable from the local player - but only safe as the
-  host.** Examples: `BP_PlayerState_C:F_SpawnActor_Server(class, transform,
-  pawn, 0)`, `BP_PlayerGhost_C:F_Revive_Server(...)`,
-  `BP_GameState_C:F_AddUranium(10)`, `BP_PlayerState_C:F_GoToLobby_Server()`.
-  They work in offline/own-hosted sessions. When the player is a **client in
-  someone else's online lobby** (`BP_PlayerState_C.isHost == false`, or the
-  PlayerController has a `NetConnection`), those RPCs go to the other
-  player's host and the game can remove the guest from the session - the
-  v0.5.7 drop loop did exactly that (game log `kick_received: ... The ban
-  hammer has spoken!`). Gate any new spawning/RPC feature on the host check
-  in `DropLoop.isHostPlayer` (same helper in `Cheats.lua` for God Mode; both
-  are host-only since v0.5.8). Self Revive stays usable as a co-op client
-  (its `F_Revive_Server` on the ghost was observed working in a matchmade
-  session) but no longer shows a prompt or freezes time. Built-in mission
-  controls and Joker spawn are still ungated: the mod's rule is offline
-  games or your own hosted session only.
+- **Server RPCs work in co-op as host or guest (v0.5.10).** Examples:
+  `BP_PlayerState_C:F_SpawnActor_Server(class, transform, pawn, 0)`,
+  `BP_PlayerGhost_C:F_Revive_Server(...)`, `BP_GameState_C:F_AddUranium(10)`,
+  `BP_PlayerState_C:F_GoToLobby_Server()`. Offline the local player is
+  authority; in co-op the session host processes the RPC, so a guest's call
+  reaches the host — co-op with friends is supported as host **and** guest,
+  so do not hard-block guests. Keep the friends-only rule as one small note
+  (SETTINGS -> CLIENT-SIDE / CO-OP and ABOUT), not per-tab warnings: use
+  online only with friends in your own/friends' lobbies (a v0.5.7 guest was
+  removed by the game in a matchmade lobby: game log `kick_received: ... The
+  ban hammer has spoken!`). Self Revive stays client-side and automatic;
+  God Mode works as a guest via local health top-ups plus the Self Revive
+  safety net (`SelfRevive.tick` also runs while God Mode is ON, checked
+  cheaply with `Cheats.isGodModeOn`). `DropLoop.state()` still reports
+  `isHost` and `friendsOnly` for diagnostics only — no feature blocks on it.
+  Built-in mission controls and Joker spawn are not gated either.
 - **Some values are reset by the game every frame.** The camera eases
   `CineCamera.FieldOfView` back toward 110, and time dilation / No Spell
   Cooldown / Infinite Ammo need constant re-application: that is what
@@ -313,12 +314,12 @@ Example: add a small "MyFeature" panel on an existing tab.
 
 ## 7. Where the game knowledge lives
 
-The README section "How each feature works" documents, per feature, the game
-classes, fields and functions the mod uses and what was verified. The
-`TEST-EVIDENCE.md` sections do the same for what was live-tested in each
-version. The quick map:
+The `docs/REFERENCE.md` "How each feature works" section documents, per
+feature, the game classes, fields and functions the mod uses and what was
+verified. The `TEST-EVIDENCE.md` sections do the same for what was live-tested
+in each version. The quick map:
 
-| Area | Module | Game hooks (see README for details) |
+| Area | Module | Game hooks (see docs/REFERENCE.md for details) |
 | --- | --- | --- |
 | Gold/Souls + resources | `Economy.lua`, `Hud.lua`, `PlayerProgress.lua` | inventory rows (`moneyGold`, `moneySoul`, `moneyBlueprint`, `moneyQuestToken`, `moneyTicket`, `moneyFishCoin`, `moneyJingleBell`), game save call, HUD refresh functions |
 | Progress levels | `PlayerProgress.lua` | hero/weapon/magic level fields and `F_Update*` calls |
@@ -330,11 +331,11 @@ version. The quick map:
 | Mission controls | `CheatMenu.lua` | `BP_GameState_C` / `BP_PlayerState_C` / `BP_BossSpawner_C` / `BP_TrainExtraction_C` functions |
 | Drop loop | `DropLoop.lua` | `BP_Pickable_Gold_C`, `BP_Pickable_Soul_C`, `BP_Pickable_Fuel_C` (Uranium), `F_SpawnActor_Server` |
 | Self Revive | `SelfRevive.lua` | `BP_PlayerGhost_C.F_Revive_Server`, ghost/lethal detection, automatic revive toggle (no prompt/keys/time freeze since v0.5.8), 3 s `invincible` protection, 0.5 s revive cooldown |
-| God Mode | `Cheats.lua` | `BP_PlayerState_C.invincible`, `playerHeal`/`playerMaxHeal`, `AC_PlayerState_Shield`; offline / own hosted session only (`isHostPlayer`) |
+| God Mode | `Cheats.lua` | `BP_PlayerState_C.invincible`, `playerHeal`/`playerMaxHeal`, `AC_PlayerState_Shield`; works offline + co-op host/guest (guest: local top-up + Self Revive safety net while ON) |
 
 When you discover something new about the game build, write it down in the
-README "How each feature works" section for your feature - that is the
-knowledge base for everyone after you.
+`docs/REFERENCE.md` "How each feature works" section for your feature - that
+is the knowledge base for everyone after you.
 
 ## 8. Packaging
 
@@ -364,7 +365,10 @@ To try your own build without packaging, copy `OutlawMenu/` into
 
 For every user-visible change update:
 
-- `README.md` - feature list, "How each feature works", controls/limits;
+- `README.md` - short front page: feature table, install, controls, co-op
+  note, links (keep it concise);
+- `docs/REFERENCE.md` - detailed feature behaviour, "How each feature works",
+  controls/limits, troubleshooting, screenshots;
 - `CHANGELOG.md` - a new version section (what changed, what was verified
   live, known limitations);
 - `TEST-EVIDENCE.md` - the new version section at the top with the results

@@ -464,33 +464,16 @@ local function context()
     return ctx
 end
 
--- God Mode is offline / own hosted session only. A guest's local writes
--- (playerState.invincible, playerHeal top-up) are not server-authoritative:
--- the host still applies lethal damage, so the health visibly regenerates
--- while the player can still be killed. Same host test as DropLoop.lua.
-local GOD_GUEST_REASON = 'God Mode is offline / own hosted session only - you are a guest in someone else\'s online session (the host decides damage, so local invincibility cannot stop it).'
-
-local function isHostPlayer(c)
-    if U.valid(c.playerState) then
-        local isHost = U.field(c.playerState, 'isHost')
-        if isHost == true or isHost == 1 then return true end
-        if isHost == false or isHost == 0 then return false end
-    end
-    -- isHost unavailable: a client's PlayerController has a NetConnection,
-    -- the host/offline player does not.
-    if U.valid(c.controller) then
-        local connection = U.field(c.controller, 'NetConnection')
-        if connection ~= nil and U.valid(connection) then return false end
-    end
-    return true
-end
-
+-- God Mode works offline and in online co-op (host or guest). Local
+-- invincible + health/shield top-up are always applied; as a guest the host
+-- owns damage, so SelfRevive.lua also auto-revives on a lethal hit whenever
+-- God Mode is ON (v0.5.10 co-op safety net).
 local function overallAvailability(ctx)
     if ctx.freecam then
         return false, 'Exit Noclip to use cheats.'
     end
     if not U.valid(ctx.pawn) then
-        return false, 'Enter an offline game or host a session first.'
+        return false, 'Enter a game or session first.'
     end
     return true, ''
 end
@@ -532,9 +515,6 @@ local function toggleAvailability(id, ctx)
     local pawn = ctx.pawn
     local ps = ctx.playerState
     if id == 'god' then
-        if not isHostPlayer(ctx) then
-            return { available = false, reason = GOD_GUEST_REASON }
-        end
         if not U.valid(ps) then return { available = false, reason = 'Player state is not ready.' } end
         if not hasBoolField(ps, 'invincible') then
             return { available = false, reason = 'God mode field not found on this game build.' }
@@ -613,9 +593,9 @@ end
 -- God Mode: playerState.invincible=true, health kept at max, shield kept at max.
 -- Sources: cheat mod C/main:188-211, 724-730; probe section 1
 -- (BP_PlayerState_C.invincible, playerHeal/playerMaxHeal,
--- AC_PlayerState_Shield.shieldPointsMax=100).
--- Offline / own hosted session only: as a guest the host owns damage, so the
--- local invincible/health writes cannot stop a lethal hit (v0.5.8).
+-- AC_PlayerState_Shield.shieldPointsMax=100). Works offline and in co-op
+-- (host or guest); guests also get SelfRevive's automatic revive as a safety
+-- net while God Mode is ON (see SelfRevive.tick).
 local function applyGod(on, ctx)
     local ps = ctx.playerState
     if not U.valid(ps) then return false, 'Player state is not ready.' end
@@ -623,7 +603,6 @@ local function applyGod(on, ctx)
         if hasBoolField(ps, 'invincible') then writeBool(ps, 'invincible', false) end
         return true
     end
-    if not isHostPlayer(ctx) then return false, GOD_GUEST_REASON end
     if not hasBoolField(ps, 'invincible') then
         return false, 'God mode field not found on this game build.'
     end
@@ -2537,19 +2516,7 @@ local function tickInternal()
 
     if toggleState.god.on then
         local ok, message = applyGod(true, ctx)
-        if not ok then
-            if not isHostPlayer(ctx) then
-                -- Joined someone else's online session while God Mode was ON:
-                -- turn it off instead of half-applying it as a guest.
-                toggleState.god.on = false
-                if U.valid(ctx.playerState) and hasBoolField(ctx.playerState, 'invincible') then
-                    writeBool(ctx.playerState, 'invincible', false)
-                end
-                log('God Mode OFF: ' .. tostring(message))
-            else
-                logOnce('god', 'god: ' .. tostring(message), 5)
-            end
-        end
+        if not ok then logOnce('god', 'god: ' .. tostring(message), 5) end
     end
     if toggleState.infiniteDash.on then
         local ok, message = applyInfiniteDash(true, ctx)
@@ -2759,6 +2726,12 @@ function C.setThirdPersonMode(on)
     local ok, message = setThirdPerson(ctx.pawn, on)
     if not ok then return false, message end
     return true, 'Third-person mode: ' .. (on and 'ON.' or 'OFF.')
+end
+
+-- Cheap accessor for modules that only need the God Mode toggle state
+-- (SelfRevive uses it every 50 ms tick instead of building the full state).
+function C.isGodModeOn()
+    return toggleState.god ~= nil and toggleState.god.on == true
 end
 
 -- Expose recent patch count for DevTest/logging without touching the menu contract.
