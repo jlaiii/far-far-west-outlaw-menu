@@ -25,10 +25,10 @@
   applyScroll();
   if (toTop) toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' }));
 
-  /* ---------- reveal on scroll ---------- */
+  /* ---------- reveal on scroll (one-shot) ---------- */
   const revealEls = $$('.reveal');
   revealEls.forEach((el, i) => {
-    el.style.setProperty('--d', Math.min(i % 6, 5) * 0.06 + 's');
+    el.style.setProperty('--d', Math.min(i % 6, 5) * 0.05 + 's');
   });
   if ('IntersectionObserver' in window && !reduceMotion) {
     const io = new IntersectionObserver((entries) => {
@@ -44,12 +44,12 @@
     revealEls.forEach((el) => el.classList.add('in'));
   }
 
-  /* ---------- animated counters ---------- */
+  /* ---------- counters (one-shot) ---------- */
   const animateCount = (el) => {
     const to = Number(el.dataset.to || 0);
     const suffix = el.dataset.suffix || '';
     if (reduceMotion) { el.textContent = to + suffix; return; }
-    const dur = 1200;
+    const dur = 1000;
     const start = performance.now();
     const tick = (now) => {
       const t = Math.min(1, (now - start) / dur);
@@ -69,27 +69,6 @@
     counts.forEach((el) => cio.observe(el));
   } else {
     counts.forEach(animateCount);
-  }
-
-  /* ---------- hero particles (few, transform/opacity only) ---------- */
-  const particleBox = $('#particles');
-  if (particleBox && !reduceMotion) {
-    const colors = ['#e2b969', '#f4d79a', '#7be3d4', '#b48b49'];
-    const frag = document.createDocumentFragment();
-    for (let i = 0; i < 12; i++) {
-      const p = document.createElement('i');
-      p.style.left = Math.random() * 100 + '%';
-      p.style.top = 55 + Math.random() * 45 + '%';
-      p.style.background = colors[i % colors.length];
-      p.style.animationDuration = 7 + Math.random() * 8 + 's';
-      p.style.animationDelay = -Math.random() * 10 + 's';
-      p.style.opacity = (0.25 + Math.random() * 0.4).toFixed(2);
-      const size = 2 + Math.random() * 3;
-      p.style.width = size + 'px';
-      p.style.height = size + 'px';
-      frag.appendChild(p);
-    }
-    particleBox.appendChild(frag);
   }
 
   /* ---------- nav ---------- */
@@ -120,10 +99,10 @@
     });
   }
 
-  /* ---------- hero tilt (rAF-throttled) ---------- */
+  /* ---------- hero tilt (pointer only, rAF-throttled) ---------- */
   const tilt = $('#tiltCard');
   if (tilt && !reduceMotion && window.matchMedia('(pointer: fine)').matches) {
-    const strength = 6;
+    const strength = 5;
     let mx = 0, my = 0, tiltQueued = false;
     const applyTilt = () => {
       tiltQueued = false;
@@ -141,7 +120,7 @@
     tilt.addEventListener('mouseleave', () => { tilt.style.transform = ''; });
   }
 
-  /* ---------- card spotlight (rAF-throttled) ---------- */
+  /* ---------- card spotlight (pointer only, rAF-throttled) ---------- */
   $$('.card').forEach((card) => {
     let mx = 0, my = 0, queued = false;
     const apply = () => {
@@ -158,13 +137,10 @@
     });
   });
 
-  /* ---------- showcase gallery (loads images on demand) ---------- */
+  /* ---------- showcase gallery (manual, images load on demand) ---------- */
   const shots = $$('#shots .shot');
   const thumbs = $$('#shotThumbs .thumb');
-  const shotProgress = $('#shotProgress');
   let shotIndex = 0;
-  let shotTimer = null;
-  const SHOT_MS = 4800;
 
   const ensureShot = (index) => {
     const shot = shots[(index + shots.length) % shots.length];
@@ -177,33 +153,15 @@
     if (!shots.length) return;
     shotIndex = (index + shots.length) % shots.length;
     ensureShot(shotIndex);
-    ensureShot(shotIndex + 1);
     shots.forEach((s, i) => s.classList.toggle('is-active', i === shotIndex));
     thumbs.forEach((t, i) => t.classList.toggle('is-active', i === shotIndex));
-    restartShots();
   };
 
-  const restartShots = () => {
-    clearInterval(shotTimer);
-    if (shotProgress) shotProgress.style.width = '0%';
-    if (reduceMotion) return;
-    const start = performance.now();
-    shotTimer = setInterval(() => {
-      if (document.hidden) return;
-      const t = Math.min(1, (performance.now() - start) / SHOT_MS);
-      if (shotProgress) shotProgress.style.width = (t * 100).toFixed(1) + '%';
-      if (t >= 1) showShot(shotIndex + 1);
-    }, 120);
-  };
-
-  thumbs.forEach((t, i) => t.addEventListener('click', () => showShot(i)));
-  const stage = $('.showcase-stage');
-  if (stage) {
-    stage.addEventListener('mouseenter', () => clearInterval(shotTimer));
-    stage.addEventListener('mouseleave', restartShots);
-  }
+  thumbs.forEach((t) => t.addEventListener('click', () => showShot(Number(t.dataset.shot))));
+  const stage = $('#showcaseStage');
+  if (stage) stage.addEventListener('click', () => showShot(shotIndex + 1));
   if (shots.length) {
     ensureShot(1);
-    restartShots();
+    showShot(0);
   }
 })();

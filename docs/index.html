@@ -11,7 +11,7 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://jlaiii.github.io/far-far-west-outlaw-menu/">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317141d'/%3E%3Cpath d='M14 22h36v6H14zM14 32h36v6H14zM14 42h22v6H14z' fill='%23e2b969'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
   <div class="progress-bar" aria-hidden="true"><span id="scrollProgress"></span></div>
@@ -35,7 +35,6 @@
 
   <main>
     <section class="hero">
-      <div class="hero-particles" id="particles" aria-hidden="true"></div>
       <div class="hero-copy reveal">
         <p class="eyebrow"><span class="pulse-dot"></span> UE4SS Lua mod · Far Far West 0.4.0.2</p>
         <h1>Outlaw <span class="grad">Menu</span></h1>
@@ -69,9 +68,8 @@
       </div>
     </section>
 
-    <div class="marquee" aria-hidden="true">
+    <div class="marquee" aria-label="Menu tabs">
       <div class="marquee-track">
-        <span>RESOURCES</span><span>PROGRESS</span><span>JOKERS</span><span>COMBAT</span><span>AIM &amp; ESP</span><span>MOVEMENT</span><span>CHARACTER</span><span>WORLD</span><span>MISSION</span><span>PROPS</span><span>TELEPORT</span><span>SETTINGS</span><span>ABOUT</span>
         <span>RESOURCES</span><span>PROGRESS</span><span>JOKERS</span><span>COMBAT</span><span>AIM &amp; ESP</span><span>MOVEMENT</span><span>CHARACTER</span><span>WORLD</span><span>MISSION</span><span>PROPS</span><span>TELEPORT</span><span>SETTINGS</span><span>ABOUT</span>
       </div>
     </div>
@@ -142,10 +140,10 @@
       <div class="section-head reveal">
         <p class="kicker">Raw, in-game captures</p>
         <h2>See it in action</h2>
-        <p class="sub">Every screenshot is captured live in Far Far West at 2560×1440. No mock-ups.</p>
+        <p class="sub">Every screenshot is captured live in Far Far West at 2560×1440. No mock-ups. Click a thumbnail (or the image) to switch.</p>
       </div>
       <div class="showcase-grid reveal">
-        <div class="showcase-stage">
+        <div class="showcase-stage" id="showcaseStage">
           <div class="shots" id="shots">
             <figure class="shot is-active"><img src="site-img/tab-about.webp" width="1400" height="788" alt="ABOUT tab with links, author and AI note" decoding="async"><figcaption>ABOUT — links, author, made with AI</figcaption></figure>
             <figure class="shot"><img data-src="site-img/tab-combat.webp" width="1400" height="788" alt="COMBAT tab with toggles and actions" decoding="async"><figcaption>COMBAT — toggles + one-shot actions</figcaption></figure>
@@ -154,15 +152,14 @@
             <figure class="shot"><img data-src="site-img/tab-jokers.webp" width="1400" height="788" alt="JOKERS tab with the Joker browser" decoding="async"><figcaption>JOKERS — 153-Joker catalog</figcaption></figure>
             <figure class="shot"><img data-src="site-img/tab-resources.webp" width="1400" height="788" alt="RESOURCES tab" decoding="async"><figcaption>RESOURCES — Gold / Souls / other resources</figcaption></figure>
           </div>
-          <div class="shot-progress" aria-hidden="true"><span id="shotProgress"></span></div>
         </div>
         <div class="shot-thumbs" id="shotThumbs" role="tablist" aria-label="Screenshots">
-          <button class="thumb is-active" data-shot="0" type="button"><img src="site-img/thumbs/tab-about.webp" width="420" height="236" alt="" loading="lazy" decoding="async"><span>About</span></button>
-          <button class="thumb" data-shot="1" type="button"><img src="site-img/thumbs/tab-combat.webp" width="420" height="236" alt="" loading="lazy" decoding="async"><span>Combat</span></button>
-          <button class="thumb" data-shot="2" type="button"><img src="site-img/thumbs/tab-mission.webp" width="420" height="236" alt="" loading="lazy" decoding="async"><span>Mission</span></button>
-          <button class="thumb" data-shot="3" type="button"><img src="site-img/thumbs/mission-esp.webp" width="420" height="236" alt="" loading="lazy" decoding="async"><span>ESP</span></button>
-          <button class="thumb" data-shot="4" type="button"><img src="site-img/thumbs/tab-jokers.webp" width="420" height="236" alt="" loading="lazy" decoding="async"><span>Jokers</span></button>
-          <button class="thumb" data-shot="5" type="button"><img src="site-img/thumbs/tab-resources.webp" width="420" height="236" alt="" loading="lazy" decoding="async"><span>Resources</span></button>
+          <button class="thumb is-active" data-shot="0" type="button"><img src="site-img/thumbs/tab-about.webp" width="420" height="236" alt="" decoding="async"><span>About</span></button>
+          <button class="thumb" data-shot="1" type="button"><img src="site-img/thumbs/tab-combat.webp" width="420" height="236" alt="" decoding="async"><span>Combat</span></button>
+          <button class="thumb" data-shot="2" type="button"><img src="site-img/thumbs/tab-mission.webp" width="420" height="236" alt="" decoding="async"><span>Mission</span></button>
+          <button class="thumb" data-shot="3" type="button"><img src="site-img/thumbs/mission-esp.webp" width="420" height="236" alt="" decoding="async"><span>ESP</span></button>
+          <button class="thumb" data-shot="4" type="button"><img src="site-img/thumbs/tab-jokers.webp" width="420" height="236" alt="" decoding="async"><span>Jokers</span></button>
+          <button class="thumb" data-shot="5" type="button"><img src="site-img/thumbs/tab-resources.webp" width="420" height="236" alt="" decoding="async"><span>Resources</span></button>
         </div>
       </div>
     </section>
@@ -248,6 +245,6 @@
   </footer>
 
   <button class="to-top" id="toTop" aria-label="Back to top">↑</button>
-  <script src="script.js"></script>
+  <script src="script.js?v=2"></script>
 </body>
 </html>

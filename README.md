@@ -2,7 +2,7 @@
 
 An in-game tabbed mod menu for **Far Far West** with Gold/Souls and resource presets, player progress editing, Joker spawning, combat cheats, aim assist/ESP, Noclip and combat Noclip, weather/time-of-day, prop spawning, teleportation, mission controls, built-in cheat-menu feature equivalents and movement controls.
 
-![Outlaw Menu](screenshots/tab-resources.jpg)
+![Outlaw Menu](docs/site-img/tab-resources.webp)
 
 - **Version:** 0.5.9 (source on GitHub; latest packaged release is v0.5.7)
 - **Website:** [jlaiii.github.io/far-far-west-outlaw-menu](https://jlaiii.github.io/far-far-west-outlaw-menu/) (GitHub Pages — screenshots, features, quick start)
@@ -179,9 +179,9 @@ Drops the three in-mission HUD pickups — **Gold**, **Souls** and **Uranium** �
 - **Made with AI** — says plainly that the mod, docs and menu were fully made with AI using **DeepSeek** (DeepSeek Harness, DeepSeek V4.1-Flash) and **OMP** (the coding agent harness), and that this is a test / fun project.
 - **Fan-project disclaimer** — not affiliated with Evil Raptor, Fireshine Games, Nexus Mods or DeepSeek; offline / own hosted session only.
 
-![Aimbot tab](screenshots/menu-aimbot.jpg)
+![Aimbot tab](docs/site-img/menu-aimbot.webp)
 
-![ESP overlay in a mission](screenshots/mission-esp.jpg)
+![ESP overlay in a mission](docs/site-img/mission-esp.webp)
 
 ## Requirements
 
