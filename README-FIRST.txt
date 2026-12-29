@@ -1,5 +1,5 @@
 ====================================================================
- OUTLAW MENU v0.5.6  -  Far Far West
+ OUTLAW MENU v0.5.7  -  Far Far West
  Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
 ====================================================================
 
@@ -70,6 +70,11 @@ A separate in-game tabbed mod menu for Far Far West with 12 organized tabs:
   - MISSION: built-in cheat-menu mission controls: Finish Objective,
     Call Extraction, Spawn Boss, Spawn Modifier, End Mission (Win),
     Add 10 Uranium, Add Disturbance Level, Return to Saloon.
+    Plus the MISSION ITEM DROP LOOP: pick GOLD, SOULS and/or URANIUM,
+    set "Drop every" 0.10-2.00 s and "Amount per drop" 1-10 (presets
+    1/2/5/10), then DROP LOOP: ON. It drops the real in-game pickups on
+    the ground around you and the game picks them up (nothing is added
+    straight to your totals). Mission only; stops when you leave.
   - PROPS: 14-prop spawner with navigation, quick spawn and clear.
   - TELEPORT: Teleport to Look (default key J, rebindable), Teleport to
     Objective and Teleport to Boss in missions.
@@ -94,6 +99,11 @@ IN GAME
                                would die press Y to revive (3s protection)
                                or N to stay dead (solo time is frozen
                                while the prompt is open)
+  Mission Item Drop Loop:      MISSION tab (bottom panel): GOLD / SOULS /
+                               URANIUM toggles, Drop every -/+ (0.10-2.00 s),
+                               Amount per drop -/+ or 1/2/5/10 presets, then
+                               DROP LOOP: ON (mission only; the dropped
+                               pickups are collected by the game)
   Change toggle keys:          SETTINGS tab (Noclip and Combat Noclip
                                toggle) / TELEPORT tab (Teleport key),
                                then press the new key

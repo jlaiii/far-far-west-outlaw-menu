@@ -1,5 +1,40 @@
 # Outlaw Menu changelog
 
+## 0.5.7 — 2026-12-29
+
+Adds a **Mission Item Drop Loop** on the MISSION tab for Far Far West **0.4.0.2 (CL 5353, Steam build 27610343, Unreal Engine 5.8.4)**. Published 2026-12-29 on [Nexus Mods](https://www.nexusmods.com/farfarwest/mods/153) and [GitHub](https://github.com/jlaiii/far-far-west-outlaw-menu/releases/tag/v0.5.7).
+
+### New
+
+- **Mission Item Drop Loop (MISSION tab, new bottom panel):** drops the three in-mission HUD pickups — **Gold**, **Souls** and **Uranium** — as real world pickup actors around the player and lets the game's own pickup logic collect them. Nothing is added straight to the counters.
+  - **GOLD / SOULS / URANIUM** toggle buttons choose which pickup types the loop drops (any one item, two, or all three; default Gold only).
+  - **DROP LOOP: ON/OFF** starts/stops the loop (mission only — disabled in the saloon). **Drop every** is adjustable from 0.10 s to 2.00 s in 0.05 s steps (default 0.30 s). **Amount per drop** is 1–10 (default 1) with **1 / 2 / 5 / 10** preset buttons.
+  - Pickup actors used (verified live): `BP_Pickable_Gold_C` (`/Game/GPE/Assets/BP_Pickable_Gold`, +1 `pickedUpGolds`), `BP_Pickable_Soul_C` (`/Game/GPE/Assets/BP_Pickable_Soul`, +1 `pickedUpSouls`) and `BP_Pickable_Fuel_C` (`/Game/GPE/Assets/BP_Pickable_Fuel` — the game's Uranium pickup, internally "Fuel", +1 `pickedUpUranium`).
+  - Each drop tick spawns the selected pickups through `BP_PlayerState_C.F_SpawnActor_Server(class, transform, pawn, 0)` (fallback `F_SpawnActorForLocalClient`) on a 105 cm ring around the player at near-ground height (Z −50 cm).
+  - Newly spawned pickups pop/roll 100–300 cm from the spawn point and the game only auto-collects within ~185 cm. The module therefore tracks the actors it just created (`FindAllOf` diff) and, while they are still within 3 s, sets any that drifted farther than 110 cm back to the player's feet (`K2_SetActorLocation(target, false, {}, true)`). The game's own overlap/magnet then collects them. Tracked actors are released when collected (the game parks them at 0,0,0), after 3 s, or when the mission ends.
+  - Mission-only: the loop auto-stops when the mission ends / you return to the saloon. **RESET ALL CHEATS** stops the loop and restores the default selection (Gold only), 0.30 s interval and amount 1.
+  - New module `OutlawMenu\Scripts\DropLoop.lua` (`toggleLoop`, `toggleItem`, `adjust`, `setAmount`, `dropOnce`, `tick`, `state`, `resetAll`). `main.lua` wires the MISSION panel, actions (`dropLoopToggle`, `dropItemToggle`, `dropAdjust`, `dropAmountPreset`), model state, the 50 ms tick loop and reset-all. `tools\DevTest.lua` (local-only) gained `dropstate`, `droponce`, `dropadjust:<key>:<delta>`.
+  - `docs\screenshots\tab-mission.jpg` re-captured from the clean v0.5.7 build (saloon, version-free header). The other 11 tab screenshots remain valid from v0.5.6 because the header shows no mod version.
+  - `VERSION` bumped to `0.5.7`.
+- **Backup:** pre-change v0.5.6 scripts preserved in `backups\v0.5.6-pre-drop-loop\Scripts\`.
+
+### Verified live (v0.5.7 dev build with DevTest, Woodlands + Canyon missions, solo Offline/LAN)
+
+- **Probes (Canyon/Woodlands):** spawnprop `BP_Pickable_Gold_C` at 100/150/200 cm → `pickedUpGolds` +1 each; at 250/400 cm → not collected; at 45/55/60 cm → physics-flung out of range. `BP_Pickable_Soul_C` at 60/100/150 cm → `pickedUpSouls` +1. `BP_Pickable_Fuel_C` at 45/60 cm → `pickedUpUranium` +1. Uncollected gold actors sat 188–450 cm away (auto-pickup reach ≈ 185 cm). OverlapBox extent 32 on all three pickup classes; collected actors stay in the actor list parked at (0,0,0).
+- **First geometry (60 cm ring +20 Z, no assist) — rejected:** 63 Gold dropped, 46 collected (17 actors scattered 188–450 cm). **Second geometry (105 cm ring −50 Z, no assist) — rejected:** 27 dropped, 16 collected.
+- **Final implementation (105 cm ring −50 Z + track/pull assist), Gold only 0.30 s / 1 per drop:** 67 dropped → `pickedUpGolds=67`, tracked 0. No loop errors.
+- **All three items, 0.30 s, amount 5 per drop (50 pickups/s):** 682 dropped (Gold 272, Souls 205, Uranium 205) → `pickedUpGolds=272`, `pickedUpSouls=205`, `pickedUpUranium=205`; HUD top-right showed 272 / 205 / 205; tracked 0.
+- **All three items, 0.10 s (min), amount 1:** 910 dropped (348 / 281 / 281) → counters 348 / 281 / 281; tracked 0.
+- **Auto-stop on mission leave:** `cheatmenu:returnToLobby` while loop ON → `[DropLoop] loop auto-stopped: Enter a mission first ... (dropped=1009)`; state `active=false inMission=false tracked=0`.
+- **Saloon UI:** MISSION tab shows the new panel with `Enter a mission first (pickups only drop during a mission).` and disabled DROP LOOP button; item toggles, interval 0.30→0.35→0.30 and amount presets 5→1 changed by real foreground clicks; `resetcheats` restored `interval=0.30 amount=1 items[gold=true,souls=false,uranium=false]`.
+- **Clean build (no DevTest):** Insert opened the menu; foreground click on MISSION tab logged `action tab value=mission`; screenshot `%TEMP%\ffw-r14-tab-MISSION.png` → `docs\screenshots\tab-mission.jpg` (449,060 bytes). 0 `[OutlawMenu] ERROR` lines.
+
+### Known limitations in 0.5.7
+
+- Drop loop tested in Woodlands and Canyon missions (solo Offline/LAN) with the final geometry; the loop ran cleanly at 50 pickups/s (amount 5 × all three at 0.30 s) and 30 pickups/s (amount 1 × all three at 0.10 s). The maximum amount 10 × all three at 0.10 s (300/s) was not stress-tested.
+- Dropped pickups count toward the in-mission Gold/Souls/Uranium HUD counters and are settled by the game's normal mission-end flow; the loop is client-side/local (offline or own hosted session).
+- All v0.5.6 and earlier limitations remain.
+
 ## 0.5.6 — 2026-12-28
 
 Presentation / screenshots release for Far Far West **0.4.0.2 (CL 5353, Steam build 27610343, Unreal Engine 5.8.4)** — **no gameplay or feature changes** from v0.5.5. Published to Nexus Mods and a public GitHub repository.

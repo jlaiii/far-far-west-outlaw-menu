@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Value changes are client-side and intended for offline games or your
 -- own hosted session. See README.md for controls, limitations and credits.
-local VERSION = '0.5.6'
+local VERSION = '0.5.7'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -122,6 +122,7 @@ local function start()
     local Teleport = loadOptional('Teleport')
     local CheatMenu = loadOptional('CheatMenu')
     local SelfRevive = loadOptional('SelfRevive')
+    local DropLoop = loadOptional('DropLoop')
 
     local lastErrorKey, lastErrorText, lastErrorTime = nil, nil, 0
     local function reportError(key, err)
@@ -143,6 +144,7 @@ local function start()
     S.Teleport = Teleport
     S.CheatMenu = CheatMenu
     S.SelfRevive = SelfRevive
+    S.DropLoop = DropLoop
     if Teleport ~= nil and type(Teleport.attachNoclip) == 'function' then
         pcall(Teleport.attachNoclip, Noclip)
     end
@@ -292,6 +294,7 @@ local function start()
         local teleport, teleportReason = stateWithReason(S.Teleport, 'Teleport', 'Teleport is not available right now.')
         local cheatMenu, cheatMenuReason = stateWithReason(S.CheatMenu, 'Built-in cheats', 'Mission controls are not available right now.')
         local selfRevive, selfReviveReason = stateWithReason(S.SelfRevive, 'Self Revive', 'Self Revive is not available right now.')
+        local dropLoop, dropLoopReason = stateWithReason(S.DropLoop, 'Item drops', 'Item drops are not available right now.')
         local combatNoclip = Noclip.isCombatActive()
         local combatNoclipAvailable, combatNoclipReason = true, ''
         if not combatNoclip then
@@ -334,6 +337,8 @@ local function start()
             cheatMenuReason = cheatMenuReason,
             selfRevive = selfRevive,
             selfReviveReason = selfReviveReason,
+            dropLoop = dropLoop,
+            dropLoopReason = dropLoopReason,
         }
     end
 
@@ -1144,6 +1149,73 @@ local function start()
             text('Built-in End Game LOSE, Reset Save File and Open Shader Map are not exposed (no verified loss function; reset is destructive; shader map is a developer tool).',
                 rx + 14, 358, inner, 10, '#8F8595', { wrap = true, height = 44 })
 
+            -- MISSION ITEM DROP LOOP: drops the three mission HUD pickups
+            -- (Gold, Souls, Uranium) on the ground around the player, where the
+            -- game's own pickup logic collects them. Nothing is added directly.
+            local drop = m.dropLoop
+            local dropAvail = drop ~= nil and drop.available ~= false
+            local dropActive = drop ~= nil and drop.active == true
+            local dropInMission = drop ~= nil and drop.inMission == true
+            local dropItems = (drop and type(drop.items) == 'table') and drop.items or {}
+            local dropSel = {}
+            for _, item in ipairs(dropItems) do dropSel[item.id] = item.selected == true end
+            local dropInterval = tonumber(drop and drop.interval) or 0.30
+            local dropAmount = tonumber(drop and drop.amount) or 1
+            local dropTotal = tonumber(drop and drop.dropped) or 0
+            local dropCounts = (drop and type(drop.counts) == 'table') and drop.counts or {}
+            panel(cx, 486, cw, 170)
+            text('MISSION ITEM DROP LOOP', cx + 14, 492, 280, 15, '#E2B969')
+            local dropStatus, dropStatusColor
+            if not dropAvail then
+                dropStatus = tostring(m.dropLoopReason or 'Item drops are not available right now.')
+                dropStatusColor = '#F28B82'
+            elseif dropActive then
+                dropStatus = string.format('DROPPING - %d dropped (Gold %d, Souls %d, Uranium %d)', dropTotal,
+                    tonumber(dropCounts.gold) or 0, tonumber(dropCounts.souls) or 0, tonumber(dropCounts.uranium) or 0)
+                dropStatusColor = '#7BC47F'
+            elseif not dropInMission then
+                dropStatus = tostring(drop.reason or 'Enter a mission first (pickups only drop during a mission).')
+                dropStatusColor = '#E2B969'
+            else
+                dropStatus = string.format('Idle - %d dropped this session', dropTotal)
+                dropStatusColor = '#BCB1A3'
+            end
+            text(dropStatus, cx + 290, 496, cw - 304, 12, dropStatusColor)
+
+            local dropItemDefs = dropItems
+            if #dropItemDefs == 0 then
+                dropItemDefs = { { id = 'gold', label = 'Gold' }, { id = 'souls', label = 'Souls' }, { id = 'uranium', label = 'Uranium' } }
+            end
+            local dropItemW = 150
+            for i, item in ipairs(dropItemDefs) do
+                local on = dropSel[item.id] == true
+                std('drop-item-' .. tostring(item.id), string.upper(tostring(item.label)) .. (on and ': ON' or ': OFF'),
+                    cx + 14 + (i - 1) * (dropItemW + 8), 520, dropItemW, 34, 'dropItemToggle', item.id,
+                    dropAvail, on, 12, '#352C31')
+            end
+            button('drop-loop-toggle', dropActive and 'DROP LOOP: ON' or 'DROP LOOP: OFF',
+                cx + cw - 14 - 260, 518, 260, 38, 'dropLoopToggle', nil, dropActive,
+                dropAvail and (dropActive or dropInMission),
+                dropActive and '#B48B49' or '#5A3C2F', dropActive and '#17141D' or '#F4E7CA', 14)
+
+            text(string.format('Drop every: %.2f s', dropInterval), cx + 14, 570, 160, 13, '#F4E7CA')
+            std('drop-interval-dec', '-', cx + 176, 562, 44, 32, 'dropAdjust',
+                { key = 'interval', delta = -0.05 }, dropAvail, false, 15, '#352C31')
+            std('drop-interval-inc', '+', cx + 224, 562, 44, 32, 'dropAdjust',
+                { key = 'interval', delta = 0.05 }, dropAvail, false, 15, '#352C31')
+
+            text(string.format('Amount per drop: %d', dropAmount), cx + 476, 570, 180, 13, '#F4E7CA')
+            std('drop-amount-dec', '-', cx + 660, 562, 44, 32, 'dropAdjust',
+                { key = 'amount', delta = -1 }, dropAvail, false, 15, '#352C31')
+            std('drop-amount-inc', '+', cx + 708, 562, 44, 32, 'dropAdjust',
+                { key = 'amount', delta = 1 }, dropAvail, false, 15, '#352C31')
+            for i, preset in ipairs({ 1, 2, 5, 10 }) do
+                std('drop-amount-' .. tostring(preset), tostring(preset), cx + 758 + (i - 1) * 44, 562, 40, 32,
+                    'dropAmountPreset', preset, dropAvail, dropAmount == preset, 12, '#352C31')
+            end
+            text('Spawns real Gold / Souls / Uranium pickups on the ground at your feet; the game collects them when you walk over them. Nothing is added straight to your totals. Mission only; select one item or all three.',
+                cx + 14, 600, cw - 28, 11, '#BCB1A3', { wrap = true, height = 30 })
+
         elseif activeTab == 'props' then
             -- PROPS: spawn game prop actors in front of the player (World module).
             local world = m.world
@@ -1577,6 +1649,28 @@ local function start()
             setResult(ok, message)
             return
         end
+        if action == 'dropLoopToggle' then
+            local ok, message = moduleCall(S.DropLoop, 'Item drops', 'toggleLoop')
+            setResult(ok, message)
+            return
+        end
+        if action == 'dropItemToggle' then
+            local ok, message = moduleCall(S.DropLoop, 'Item drops', 'toggleItem', tostring(value or ''))
+            setResult(ok, message)
+            return
+        end
+        if action == 'dropAdjust' then
+            local spec = type(value) == 'table' and value or {}
+            local ok, message = moduleCall(S.DropLoop, 'Item drops', 'adjust',
+                tostring(spec.key or ''), tonumber(spec.delta) or 0)
+            setResult(ok, message)
+            return
+        end
+        if action == 'dropAmountPreset' then
+            local ok, message = moduleCall(S.DropLoop, 'Item drops', 'setAmount', tonumber(value) or 1)
+            setResult(ok, message)
+            return
+        end
         if action == 'cheatAdjust' then
             local spec = type(value) == 'table' and value or {}
             local delta = tonumber(spec.delta)
@@ -1626,6 +1720,9 @@ local function start()
                 end
                 if S.SelfRevive ~= nil and type(S.SelfRevive.resetAll) == 'function' then
                     pcall(S.SelfRevive.resetAll)
+                end
+                if S.DropLoop ~= nil and type(S.DropLoop.resetAll) == 'function' then
+                    pcall(S.DropLoop.resetAll)
                 end
             end
             setResult(ok, message)
@@ -2338,6 +2435,15 @@ local function start()
         if aimbot == nil or type(aimbot.tick) ~= 'function' then return end
         local ok, err = pcall(aimbot.tick, S.visible == true or S.captureKey == true)
         if not ok then reportError('aimbot-tick', err) end
+    end)
+    -- Mission Item Drop Loop: drops Gold / Souls / Uranium pickups around the
+    -- player at the configured interval while active (mission only).
+    LoopInGameThreadWithDelay(50, function()
+        if not S.enabled then return end
+        local drops = S.DropLoop
+        if drops == nil or type(drops.tick) ~= 'function' then return end
+        local ok, err = pcall(drops.tick)
+        if not ok then reportError('drop-loop', err) end
     end)
     LoopInGameThreadWithDelay(100, function()
         if not S.enabled then

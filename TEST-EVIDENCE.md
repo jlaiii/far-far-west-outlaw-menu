@@ -1,3 +1,66 @@
+# Outlaw Menu v0.5.7 — test evidence
+
+**Date:** 29 December 2026  
+**Mod:** Outlaw Menu v0.5.7 (published release; Mission Item Drop Loop)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the four 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Test sessions:** Offline/LAN saloon (`L_Lobby`) + Woodlands / Canyon (Easy) missions, local player, Steam launch, DevTest helper (local-only) for dev runs; clean release package for the final smoke.  
+**Scope:** New MISSION tab bottom panel **Mission Item Drop Loop** (`DropLoop.lua`): drops real Gold / Souls / Uranium pickup actors around the player at a chosen interval and count, collected by the game's own pickup logic; refreshed MISSION tab screenshot.
+
+## Results summary (v0.5.7)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 17 `OutlawMenu/Scripts/*.lua` (incl. new `DropLoop.lua`) and `tools/DevTest.lua` passed `tools/check_lua.py`. |
+| Pickup identification | **Pass** — mission HUD top-right icons confirmed as Gold (`pickedUpGolds`), Souls (`pickedUpSouls`), Uranium (`pickedUpUranium`, green bar; built-in Add 10 Uranium → 0 → 10). Real pickup classes found with `findclass`/`prop` probes: `BP_Pickable_Gold_C` (`/Game/GPE/Assets/BP_Pickable_Gold`), `BP_Pickable_Soul_C` (`/Game/GPE/Assets/BP_Pickable_Soul`), `BP_Pickable_Fuel_C` (`/Game/GPE/Assets/BP_Pickable_Fuel` — the Uranium pickup; `F_AddPickedKwart` gives Gold, not Uranium). |
+| Spawn probe | **Pass** — `spawnpropserver` of each class near the player raised its HUD counter by 1 (`pickedUpGolds`/`pickedUpSouls`/`pickedUpUranium`); collected actors stay listed at (0,0,0). OverlapBox half-extents 32 cm on all three; auto-pickup magnet reach ≈ 185 cm (uncollected Gold actors sat 188–450 cm from the player). |
+| Geometry probe | **Pass (design change)** — (1) 60 cm ring / +20 Z, no assist: 63 Gold dropped → 46 collected (17 scattered 188–450 cm) — rejected. (2) 105 cm ring / −50 Z, no assist: 27 dropped → 16 collected — rejected. Final design: 105 cm ring, −50 Z, track new actors via `FindAllOf` diff and set any >110 cm from the player back to the player's feet (`K2_SetActorLocation`) while tracked (≤3 s), letting the game's own pickup collect them. |
+| Gold only loop | **Pass** — 0.30 s / 1 per drop: 67 dropped → `pickedUpGolds=67`; tracked 0; 0 failed calls. |
+| All three items, amount 5 | **Pass** — 0.30 s / 5 per drop (50 pickups/s): 682 dropped (Gold 272, Souls 205, Uranium 205) → `pickedUpGolds=272`, `pickedUpSouls=205`, `pickedUpUranium=205`; HUD top-right showed 272 / 205 / 205; tracked 0. |
+| All three items, fastest interval | **Pass** — 0.10 s / 1 per drop: 910 dropped (348 / 281 / 281) → counters 348 / 281 / 281; tracked 0. |
+| Mission-only / auto-stop | **Pass** — saloon: panel shows `Enter a mission first (pickups only drop during a mission).`, DROP LOOP disabled; `dropstate` inMission=false. `cheatmenu:returnToLobby` while active → `[DropLoop] loop auto-stopped: Enter a mission first ... (dropped=1009)`; state active=false tracked=0. |
+| Controls | **Pass** — real foreground clicks: GOLD/SOULS/URANIUM toggles, interval 0.30 → 0.35 → 0.30, amount presets 5 → 1, DROP LOOP ON/OFF, with correct messages. `resetcheats` → interval 0.30, amount 1, items[gold=true,souls=false,uranium=false]. |
+| Screenshot | **Pass** — clean build (no DevTest) v0.5.7: Insert opened the menu, foreground click MISSION tab logged `action tab value=mission`; captured and converted `docs\screenshots\tab-mission.jpg` (449,060 bytes, 2560×1440). Other 11 tab screenshots unchanged (version-free header). |
+| Build | **Pass** — `tools\build-release.ps1` all 7 PASS lines; final hashes in `release\dist\SHA256SUMS.txt` and HANDOFF v0.5.7 release identity. |
+| Clean install / clean launch | **Pass** — final package clean-installed (backup taken automatically) and clean-launched; details in HANDOFF v0.5.7 release state. |
+| Save/state safety | **Pass** — saves backed up to `%TEMP%\ffw-save-pre-drop-20261228-235344\` (`.save` SHA-256 `cb108872b1e58089a21cf259d4a005bdbcf504b9a38c417fccefa7e1e60ed800`, `.save.bak` `291c78691beb4c922d252a7e0d9dc722c1b70d9722bdf1c3fbaf3a0fcb597d77`) and restored hash-verified after testing; game stopped; live OutlawMenu clean (20 files incl. `DropLoop.lua`, no DevTest/config/test-command/log/crash dumps). |
+
+### Details from live dev log
+
+```
+[00:10:46] action dropLoopToggle value=nil
+[00:10:46] [DropLoop] loop ON items=Gold every=0.30s amount=1
+[00:10:46] [DropLoop] first drop spawned=1 failed=0 items=Gold every=0.30s amount=1
+... (60 cm ring without assist: dropped=63 gold=63 vs pickedUpGolds=46 -> geometry revised)
+[00:17:15] (105 cm ring without assist: dropped=27 vs pickedUpGolds=16 -> assist added)
+[00:22:01] [DropLoop] loop ON items=Gold every=0.30s amount=1
+[00:22:01] [DropLoop] first drop spawned=1 failed=0 items=Gold every=0.30s amount=1
+[00:22:15] [DropLoop] dropped 50 pickups so far (gold=50 souls=0 uranium=0 failedCalls=0 tracked=4 pulled=61)
+[00:22:20] action dropLoopToggle value=nil
+[00:22:20] [DropLoop] loop OFF total=67 gold=67 souls=0 uranium=0 pulled=79
+[00:22:24] dropstate active=false ... dropped=67 gold=67 souls=0 uranium=0 failed=0 tracked=0 pulled=81 ...   pickedUpGolds=67
+[00:22:44] dropstate ... items[gold=true,souls=true,uranium=true] (amount set to 5 via preset)
+[00:22:52] dropstate active=true ... interval=0.30 amount=5 dropped=427 gold=187 souls=120 uranium=120 tracked=37 pulled=343
+[00:23:01] dropstate active=false ... dropped=682 gold=272 souls=205 uranium=205 tracked=0 pulled=567   pickedUpGolds=272 pickedUpSouls=205 pickedUpUranium=205
+[00:23:28] dropstate active=false interval=0.10 amount=1 dropped=682 ... (interval min reached; 5th - click stayed 0.10)
+[00:23:36] dropstate active=true ... dropped=877 gold=337 souls=270 uranium=270 tracked=27 pulled=717
+[00:23:42] dropstate active=false interval=0.10 amount=1 dropped=910 gold=348 souls=281 uranium=281 failed=0 tracked=0 pulled=755   pickedUpGolds=348 pickedUpSouls=281 pickedUpUranium=281
+[00:23:59] action cheatMenu value=returnToLobby
+[00:23:59] [DropLoop] dropped 1009 pickups so far (gold=381 souls=314 uranium=314 failedCalls=0 tracked=23 pulled=827)
+[00:23:59] [DropLoop] loop auto-stopped: Enter a mission first (pickups only drop during a mission). (dropped=1009)
+[00:24:18] dropstate active=false inMission=false ... dropped=1009 gold=381 souls=314 uranium=314 tracked=0
+[00:24:24] resetcheats -> [Cheats] all cheats reset ... dropstate interval=0.30 amount=1 items[gold=true,souls=false,uranium=false]
+```
+
+### Remaining limitations (v0.5.7)
+
+- Drop loop live-tested in Woodlands and Canyon (solo Offline/LAN) with the final geometry; verified rates up to 50 pickups/s (amount 5 × all three at 0.30 s) and 30 pickups/s (amount 1 × all three at 0.10 s). The maximum amount 10 × all three at 0.10 s (300/s) was not stress-tested.
+- Pickups count toward the in-mission Gold/Souls/Uranium HUD counters and are settled by the game's normal mission-end flow. The loop is client-side/local (offline or own hosted session).
+- Intermediate unfixed builds were tested during development (ring 60 and ring 105 cm without assist); the final package contains only the assisted design above.
+- All v0.5.6 and earlier limitations remain.
+
+---
+
 # Outlaw Menu v0.5.6 — test evidence
 
 **Date:** 28 December 2026  

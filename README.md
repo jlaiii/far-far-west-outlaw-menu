@@ -4,11 +4,11 @@ An in-game tabbed mod menu for **Far Far West** with Gold/Souls and resource pre
 
 ![Outlaw Menu](screenshots/tab-resources.jpg)
 
-- **Version:** 0.5.6
+- **Version:** 0.5.7
 - **Tested game build:** Far Far West **0.4.0.2 — CL 5353 — Steam build 27610343** (Unreal Engine 5.8.4)
 - **Type:** UE4SS Lua mod
 - **Loader used for testing:** UE4SS v3.0.1-1183 with the Far Far West 0.4.0.2 signature set
-- **Downloads:** [GitHub Releases v0.5.6](https://github.com/jlaiii/far-far-west-outlaw-menu/releases/tag/v0.5.6) · [Nexus Mods](https://www.nexusmods.com/games/farfarwest/mods/153)
+- **Downloads:** [GitHub Releases v0.5.7](https://github.com/jlaiii/far-far-west-outlaw-menu/releases/tag/v0.5.7) · [Nexus Mods](https://www.nexusmods.com/farfarwest/mods/153)
 
 > Use it in **offline games or your own hosted session**. All changes are client-side; do not use them to disrupt other players' games. Back up your saves first.
 
@@ -137,6 +137,18 @@ Built-in cheat-menu mission controls (verified live in Woodlands; saloon shows h
 - **ADD 10 URANIUM** — calls `BP_GameState_C.F_AddUranium(10)` (mission currency `pickedUpUranium`/`oldUraniumAmount`; verified `0 → 10`). Works in the saloon too for the game field, like the built-in button.
 - **ADD DISTURBANCE LEVEL** — calls `BP_GameState_C.F_AddDisturbanceLevel_Server(1.0)`; reports honestly that no visible change was observed offline (fields stayed 0 in the probe).
 - **RETURN TO SALOON** — calls `BP_PlayerState_C.F_GoToLobby_Server()`.
+
+#### Mission Item Drop Loop
+
+Drops the three in-mission HUD pickups — **Gold**, **Souls** and **Uranium** — as real world pickups around the player and lets the game collect them:
+
+- **GOLD / SOULS / URANIUM** toggle buttons choose which pickups the loop drops (any one, two, or all three). Default: Gold only.
+- **DROP LOOP: ON/OFF** starts or stops the loop (mission only; the button is disabled in the saloon). **Drop every** is adjustable from 0.10 s to 2.00 s in 0.05 s steps (default 0.30 s). **Amount per drop** is 1–10 (default 1) with **1 / 2 / 5 / 10** presets.
+- Each tick spawns the game's own pickup actors around the player through `BP_PlayerState_C.F_SpawnActor_Server`: `BP_Pickable_Gold_C` (+1 Gold HUD counter, `pickedUpGolds`), `BP_Pickable_Soul_C` (+1 Souls, `pickedUpSouls`) and `BP_Pickable_Fuel_C` — the game's Uranium pickup (+1 Uranium, `pickedUpUranium`). Nothing is added straight to the counters: the game's own overlap/magnet pickup logic collects the dropped actors when they are in reach (walk over them or stand next to them).
+- Newly spawned pickups pop/roll 100–300 cm from the spawn point, so the module tracks the actors it just created and, while they are still within 3 s, sets any that drifted farther than 110 cm back to the player's feet (`K2_SetActorLocation`). The game's pickup range (~185 cm) then collects them. Verified live: every dropped pickup was collected and the HUD counters matched the dropped count exactly.
+- Mission-only: the loop stops automatically when the mission ends / you return to the saloon, and the leftover tracked actors are released. **RESET ALL CHEATS** stops the loop and restores the default selection, interval and amount.
+- Verified in Woodlands: Gold only at 0.30 s / 1 per drop: 67 dropped → `pickedUpGolds` 67; all three items at 0.30 s / 5 per drop: 682 dropped → HUD 272 Gold / 205 Souls / 205 Uranium; all three at 0.10 s / 1 per drop: 910 dropped → 348 / 281 / 281. Counters matched the dropped counts at every stop.
+- Limits: tested in Woodlands and Canyon missions (solo Offline/LAN) with the final build. The loop ran cleanly at 50 pickups/s (amount 5 × all three at 0.30 s) and at 30 pickups/s (amount 1 × all three at 0.10 s); the maximum amount 10 × all three at 0.10 s (300/s) was not stress-tested. The pickups count toward the in-mission Gold/Souls/Uranium HUD and the game settles those through its normal mission-end flow.
 - Built-in **End Game LOSE**, **Reset Save File** and **Open Shader Map** are not exposed (no verified loss function/flag; reset save is destructive; shader map is a developer tool). Built-in **Invincibility**, **Refill ammo**, **Reset spell cooldowns**, **Enemy AI toggle** (= Freeze Enemies), **Reveal map**, **Kill all enemies**, **Teleport to objective/boss**, **God/No Spell CD**, and save actions (gold/souls/XP/tickets/quest tokens/max level/unlock challenges/difficulties) are implemented across COMBAT, WORLD, MISSION, PROGRESS and TELEPORT.
 
 ### PROPS
@@ -389,7 +401,7 @@ The file is created the first time you change a key or speed preset. You can als
 
 ## Troubleshooting
 
-- **Menu does not appear:** check that `ue4ss\Mods\OutlawMenu` exists, that UE4SS loaded successfully in `ue4ss\UE4SS.log`, and that the game is the 0.4.0.2 / CL 5353 build. The log should contain `Outlaw Menu v0.5.6 loaded: 12 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.` and `menu key bound: Insert`.
+- **Menu does not appear:** check that `ue4ss\Mods\OutlawMenu` exists, that UE4SS loaded successfully in `ue4ss\UE4SS.log`, and that the game is the 0.4.0.2 / CL 5353 build. The log should contain `Outlaw Menu v0.5.7 loaded: 12 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.` and `menu key bound: Insert`.
 - **Installer did not find the game / failed:** make sure you extracted the whole ZIP (including `INSTALL-OUTLAW-MENU.bat`, `install-outlaw-menu.ps1` and `ue4ss`), then double-click `INSTALL-OUTLAW-MENU.bat` again. If automatic detection fails, paste the Win64 folder path (the folder containing `FarFarWest-Win64-Shipping.exe`) when prompted. Previous files are backed up in `Win64\OutlawMenu-Backups\`.
 - **Self Revive prompt not showing / Y does nothing:** make sure **COMBAT → SELF REVIVE: ON**. It only triggers in a mission when the game switches you to the ghost (`BP_PlayerGhost_C`); the game window must be focused for Y/N keys. If the mission already ended (leaderboard), revive is no longer possible by design. Pressing N deliberately lets the normal defeat/leaderboard happen.
 - **Combat Noclip jump still drops me:** make sure you are on v0.4.0+ (character fields `JumpZVelocity=0`, `GravityScale=0` while active); logs show `[Noclip] combat noclip ON ... mode=5 collision=0/true ... cameraFlight=1 frameLoop=1`. Pressing Space is vertical up only; normal jump returns when COMBAT NOCLIP is switched off. If the game window is not focused, keys do nothing.
@@ -423,7 +435,7 @@ Back up `%LOCALAPPDATA%\FarFarWest\Saved\SaveGames` before changing values. The 
 | `screenshots/tab-movement.jpg` | **MOVEMENT** - Noclip presets, Combat Noclip, Run Speed, Jump Height, Low Gravity, Slow Motion, You at Normal Speed |
 | `screenshots/tab-character.jpg` | **CHARACTER** - Third Person/Dist, FOV, Damage, Player Size, Giant Heads, Rainbow Trail |
 | `screenshots/tab-world.jpg` | **WORLD** - Time of Day, Weather, Restore Sky, Reveal Map, Storm Event |
-| `screenshots/tab-mission.jpg` | **MISSION** - Finish Objective, Call Extraction, Spawn Boss/Modifier, End Mission, Uranium, Disturbance, Return to Saloon |
+| `screenshots/tab-mission.jpg` | **MISSION** - Finish Objective, Call Extraction, Spawn Boss/Modifier, End Mission, Uranium, Disturbance, Return to Saloon, and the **Mission Item Drop Loop** (Gold / Souls / Uranium) |
 | `screenshots/tab-props.jpg` | **PROPS** - 14-prop spawner, quick spawn, clear |
 | `screenshots/tab-teleport.jpg` | **TELEPORT** - Teleport to Look/J (rebindable), Objective, Boss |
 | `screenshots/tab-settings.jpg` | **SETTINGS** - Noclip and Combat Noclip toggle keybinds, menu keys, Reset All Cheats |
@@ -451,7 +463,7 @@ Back up `%LOCALAPPDATA%\FarFarWest\Saved\SaveGames` before changing values. The 
 | `screenshots/menu-noclip-on.jpg` | Noclip active with the menu open (v0.1.0) |
 | `screenshots/noclip-freecam.jpg` | Noclip freecam view (v0.1.0) |
 
-All 12 `tab-*.jpg` screenshots were re-captured live at 2560×1440 from the v0.5.6 build. Since v0.5.6 the menu header shows only the game build (`FAR FAR WEST 0.4.0.2`) and no mod version, and the SETTINGS footer no longer shows a version either, so the tab screenshots stay valid across releases and only need refreshing when the menu layout or text actually changes. `selfrevive-prompt.jpg` is from the v0.5.0 Self Revive live test (feature unchanged). Older feature screenshots from earlier versions remain for preserved features.
+All 12 `tab-*.jpg` screenshots were re-captured live at 2560×1440 from the v0.5.6 build. In v0.5.7 only the **MISSION** tab changed (new Mission Item Drop Loop panel), so `tab-mission.jpg` was re-captured from the clean v0.5.7 build; the other 11 tab screenshots remain valid because the menu header shows only the game build (`FAR FAR WEST 0.4.0.2`) and no mod version, and the SETTINGS footer no longer shows a version either. Tab screenshots only need refreshing when the menu layout or text actually changes. `selfrevive-prompt.jpg` is from the v0.5.0 Self Revive live test (feature unchanged). Older feature screenshots from earlier versions remain for preserved features.
 
 ## Credits and licenses
 
