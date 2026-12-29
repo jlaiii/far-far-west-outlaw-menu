@@ -1,5 +1,5 @@
 ====================================================================
- OUTLAW MENU v0.5.13  -  Far Far West
+ OUTLAW MENU v0.5.14  -  Far Far West
  Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
 ====================================================================
 
@@ -78,13 +78,15 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
     1/2/5/10), then DROP LOOP: ON. It drops the real in-game pickups on
     the ground around you and the game picks them up (nothing is added
     straight to your totals). Mission only; stops when you leave.
-  - PLAYERS (v0.5.13): co-op session player list (names, health, distance).
+  - PLAYERS (v0.5.14): co-op session player list (names, health, distance).
     Select a friend: TELEPORT TO PLAYER, BRING PLAYER TO ME, HEAL TO FULL,
     REVIVE PLAYER, FREEZE (3s), CLEAR BUFFS, LOW GRAVITY, SPEED BOOST, VOODOO
     CURSE, SHROOM TRIP, LAUNCH UP, SPIN 180, BONK -10, BIG BONK -50, DROP GOLD,
     DROP SOULS, DROP URANIUM, DROP SELECTED JOKER, GIFT PACK (gold+souls+
     uranium+Joker), SPAWN PROP ON PLAYER, SPAWN BOSS ON PLAYER (mission),
-    EXPLOSION FX. Team controls: AUTO REVIVE toggle, AUTO HEAL toggle, REVIVE
+    EXPLOSION FX, ATTACH TO PLAYER (stand on the selected friend's head and
+    follow them at all times - look around and shoot while attached; click
+    DETACH to stop). Team controls: AUTO REVIVE toggle, AUTO HEAL toggle, REVIVE
     ALL, HEAL ALL, BRING ALL TO ME, FREEZE ALL (prank), GIFT 500 EACH ALL (500
     Gold + 500 Souls + 500 Uranium at every friend, dropped in batches),
     CLEAR BUFFS ALL. Actions use Server RPCs on your own PlayerState, so the host

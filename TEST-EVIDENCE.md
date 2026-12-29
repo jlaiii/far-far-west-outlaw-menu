@@ -1,3 +1,45 @@
+# Outlaw Menu v0.5.14 — test evidence
+
+**Date:** 29 December 2026  
+**Mod:** Outlaw Menu v0.5.14 (source on GitHub `main`; GitHub Release v0.5.14)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Scope:** PLAYERS tab **ATTACH TO PLAYER / DETACH** — stand on the selected friend's head, follow them every frame, keep look/shoot working, detach restores walking.
+
+## Results summary (v0.5.14)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 18 `OutlawMenu/Scripts/*.lua` pass `tools/check_lua.py`. |
+| Startup log | **Pass** — `Outlaw Menu v0.5.14 loaded: 14 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.` |
+| Attach (as guest) | **Pass** — `L_Map_Desert`, 3 players (local `41` guest, host + `Ryder4Dead` + one other): `playeract:attach` → `[Players] attach ON target=...Ryder4Dead pawn=... mode=5 headOffset=164.0`; distance `5861 -> 164 cm` (immediately on head). |
+| Follow | **Pass** — `playeract:launch` moved Ryder4Dead to `(20982.5,-22696.0,1587.3)` (+280 cm); after 3.3 s `players` distance stayed `164 cm` (follower stayed on head). |
+| Look & shoot | **Pass** — focused game, mouse move + left click held 350 ms → ammo `10/113 -> 6/75`; screenshot `%TEMP%\ffw-attach-3.png` shows the view aimed down at Ryder4Dead's hat directly below. No `ERROR` log lines. |
+| Input / stability | **Pass** — held W 0.5 s while attached: distance stayed `164 cm`; game stable throughout (guest). |
+| Friend visibility | **Pass (user-confirmed)** — user asked their friend, who confirmed they see the attached player on their head. |
+| Detach | **Pass** — `playeract:detach` → `attach detach from Ryder4Dead (manual)`; distance `164 -> 522 cm`, normal walking/gravity restored. |
+| UI | **Pass** — 2560×1440 screenshot `%TEMP%\ffw-v0514-attach.png`: `ATTACH TO PLAYER` and `DETACH` buttons fit in row 7 of the 3×8 grid; attach hint text fits below the grid. |
+| Not live-tested | Target leaving/dying auto-detach, switching targets while attached, Noclip conflict paths, RESET ALL detach — static/code-path only. Long normal walking (follow verified via server launch + held W). |
+
+### Key live log lines (2026-12-29 04:35–04:37 local)
+
+```
+04:34:44 [Lua] [OutlawMenu] Outlaw Menu v0.5.14 loaded: 14 tabs, ... players ...
+04:35:19 [Lua] [OutlawMenu] DIAG players ... count=3 others=2 isHost=false local=41 selected=Ryder4Dead ...
+04:35:19 [Lua] [OutlawMenu] DIAG players list: #1[Ryder4Dead ... status=alive ... dist=5861 ...]
+04:35:21 [Lua] [OutlawMenu] [Players] attach ON target=...Ryder4Dead pawn=... mode=5 headOffset=164.0
+04:35:21 [Lua] [OutlawMenu] DevTest playeract attach ok=true message=Attached to Ryder4Dead's head. Close the menu to look around and shoot; click DETACH to stop.
+04:35:27 [Lua] [OutlawMenu] DIAG players list: #1[Ryder4Dead ... dist=164 ...]
+04:35:34 [Lua] [OutlawMenu] [Players] move launch Ryder4Dead via F_SetActorLocRot_Server at (20982.5,-22696.0,1587.3)
+04:35:38 [Lua] [OutlawMenu] DIAG players list: #1[Ryder4Dead ... dist=164 ...]
+04:36:06 [Lua] [OutlawMenu] DIAG players list: #1[Ryder4Dead ... dist=164 ...]   (after mouse look + shoot + held W)
+04:36:11 [Lua] [OutlawMenu] [Players] attach detach from Ryder4Dead (manual)
+04:36:11 [Lua] [OutlawMenu] DevTest playeract detach ok=true message=Detached from Ryder4Dead.
+04:36:14 [Lua] [OutlawMenu] DIAG players list: #1[Ryder4Dead ... dist=522 ...]
+```
+
+---
+
 # Outlaw Menu v0.5.13 — test evidence
 
 **Date:** 29 December 2026  

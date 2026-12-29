@@ -69,6 +69,8 @@ local COOLDOWNS = {
     shroom = 1.0,
     boss = 3.0,
     explosion = 1.5,
+    attach = 0.8,
+    detach = 0.4,
     reviveAll = 1.0,
     healAll = 1.0,
     bringAll = 1.5,
@@ -81,6 +83,32 @@ local lastUsed = {}
 local GIFT_ALL_COUNT = 500
 local GIFT_ALL_TYPES = { 'gold', 'souls', 'uranium' }
 local GIFT_ALL_BATCH = 8 -- per type per friend per 300 ms tick (~80 pickups/s/friend)
+
+-- ATTACH TO PLAYER: stand on the selected friend's head and follow them every
+-- frame. The local pawn is put in Flying mode with collision off and gravity /
+-- jump neutralized (same approach as Combat Noclip), but its rotation is left
+-- alone so the camera / controller look and weapons keep working.
+local ATTACH_FLY_MODE = 5
+local ATTACH_WALK_MODE = 1
+local ATTACH_GAP = 4.0
+local ATTACH_RECHECK = 0.30
+local attach = {
+    active = false,
+    targetKey = nil,
+    targetName = '',
+    targetPawn = nil,
+    pawn = nil,
+    pawnKey = nil,
+    movement = nil,
+    capsule = nil,
+    saved = {},
+    ownHalfHeight = 90.0,
+    targetHalfHeight = 90.0,
+    lastCheck = 0,
+    lastModeFix = 0,
+    missingSince = nil,
+    moveErrorLogged = false,
+}
 
 -- Team toggles / counters.
 local team = {
@@ -481,6 +509,9 @@ local function buildState()
         revives = team.revives,
         heals = team.heals,
         giftAllRemaining = giftAllRemaining(),
+        attachActive = attach.active == true,
+        attachTargetKey = attach.targetKey,
+        attachTargetName = attach.targetName or '',
         pending = (function()
             local count = 0
             for _ in pairs(team.pending) do count = count + 1 end
@@ -509,6 +540,9 @@ function M.state()
         revives = team.revives,
         heals = team.heals,
         giftAllRemaining = giftAllRemaining(),
+        attachActive = attach.active == true,
+        attachTargetKey = attach.targetKey,
+        attachTargetName = attach.targetName or '',
     }
 end
 
@@ -581,6 +615,240 @@ local function giftPickupTransform(loc, itemId, index)
     local radius = PICKUP_RADIUS + (index % 6) * 18
     return loc.X + math.cos(angle) * radius, loc.Y + math.sin(angle) * radius,
         loc.Z + PICKUP_Z_OFFSET, math.deg(angle)
+end
+
+local function capsuleHalfHeight(pawn)
+    if not U.valid(pawn) then return 90.0 end
+    local capsule = U.field(pawn, 'CapsuleComponent')
+    if not U.valid(capsule) then
+        local movement = U.field(pawn, 'CharacterMovement')
+        capsule = movement and U.field(movement, 'CapsuleComponent')
+    end
+    if U.valid(capsule) then
+        local ok, value = pcall(function() return capsule:GetScaledCapsuleHalfHeight() end)
+        if ok and tonumber(value) and tonumber(value) > 0 then return tonumber(value) end
+    end
+    return 90.0
+end
+
+local function restoreAttachMovement()
+    local pawn, movement, capsule = attach.pawn, attach.movement, attach.capsule
+    local saved = attach.saved or {}
+    local errors = {}
+    if U.valid(pawn) then
+        if U.valid(capsule) then
+            local ok, err = pcall(function() capsule:SetCollisionEnabled(tonumber(saved.capsuleCollision) or 3) end)
+            if not ok then errors[#errors + 1] = 'capsule collision: ' .. tostring(err) end
+        end
+        local actorCollision = saved.actorCollision
+        if actorCollision == nil then actorCollision = true end
+        local okA, errA = pcall(function() pawn:SetActorEnableCollision(actorCollision) end)
+        if not okA then errors[#errors + 1] = 'actor collision: ' .. tostring(errA) end
+        if U.valid(movement) then
+            if saved.jumpZVelocity ~= nil then
+                pcall(function() movement.JumpZVelocity = saved.jumpZVelocity end)
+            end
+            if saved.gravityScale ~= nil then
+                pcall(function() movement.GravityScale = saved.gravityScale end)
+            end
+            if saved.jumpMaxCount ~= nil then
+                pcall(function() pawn.JumpMaxCount = saved.jumpMaxCount end)
+            end
+            pcall(function() pawn.bPressedJump = false end)
+            pcall(function() pawn.JumpCurrentCount = 0 end)
+            local mode = tonumber(saved.movementMode) or ATTACH_WALK_MODE
+            if mode == ATTACH_FLY_MODE then mode = ATTACH_WALK_MODE end
+            local okM, errM = pcall(function() movement:SetMovementMode(mode, 0) end)
+            if not okM then
+                errors[#errors + 1] = 'movement mode: ' .. tostring(errM)
+                pcall(function() movement:SetMovementMode(ATTACH_WALK_MODE, 0) end)
+            end
+            pcall(function() movement:StopMovementImmediately() end)
+            if saved.maxFlySpeed ~= nil then
+                pcall(function() movement.MaxFlySpeed = saved.maxFlySpeed end)
+            end
+            if saved.braking ~= nil then
+                pcall(function() movement.BrakingDecelerationFlying = saved.braking end)
+            end
+        end
+    end
+    if #errors > 0 then log('attach restore warnings: ' .. table.concat(errors, '; ')) end
+end
+
+local function clearAttachState()
+    attach.active = false
+    attach.targetKey = nil
+    attach.targetName = ''
+    attach.targetPawn = nil
+    attach.pawn = nil
+    attach.pawnKey = nil
+    attach.movement = nil
+    attach.capsule = nil
+    attach.saved = {}
+    attach.ownHalfHeight = 90.0
+    attach.targetHalfHeight = 90.0
+    attach.lastCheck = 0
+    attach.lastModeFix = 0
+    attach.missingSince = nil
+    attach.moveErrorLogged = false
+end
+
+local function detachAttach(reason)
+    if not attach.active then return true, 'Not attached to a player.' end
+    local name = attach.targetName or 'player'
+    restoreAttachMovement()
+    clearAttachState()
+    log(string.format('attach detach from %s (%s)', name, tostring(reason or 'manual')))
+    return true, 'Detached from ' .. name .. '.'
+end
+
+local function performAttachTick()
+    if not attach.active then return end
+    local now = os.clock()
+    local localCtx = localContext()
+    local pawn = localCtx.pawn
+    if not U.valid(pawn) or (attach.pawnKey and fullNameOf(pawn) ~= attach.pawnKey) then
+        log('attach ended: local pawn is no longer available')
+        clearAttachState()
+        return
+    end
+    attach.pawn = pawn
+    local target = attach.targetPawn
+    if not U.valid(target) or now - (attach.lastCheck or 0) >= ATTACH_RECHECK then
+        attach.lastCheck = now
+        local snap = buildSnapshot()
+        local entry = snap.byKey[attach.targetKey]
+        if entry and not entry.isLocal and U.valid(entry.pawn)
+            and (entry.status == 'alive' or entry.status == 'lobby') and entry.location then
+            target = entry.pawn
+            attach.targetPawn = target
+            attach.targetName = entry.name
+            attach.targetHalfHeight = capsuleHalfHeight(target)
+            attach.missingSince = nil
+        else
+            if not attach.missingSince then attach.missingSince = now end
+            if now - attach.missingSince > 1.0 then
+                local name = attach.targetName or 'player'
+                restoreAttachMovement()
+                clearAttachState()
+                log(string.format('attach auto-detach: %s is no longer available', name))
+            end
+            return
+        end
+    end
+    local loc = locationOf(target)
+    if not loc then return end
+    local movement = attach.movement
+    if now - (attach.lastModeFix or 0) >= 0.25 and U.valid(movement) then
+        attach.lastModeFix = now
+        local mode = tonumber(U.field(movement, 'MovementMode'))
+        if mode ~= ATTACH_FLY_MODE then
+            pcall(function() movement:SetMovementMode(ATTACH_FLY_MODE, 0) end)
+        end
+        pcall(function() movement:StopMovementImmediately() end)
+    end
+    local point = {
+        X = loc.X,
+        Y = loc.Y,
+        Z = loc.Z + attach.targetHalfHeight + attach.ownHalfHeight + ATTACH_GAP,
+    }
+    local ok, err = pcall(function() pawn:K2_SetActorLocation(point, false, {}, true) end)
+    if not ok and not attach.moveErrorLogged then
+        attach.moveErrorLogged = true
+        log('attach move failed: ' .. tostring(err))
+    end
+end
+
+local function actionAttach(snap, entry)
+    if entry.isLocal then return false, 'Select a friend, not yourself.' end
+    if not U.valid(entry.pawn) then return false, entry.name .. ' has no active character yet.' end
+    if entry.status ~= 'alive' and entry.status ~= 'lobby' then
+        return false, entry.name .. ' cannot be attached to right now.'
+    end
+    if not entry.location then return false, 'Could not read ' .. entry.name .. "'s position." end
+    local noclip = attached.Noclip
+    if noclip and type(noclip.isCombatActive) == 'function' and noclip.isCombatActive() then
+        if type(noclip.disableCombat) == 'function' then pcall(noclip.disableCombat) end
+    end
+    if noclip and type(noclip.isActive) == 'function' and noclip.isActive() then
+        return false, 'Turn Noclip (free camera) off before attaching.'
+    end
+    if attach.active then
+        attach.targetKey = entry.key
+        attach.targetName = entry.name
+        attach.targetPawn = entry.pawn
+        attach.targetHalfHeight = capsuleHalfHeight(entry.pawn)
+        attach.missingSince = nil
+        attach.lastCheck = os.clock()
+        log(string.format('attach switched to %s', entry.name))
+        return true, 'Attached to ' .. entry.name .. "'s head."
+    end
+    local pawn = snap.ctx.pawn
+    local movement = U.field(pawn, 'CharacterMovement')
+    local capsule = U.field(pawn, 'CapsuleComponent')
+        or (movement and U.field(movement, 'CapsuleComponent'))
+    if not U.valid(movement) or not U.valid(capsule) then
+        return false, 'Player movement or collision is not available.'
+    end
+    local saved = {}
+    local okActorCol, actorCol = pcall(function() return pawn:GetActorEnableCollision() == true end)
+    saved.actorCollision = okActorCol and actorCol or true
+    local okCapsuleCol, capsuleCol = pcall(function() return tonumber(capsule:GetCollisionEnabled()) end)
+    saved.capsuleCollision = (okCapsuleCol and capsuleCol) or 3
+    saved.maxFlySpeed = tonumber(U.field(movement, 'MaxFlySpeed')) or 600.0
+    saved.braking = tonumber(U.field(movement, 'BrakingDecelerationFlying'))
+    if saved.braking == nil then saved.braking = 0.0 end
+    saved.movementMode = tonumber(U.field(movement, 'MovementMode')) or ATTACH_WALK_MODE
+    saved.jumpZVelocity = tonumber(U.field(movement, 'JumpZVelocity'))
+    saved.gravityScale = tonumber(U.field(movement, 'GravityScale'))
+    saved.jumpMaxCount = tonumber(U.field(pawn, 'JumpMaxCount'))
+    attach.pawn = pawn
+    attach.pawnKey = fullNameOf(pawn)
+    attach.movement = movement
+    attach.capsule = capsule
+    attach.saved = saved
+    attach.ownHalfHeight = capsuleHalfHeight(pawn)
+    attach.targetKey = entry.key
+    attach.targetName = entry.name
+    attach.targetPawn = entry.pawn
+    attach.targetHalfHeight = capsuleHalfHeight(entry.pawn)
+    attach.lastCheck = os.clock()
+    attach.lastModeFix = 0
+    attach.missingSince = nil
+    attach.moveErrorLogged = false
+
+    pcall(function() movement:StopMovementImmediately() end)
+    pcall(function() movement.MaxFlySpeed = 0.0 end)
+    pcall(function() movement.BrakingDecelerationFlying = 0.0 end)
+    pcall(function() movement.JumpZVelocity = 0.0 end)
+    pcall(function() movement.GravityScale = 0.0 end)
+    pcall(function() pawn.JumpMaxCount = 0 end)
+    pcall(function() pawn.bPressedJump = false end)
+    pcall(function() capsule:SetCollisionEnabled(0) end)
+    pcall(function() pawn:SetActorEnableCollision(false) end)
+    local okMode, errMode = pcall(function() movement:SetMovementMode(ATTACH_FLY_MODE, 0) end)
+    local modeNow = tonumber(U.field(movement, 'MovementMode'))
+    if not okMode or modeNow ~= ATTACH_FLY_MODE then
+        log('attach enable failed: mode=' .. tostring(modeNow) .. ' err=' .. tostring(errMode))
+        restoreAttachMovement()
+        clearAttachState()
+        return false, 'Could not attach to ' .. entry.name .. ' on this pawn.'
+    end
+    attach.active = true
+    local loc = entry.location
+    local point = {
+        X = loc.X,
+        Y = loc.Y,
+        Z = loc.Z + attach.targetHalfHeight + attach.ownHalfHeight + ATTACH_GAP,
+    }
+    pcall(function() pawn:K2_SetActorLocation(point, false, {}, true) end)
+    log(string.format('attach ON target=%s pawn=%s mode=%s headOffset=%.1f',
+        attach.targetKey, attach.pawnKey, tostring(modeNow), attach.targetHalfHeight + attach.ownHalfHeight + ATTACH_GAP))
+    return true, 'Attached to ' .. entry.name .. "'s head. Close the menu to look around and shoot; click DETACH to stop."
+end
+
+local function actionDetach()
+    return detachAttach('manual')
 end
 
 --------------------------------------------------------------------------------
@@ -1025,6 +1293,8 @@ local ACTIONS = {
     shroom = actionBuff('shroom'),
     boss = actionBoss,
     explosion = actionExplosion,
+    attach = actionAttach,
+    detach = actionDetach,
 }
 
 local function cooldownReady(id)
@@ -1043,6 +1313,16 @@ function M.perform(id, key)
     id = tostring(id or '')
     local action = ACTIONS[id]
     if not action then return false, 'Unknown player action.' end
+    if id == 'detach' then
+        local ready, waitMessage = cooldownReady(id)
+        if not ready then return false, waitMessage end
+        local ok, passed, message = pcall(actionDetach)
+        if not ok then
+            log('action detach failed: ' .. tostring(passed))
+            return false, 'Action failed: ' .. tostring(passed)
+        end
+        return passed ~= false, message or 'Detached.'
+    end
     local snap, entry, reason = resolveTarget(key)
     if not entry then return false, reason or 'Select a player first.' end
     if snap == nil then return false, reason or 'Players are not available.' end
@@ -1348,6 +1628,7 @@ end
 -- player list, and when toggled ON auto-revives downed friends / auto-heals
 -- damaged friends (throttled per player).
 function M.resetAll()
+    if attach.active then detachAttach('resetAll') end
     team.autoRevive = false
     team.autoHeal = false
     team.reviveLast = {}
@@ -1356,8 +1637,20 @@ function M.resetAll()
     lastUsed = {}
     lastJokerAt = -math.huge
     giftAllJob = nil
-    log('resetAll: auto toggles OFF, gift drop cancelled, cooldowns cleared')
-    return true, 'Players auto toggles, gift drop and cooldowns reset.'
+    log('resetAll: auto toggles OFF, gift drop cancelled, attach detached, cooldowns cleared')
+    return true, 'Players auto toggles, gift drop, attach and cooldowns reset.'
+end
+
+function M.attachTick()
+    performAttachTick()
+end
+
+function M.isAttached()
+    return attach.active == true
+end
+
+function M.detach()
+    return detachAttach('menu/toggle')
 end
 
 function M.tick()

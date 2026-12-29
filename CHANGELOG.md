@@ -1,5 +1,27 @@
 # Outlaw Menu changelog
 
+## 0.5.14 — 2026-12-29
+
+Adds **ATTACH TO PLAYER / DETACH** to the PLAYERS tab: stand on top of a selected friend's head and follow them at all times while still looking around and shooting.
+
+### Added
+
+- `Players.lua`: `attach` / `detach` player actions. ATTACH TO PLAYER rejects self/downed targets, saves collision + movement state, puts the local pawn in **Flying mode (5)** with capsule/actor collision off, `GravityScale`/`JumpZVelocity` zeroed and `MaxFlySpeed` 0, then on every rendered frame sets the local pawn to the target's location + target capsule half-height + own capsule half-height + 4 cm (golden head offset; 164 cm in the live test). Rotation/controller look is untouched so mouse aim, weapons and spells keep working. Target pawn is re-checked every 0.3 s; if the target is gone/down >1 s or the local pawn changes, it auto-detaches and restores movement. Switching to another selected friend while attached retargets without restoring movement.
+- DETACH (special-cased before target resolution, so it works even if the selected player left) / `resetAll` restore saved capsule+actor collision, movement mode (Flying -> saved walk), JumpZVelocity, GravityScale, JumpMaxCount, MaxFlySpeed, braking, and stop movement. Starting free-camera Noclip while attached is rejected; enabling free-camera or Combat Noclip detaches first.
+- `main.lua`: ATTACH TO PLAYER and DETACH buttons in the last row of the 3×8 PLAYERS grid; attached hint (`Attached to <name> - close the menu to look around and shoot. Click DETACH to stop.`); `attachActive`/`attachTargetKey`/`attachTargetName` in Players state; `Players.attachTick` added to the existing per-frame loop (same driver as Combat Noclip, with 16 ms fallback); `REQUIRES` Noclip attached to Players for conflict handling. `VERSION = '0.5.14'`.
+- Cooldowns: attach 0.8 s, detach 0.4 s. README / REFERENCE / AGENTS / TESTING / `docs/index.html` / `release/README-FIRST.txt` updated.
+
+### Verified live (v0.5.14 dev build + DevTest, co-op as GUEST, 2026-12-29 04:35–04:37 local)
+
+- **L_Map_Desert (3 players: local 41 guest, host + Ryder4Dead + one other):** `playeract:attach` → `[Players] attach ON target=...Ryder4Dead pawn=... mode=5 headOffset=164.0`; distance to Ryder4Dead went `5861 -> 164 cm`.
+- **Follow:** `playeract:launch` moved Ryder4Dead to `(20982.5,-22696.0,1587.3)` (+280 cm); 3.3 s later distance stayed `164 cm` (local pawn followed).
+- **Look / shoot:** focused game, moved mouse and held left click 350 ms → ammo dropped `10/113 -> 6/75`; screenshot `%TEMP%\ffw-attach-3.png` shows aiming down at Ryder4Dead's hat directly below; no errors.
+- **Movement input:** held W for 0.5 s while attached; distance stayed `164 cm`.
+- **Friend visibility:** user asked their friend, who confirmed they see the attached player on their head.
+- **Detach:** `playeract:detach` → `attach detach from Ryder4Dead (manual)`; distance became `522 cm` after restoring walking/gravity.
+- **UI:** screenshot `%TEMP%\ffw-v0514-attach.png` shows `ATTACH TO PLAYER` (row 7 col 2) and `DETACH` (row 7 col 3) fitting the 3×8 grid, with the attach hint in the bottom hint area.
+- **Not live-tested:** target leaving/dying auto-detach and Noclip conflict paths (code paths/static only); long normal walking by the target (follow was verified with a server launch + held W).
+
 ## 0.5.13 — 2026-12-29
 
 Turns the PLAYERS team action **GIFT GOLD TO ALL** into **GIFT 500 EACH ALL**: **500 Gold + 500 Souls + 500 Uranium pickups at every friend** (1500 per friend), spawned in batches so the game stays stable.

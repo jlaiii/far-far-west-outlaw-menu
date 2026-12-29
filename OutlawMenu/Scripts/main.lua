@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Client-side cheats for offline play and co-op with friends (host or guest).
 -- Use online only with friends in their lobby. See README.md for details.
-local VERSION = '0.5.13'
+local VERSION = '0.5.14'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -156,7 +156,7 @@ local function start()
         pcall(SelfRevive.attachCheats, Cheats)
     end
     if Players ~= nil and type(Players.attach) == 'function' then
-        pcall(Players.attach, { Teleport = Teleport, Jokers = Jokers, World = World })
+        pcall(Players.attach, { Teleport = Teleport, Jokers = Jokers, World = World, Noclip = Noclip })
     end
     S.moduleLoadErrors = moduleLoadErrors
     S.activeTab = S.activeTab or 'resources'
@@ -1345,6 +1345,9 @@ local function start()
                 local canGift = notSelf and hasPawn
                 local canBuff = canGift and selected.status ~= 'down'
                 local canBoss = canGift and pl.inMission == true
+                local attachActive = pl.attachActive == true
+                local attachHere = attachActive and pl.attachTargetKey == selected.key
+                local canAttach = notSelf and hasPawn and selected.status ~= 'down' and not attachHere
                 local jstate = m.jokers
                 local canJoker = canGift and jstate ~= nil and jstate.available ~= false
                     and type(jstate.selected) == 'table' and type(jstate.selected.rarity) == 'number'
@@ -1377,8 +1380,14 @@ local function start()
                 playerButton('gift', 'GIFT PACK', 1, 6, 'gift', canGift)
                 playerButton('boss', 'SPAWN BOSS', 2, 6, 'boss', canBoss, canBoss and '#5A3C2F' or '#44363B')
                 playerButton('explosion', 'EXPLOSION FX', 0, 7, 'explosion', canGift, '#5A3C2F')
+                playerButton('attach', attachHere and 'ATTACHED' or 'ATTACH TO PLAYER', 1, 7, 'attach', canAttach,
+                    attachHere and '#B48B49' or '#44363B')
+                playerButton('detach', 'DETACH', 2, 7, 'detach', attachActive)
                 local hint = ''
-                if selected.isLocal then
+                if attachActive then
+                    hint = 'Attached to ' .. tostring(pl.attachTargetName or 'friend')
+                        .. ' - close the menu to look around and shoot. Click DETACH to stop.'
+                elseif selected.isLocal then
                     hint = 'Select a friend to unlock the player actions.'
                 elseif not hasPawn then
                     hint = tostring(selected.name) .. ' has no active character right now.'
@@ -1386,7 +1395,7 @@ local function start()
                     hint = 'Boss spawn is mission-only. Buffs, pranks and gifts work anywhere.'
                 end
                 text(hint, rx + 14, 540, innerR, 10, '#E2B969', { wrap = true, height = 16 })
-                text('All actions use Server RPCs on YOUR PlayerState, so the host processes them and every player sees the result. Presses are rate-limited. Freeze/Low Gravity/Speed/Voodoo/Shroom apply the game\'s own player buffs (CLEAR BUFFS removes them); SPAWN BOSS uses your mission\'s boss spawner at their position; GIFT PACK drops Gold, Souls, Uranium and the selected Joker pickup at them; GIFT 500 EACH ALL drops 500 Gold, 500 Souls and 500 Uranium pickups at every friend in batches.',
+                text('All actions use Server RPCs on YOUR PlayerState, so the host processes them and every player sees the result. Presses are rate-limited. Freeze/Low Gravity/Speed/Voodoo/Shroom apply the game\'s own player buffs (CLEAR BUFFS removes them); SPAWN BOSS uses your mission\'s boss spawner at their position; GIFT PACK drops Gold, Souls, Uranium and the selected Joker pickup at them; GIFT 500 EACH ALL drops 500 Gold, 500 Souls and 500 Uranium pickups at every friend in batches; ATTACH TO PLAYER puts you on the selected friend\'s head and follows them (look around and shoot; DETACH to stop).',
                     rx + 14, 560, innerR, 10, '#BCB1A3', { wrap = true, height = 66 })
             end
 
@@ -1708,12 +1717,19 @@ local function start()
             return
         end
         if action == 'toggleNoclip' then
+            if S.Players ~= nil and type(S.Players.isAttached) == 'function' and S.Players.isAttached() then
+                pcall(S.Players.detach)
+            end
             local ok, message = Noclip.toggle()
             S.message = tostring(message or '')
             S.messageIsError = not ok
             return
         end
         if action == 'toggleNoclipCombat' then
+            if S.Players ~= nil and type(S.Players.isAttached) == 'function' and S.Players.isAttached()
+                and not Noclip.isCombatActive() then
+                pcall(S.Players.detach)
+            end
             local ok, message = Noclip.toggleCombat()
             S.message = tostring(message or '')
             S.messageIsError = not ok
@@ -2537,6 +2553,11 @@ local function start()
         if not S.enabled then return end
         local ok, err = pcall(Noclip.updateCombat)
         if not ok then reportError('combat-noclip', err) end
+        local players = S.Players
+        if players ~= nil and type(players.attachTick) == 'function' then
+            local okAttach, errAttach = pcall(players.attachTick)
+            if not okAttach then reportError('players-attach', errAttach) end
+        end
     end
     local combatFrameLoop = false
     local engineTickFlag = rawget(_G, 'EngineTickAvailable')
