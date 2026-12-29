@@ -17,7 +17,7 @@ Simplified the GitHub Pages site (`docs/`) for fast loads. Docs-only change; mod
 
 ## 0.5.10 — 2026-12-29
 
-**Co-op with friends is supported again as host or guest** (reversing the v0.5.8 host-only gate), plus a README/docs cleanup. Source update on GitHub (`main`) only — not packaged as a release archive, not uploaded to Nexus; the latest packaged release is still v0.5.7.
+**Co-op with friends is supported again as host or guest** (reversing the v0.5.8 host-only gate), plus a README/docs cleanup. Published as **GitHub Release `v0.5.10`** (WithUE4SS + ModOnly zips + `SHA256SUMS.txt`) and source on `main`; not uploaded to Nexus (Nexus latest remains v0.5.7).
 
 ### Changed
 
@@ -30,6 +30,14 @@ Simplified the GitHub Pages site (`docs/`) for fast loads. Docs-only change; mod
 - **README simplified (~70 KB -> ~6 KB):** the front page is now title/hero, quick facts, 13-tab feature table, install, controls, co-op note, two screenshots, docs links, credits/license. The old detailed sections (per-tab feature notes, "How each feature works", limitations, troubleshooting, save safety, screenshot gallery) moved (with co-op wording fixes) to **`docs/REFERENCE.md`** (~63 KB).
 - **Docs:** `AGENTS.md`, `docs/DEVELOPING.md`, `docs/TESTING.md` updated for co-op host/guest, `docs/REFERENCE.md`, new `godSafety`/`friendsOnly` state fields and the README split.
 - **Website (`docs/index.html`):** hero lead, float card ("Co-op with friends"), MISSION card, install step 3, About and footer now say co-op with friends / friends' lobbies (site stays static-first; no CSS/JS changes).
+
+### Release build (2026-12-29)
+
+- `tools/build-release.ps1 -SkipDesktop`: all checks PASS — full/modonly mod files match source (20 files, 17 scripts, no DevTest/config/log/crash), docs + `docs/REFERENCE.md` match source, installer scripts match, WithUE4SS loader core matches vendor UE4SS core (18 files); ModOnly has no UE4SS.dll/dwmapi.dll, WithUE4SS has both.
+- `release/README-FIRST.txt` updated to v0.5.10 (13 tabs, co-op host/guest, automatic Self Revive, ABOUT tab, `docs\REFERENCE.md`, friends-only note).
+- `OutlawMenu-v0.5.10-ModOnly.zip` — 13,007,678 bytes, SHA-256 `7CBCA172330422AE3E73495EA38EB7E19DD1C547580433890973D49FE2094E6B`.
+- `OutlawMenu-v0.5.10-WithUE4SS.zip` — 21,748,129 bytes, SHA-256 `0EAF9DC3609E58A3593D5E7B2CA917FC56283B4C762035089171E917ED637F75`.
+- Both zips pass `zipfile.testzip()`; 20 mod entries / 17 scripts, `enabled.txt`, `OutlawMenu-Docs/docs/REFERENCE.md` present.
 
 ### Verified live (v0.5.10 dev build + DevTest, offline Woodlands, 2026-12-29 03:26–03:36 local)
 

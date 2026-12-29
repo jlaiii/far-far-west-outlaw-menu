@@ -1,5 +1,5 @@
 ====================================================================
- OUTLAW MENU v0.5.7  -  Far Far West
+ OUTLAW MENU v0.5.10  -  Far Far West
  Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
 ====================================================================
 
@@ -26,7 +26,7 @@ to FarFarWest-Win64-Shipping.exe (so dwmapi.dll and ue4ss are there).
 
 WHAT IT IS
 ----------
-A separate in-game tabbed mod menu for Far Far West with 12 organized tabs:
+A separate in-game tabbed mod menu for Far Far West with 13 organized tabs:
   - RESOURCES: Gold and Souls presets (10K, 100K, 1M, 999M), plus
     Blueprints, Quest Tokens, XP Tickets, Fishcoins and Jingle Bells
     with +100 / +1K / +100K / MAX buttons.
@@ -45,10 +45,13 @@ A separate in-game tabbed mod menu for Far Far West with 12 organized tabs:
     switched off. INFINITE AMMO keeps your magazine and reserve full
     (ammo is restored between shots, so auto-reload never starts, even
     while holding RAPID FIRE).
-    SELF REVIVE (from Nexus mod 151): lethal hits show a centered
-    YES/NO prompt ([Y] revive with 3s protection, [N] stay dead);
-    solo freezes time while the prompt is open; works in co-op without
-    the time freeze (co-op path untested live).
+    SELF REVIVE (from Nexus mod 151): automatic toggle since v0.5.8 —
+    while ON, lethal hits are revived immediately (no prompt, no time
+    freeze) with 3 s protection. While GOD MODE is ON, the same
+    automatic revive also runs as a co-op safety net for guests.
+    God Mode and the Drop Loop work offline and in co-op as host or
+    guest (in online games use Outlaw Menu only with friends in their
+    lobby; one small note is shown on SETTINGS and ABOUT).
   - AIM & ESP: aim assist (HOLD AIM / ALWAYS), priority, FOV, smoothing,
     shoot smoothing, switch delay, breakaway, heal-bell HP, filters,
     ESP overlay, Auto-pause; ALL CRITS and RICOCHET AUTO-AIM work; BOW
@@ -79,13 +82,15 @@ A separate in-game tabbed mod menu for Far Far West with 12 organized tabs:
   - TELEPORT: Teleport to Look (default key J, rebindable), Teleport to
     Objective and Teleport to Boss in missions.
   - SETTINGS: Noclip hotkey rebind, Combat Noclip toggle key rebind,
-    Reset All Cheats.
+    Reset All Cheats, and the CLIENT-SIDE / CO-OP note.
+  - ABOUT: summary, GitHub and website links, author jlaiii, made-with-AI
+    note (DeepSeek + OMP) and fan-project disclaimer.
 Everything is drawn inside the game. There is no separate desktop app.
 
 IN GAME
 -------
   Open or close the menu:      Insert  or  F8
-  Change tabs:                 click the 12 tab buttons along the top
+  Change tabs:                 click the 13 tab buttons along the top
   Toggle Noclip directly:      N (default hotkey, works with menu closed)
   Teleport to look directly:   J (default hotkey, rebindable on TELEPORT)
   Free-camera Noclip:          MOVEMENT tab, NOCLIP button; presets
@@ -95,10 +100,9 @@ IN GAME
                                Space/Left Ctrl, R boost (not rebindable)
   No Spell Cooldown toggle:    COMBAT tab, NO SPELL COOLDOWN: ON
                                (spam Q/E/C spells with no cooldowns)
-  Self Revive:                 COMBAT tab, SELF REVIVE: ON; when you
-                               would die press Y to revive (3s protection)
-                               or N to stay dead (solo time is frozen
-                               while the prompt is open)
+  Self Revive:                 COMBAT tab, SELF REVIVE: ON; automatic
+                               — you revive immediately on a lethal hit
+                               (3s protection, no prompt, no time freeze)
   Mission Item Drop Loop:      MISSION tab (bottom panel): GOLD / SOULS /
                                URANIUM toggles, Drop every -/+ (0.10-2.00 s),
                                Amount per drop -/+ or 1/2/5/10 presets, then
@@ -153,7 +157,8 @@ NOCLIP / COMBAT NOCLIP NOTES
 
 SAFETY
 ------
-- Use in an offline game or your own hosted session.
+- Works offline and in online co-op as host or guest. In online games,
+  use it only with friends in their lobby — never in random lobbies.
 - All changes are client-side. Do not disrupt other players' games.
 - Back up saves before editing (%LOCALAPPDATA%\FarFarWest\Saved\SaveGames).
 - The mod is tied to the tested game build (0.4.0.2, CL 5353).
@@ -162,11 +167,12 @@ SAFETY
 DOCS
 ----
 The OutlawMenu-Docs folder has:
-  README.md             full guide, features, controls, limitations
+  README.md             quick guide: features, install, controls, co-op
+  docs\REFERENCE.md     full reference: how each feature works, limits,
+                        troubleshooting, save safety, screenshots
   CHANGELOG.md          release notes for all versions
   TEST-EVIDENCE.md      exactly what was tested and what was not
   THIRD-PARTY-NOTICES.md
   LICENSE
   licenses\             third-party license texts
-  screenshots\          tab-resources.jpg ... tab-settings.jpg (every tab)
-                        plus feature screenshots
+  screenshots\          tab screenshots plus feature screenshots
