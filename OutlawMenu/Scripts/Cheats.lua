@@ -473,7 +473,7 @@ end
 -- God Mode is ON (v0.5.10 co-op safety net).
 local function overallAvailability(ctx)
     if ctx.freecam then
-        return false, 'Exit Noclip to use cheats.'
+        return false, 'Exit Noclip to use mod options.'
     end
     if not U.valid(ctx.pawn) then
         return false, 'Enter a game or session first.'
@@ -592,7 +592,7 @@ local function toggleAvailability(id, ctx)
             return { available = false, reason = 'Custom time dilation field not found on this game build.' }
         end
     else
-        return { available = false, reason = 'Unknown cheat toggle.' }
+        return { available = false, reason = 'Unknown mod option.' }
     end
     return { available = true, reason = '' }
 end
@@ -1997,7 +1997,7 @@ local function applyToggleOn(id, ctx)
         if not ok then return false, msg end
         return true, 'You at Normal Speed: ON.'
     end
-    return false, 'Unknown cheat toggle.'
+    return false, 'Unknown mod option.'
 end
 
 local function applyToggleOff(id, ctx)
@@ -2049,7 +2049,7 @@ local function applyToggleOff(id, ctx)
         if not ok then return false, msg end
         return true, 'You at Normal Speed: OFF.'
     end
-    return false, 'Unknown cheat toggle.'
+    return false, 'Unknown mod option.'
 end
 
 -- Targeted restores used by reset(key), toggle-off paths and resetAll.
@@ -2194,12 +2194,12 @@ function C.state()
             label = TOGGLE_LABELS[id],
             on = toggleState[id].on == true,
             available = false,
-            reason = 'Cheats are not available right now.',
+            reason = 'Mod options are not available right now.',
         }
     end
     return {
         available = false,
-        reason = 'Cheats are not available right now.',
+        reason = 'Mod options are not available right now.',
         toggles = toggles,
         values = {
             runSpeed = VALUES.runSpeed.value,
@@ -2216,14 +2216,14 @@ end
 
 function C.setToggle(id, on)
     id = tostring(id or '')
-    if not toggleState[id] then return false, 'Unknown cheat toggle.' end
+    if not toggleState[id] then return false, 'Unknown mod option.' end
     if type(on) ~= 'boolean' then return false, 'Invalid toggle state.' end
     local ctx = context()
     local label = TOGGLE_LABELS[id] or id
     if on then
         local availability = toggleAvailability(id, ctx)
         if not availability.available then
-            return false, availability.reason or 'This cheat is not available right now.'
+            return false, availability.reason or 'This mod option is not available right now.'
         end
         if toggleState[id].on then return true, label .. ': ON.' end
         local ok, message = applyToggleOn(id, ctx)
@@ -2247,7 +2247,7 @@ end
 
 function C.toggle(id)
     id = tostring(id or '')
-    if not toggleState[id] then return false, 'Unknown cheat toggle.' end
+    if not toggleState[id] then return false, 'Unknown mod option.' end
     return C.setToggle(id, not toggleState[id].on)
 end
 
@@ -2255,7 +2255,7 @@ function C.adjust(key, delta)
     key = tostring(key or '')
     delta = tonumber(delta)
     if not delta or delta ~= delta or delta == math.huge or delta == -math.huge then
-        return false, 'Invalid cheat adjustment.'
+        return false, 'Invalid mod adjustment.'
     end
     local ctx = context()
     local available, reason = overallAvailability(ctx)
@@ -2330,7 +2330,7 @@ function C.adjust(key, delta)
         spec.value = nextValue
         return true, 'FOV: ' .. fmt(nextValue) .. '.'
     end
-    return false, 'Unknown cheat setting.'
+    return false, 'Unknown mod setting.'
 end
 
 function C.reset(key)
@@ -2390,7 +2390,7 @@ function C.reset(key)
         VALUES.gravity.value = 1.0
         return true, 'Gravity reset.'
     end
-    return false, 'Unknown cheat setting.'
+    return false, 'Unknown mod setting.'
 end
 
 local function localGameState(ctx)
@@ -2478,7 +2478,7 @@ function C.perform(actionId)
             log('spell cooldowns reset')
             return true, 'Spell cooldowns reset.'
         end
-        return false, 'Unknown cheat action.'
+        return false, 'Unknown mod action.'
     end)
     if not ok then return false, 'Action failed: ' .. tostring(result) end
     return result, message
@@ -2535,12 +2535,12 @@ function C.resetAll()
         slowMotionFault = nil
         lastStatsPatchCount = 0
         freezeCount = 0
-        log('all cheats reset')
+        log('all mod options reset')
     end)
     if not ok then
         return false, 'Reset encountered an error; see UE4SS.log.'
     end
-    return true, 'All cheats and movement values reset.'
+    return true, 'All mod options and movement values reset.'
 end
 
 -- Re-applies every active toggle and non-default value. Main wires this to a
@@ -2821,6 +2821,73 @@ function C.statsState()
         slowMotionFault = slowMotionFault,
         freezeCount = freezeCount,
     }
+end
+
+-- ---------------------------------------------------------------------------
+-- Saved mod settings (SETTINGS -> SAVE MOD SETTINGS)
+-- ---------------------------------------------------------------------------
+
+local SAVED_VALUE_KEYS = {
+    'runSpeed', 'jump', 'gravity', 'size', 'slowMotion',
+    'thirdPersonDistance', 'damage', 'fov',
+}
+
+local function parseSavedBool(value)
+    return value == true or value == 1 or value == '1' or value == 'true' or value == 'on'
+end
+
+function C.exportSettings()
+    local toggles = {}
+    for _, id in ipairs(TOGGLE_ORDER) do
+        toggles[id] = toggleState[id] ~= nil and toggleState[id].on == true
+    end
+    local values = {}
+    for _, key in ipairs(SAVED_VALUE_KEYS) do
+        values[key] = VALUES[key].value
+    end
+    return { toggles = toggles, values = values }
+end
+
+-- Restores saved toggle flags and movement/character values. Applying them to
+-- the live pawn is done by the normal tick, so this works even before a world
+-- or pawn exists: when you join a game the saved options turn back on there.
+function C.importSettings(data)
+    if type(data) ~= 'table' then return false, 'Invalid mod settings.' end
+    local togglesOn, valuesSet = 0, 0
+    if type(data.toggles) == 'table' then
+        for _, id in ipairs(TOGGLE_ORDER) do
+            if toggleState[id] ~= nil and data.toggles[id] ~= nil then
+                local on = parseSavedBool(data.toggles[id])
+                toggleState[id].on = on
+                if on then togglesOn = togglesOn + 1 end
+            end
+        end
+    end
+    if type(data.values) == 'table' then
+        for _, key in ipairs(SAVED_VALUE_KEYS) do
+            local raw = data.values[key]
+            local n = tonumber(raw)
+            if n ~= nil and n == n and n ~= math.huge and n ~= -math.huge then
+                local spec = VALUES[key]
+                if spec.min ~= nil and spec.max ~= nil then
+                    n = clamp(n, spec.min, spec.max)
+                elseif key == 'gravity' then
+                    n = clamp(n, 0.05, 5.0)
+                elseif key == 'slowMotion' then
+                    n = clamp(n, 0.2, 1.0)
+                elseif key == 'damage' then
+                    n = clamp(n, 1.0, 10.0)
+                elseif key == 'fov' then
+                    n = clamp(n, 60.0, 140.0)
+                end
+                spec.value = n
+                valuesSet = valuesSet + 1
+            end
+        end
+    end
+    log(string.format('saved settings restored: %d toggle(s) ON, %d value(s) (applied in background)',
+        togglesOn, valuesSet))
+    return true, 'Settings restored.'
 end
 
 return C

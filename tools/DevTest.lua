@@ -4505,6 +4505,66 @@ local function runCommand(command)
         runAfterAction('cheatreset ' .. key, 'cheatReset', key)
     elseif command == 'resetcheats' then
         runAfterAction('resetcheats', 'resetCheats', nil)
+    elseif command == 'modsave' then
+        runAfterAction('modsave', 'saveSettings', nil)
+    elseif command == 'modclear' then
+        runAfterAction('modclear', 'clearKeybinds', nil)
+    elseif command == 'modprofile' then
+        local function logSection(name, mod)
+            if mod == nil or type(mod.state) ~= 'function' then
+                S.log('DIAG modprofile ' .. name .. ' unavailable')
+                return
+            end
+            local ok, st = pcall(mod.state)
+            if not ok or type(st) ~= 'table' then
+                S.log('DIAG modprofile ' .. name .. ' state failed=' .. tostring(st))
+                return
+            end
+            if name == 'cheats' then
+                local on = {}
+                for id, entry in pairs(type(st.toggles) == 'table' and st.toggles or {}) do
+                    if type(entry) == 'table' and entry.on == true then on[#on + 1] = id end
+                end
+                table.sort(on)
+                S.log('DIAG modprofile cheats available=' .. tostring(st.available)
+                    .. ' on=' .. table.concat(on, ',')
+                    .. ' runSpeed=' .. tostring(st.values and st.values.runSpeed)
+                    .. ' fov=' .. tostring(st.values and st.values.fov)
+                    .. ' damage=' .. tostring(st.values and st.values.damage))
+            elseif name == 'aim' then
+                S.log('DIAG modprofile aim available=' .. tostring(st.available)
+                    .. ' mode=' .. tostring(st.mode) .. ' priority=' .. tostring(st.priority)
+                    .. ' fov=' .. tostring(st.fov) .. ' smooth=' .. tostring(st.smooth))
+            elseif name == 'selfRevive' then
+                S.log('DIAG modprofile selfRevive available=' .. tostring(st.available)
+                    .. ' enabled=' .. tostring(st.enabled))
+            elseif name == 'world' then
+                S.log('DIAG modprofile world available=' .. tostring(st.available)
+                    .. ' weather=' .. tostring(st.weather) .. ' timeOfDay=' .. tostring(st.timeOfDay))
+            elseif name == 'drop' then
+                local sel = {}
+                for _, item in ipairs(type(st.items) == 'table' and st.items or {}) do
+                    if item.selected then sel[#sel + 1] = item.id end
+                end
+                S.log('DIAG modprofile drop active=' .. tostring(st.active)
+                    .. ' interval=' .. tostring(st.interval) .. ' amount=' .. tostring(st.amount)
+                    .. ' items=' .. table.concat(sel, ','))
+            elseif name == 'players' then
+                S.log('DIAG modprofile players autoRevive=' .. tostring(st.autoRevive)
+                    .. ' autoHeal=' .. tostring(st.autoHeal)
+                    .. ' freezeAll=' .. tostring(st.freezeAll) .. ' giftAll=' .. tostring(st.giftAll)
+                    .. ' count=' .. tostring(st.count))
+            end
+        end
+        S.log('DIAG modprofile hotkeys noclip=' .. tostring(S.noclipKey and S.noclipKey.label or 'Unbound')
+            .. ' teleport=' .. tostring(S.teleportKey and S.teleportKey.label or 'Unbound')
+            .. ' combat=' .. tostring(S.combatKey and S.combatKey.label or 'Unbound'))
+        logSection('cheats', S.Cheats)
+        logSection('aim', S.Aimbot)
+        logSection('selfRevive', S.SelfRevive)
+        logSection('world', S.World)
+        logSection('drop', S.DropLoop)
+        logSection('players', S.Players)
     elseif command:match('^aimtoggle:([%w_]+)$') then
         local id = command:match('^aimtoggle:([%w_]+)$')
         runAfterAction('aimtoggle ' .. id, 'aimToggle', id)

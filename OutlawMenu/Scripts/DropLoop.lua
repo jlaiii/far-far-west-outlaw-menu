@@ -59,6 +59,8 @@ local MAX_WORLD_PICKUPS = 300
 local PICKUP_SHORTS = { 'BP_Pickable_Gold_C', 'BP_Pickable_Soul_C', 'BP_Pickable_Fuel_C' }
 
 local active = false
+local restoreWanted = false
+local restoreTryAt = 0
 local interval = DEFAULT_INTERVAL
 local amount = DEFAULT_AMOUNT
 local selected = { gold = true, souls = false, uranium = false }
@@ -367,6 +369,23 @@ function M.dropOnce()
 end
 
 function M.tick()
+    if restoreWanted and not active then
+        local nowTry = os.clock()
+        if nowTry - restoreTryAt >= 2.0 then
+            restoreTryAt = nowTry
+            local c = context()
+            local ready = missionReady(c)
+            if ready then
+                local ok, message = M.toggleLoop(true)
+                if ok then
+                    log('saved loop ON restored: ' .. tostring(message))
+                elseif message ~= nil then
+                    log('saved loop ON could not start: ' .. tostring(message))
+                    restoreWanted = false
+                end
+            end
+        end
+    end
     if not active and trackedCount == 0 then return end
     local now = os.clock()
     local c = context()
@@ -388,6 +407,7 @@ function M.tick()
         local existing = worldPickupCount()
         if existing >= MAX_WORLD_PICKUPS then
             active = false
+            restoreWanted = false
             lastError = string.format('pickup safety cap reached (%d actors, limit %d)', existing, MAX_WORLD_PICKUPS)
             log(string.format('loop auto-stopped: %d pickup actors in world (limit %d); collect some before restarting',
                 existing, MAX_WORLD_PICKUPS))
@@ -407,9 +427,11 @@ function M.tick()
     if (now - lastDropAt) > 1.0 then lastDropAt = now end
 end
 
-function M.toggleLoop()
+function M.toggleLoop(automatic)
+    local auto = automatic == true
     if active then
         active = false
+        if not auto then restoreWanted = false end
         log(string.format('loop OFF total=%d gold=%d souls=%d uranium=%d pulled=%d', totalDropped,
             counts.gold, counts.souls, counts.uranium, assistedPulls))
         return true, string.format('Item drop loop: OFF (%d pickups dropped).', totalDropped)
@@ -435,6 +457,7 @@ function M.toggleLoop()
         end
     end
     active = true
+    restoreWanted = true
     lastDropAt = os.clock() - interval
     firstBatchLogged = false
     log(string.format('loop ON items=%s every=%.2fs amount=%d', selectedNames(), interval, amount))
@@ -448,6 +471,7 @@ function M.toggleItem(id)
     log(string.format('item %s %s', item.id, selected[item.id] and 'ON' or 'OFF'))
     if not selected[item.id] and #selectedItems() == 0 and active then
         active = false
+        restoreWanted = false
         log('loop OFF (no items selected)')
         return true, string.format('%s: OFF. Item drop loop stopped (no items selected).', item.label)
     end
@@ -513,6 +537,8 @@ end
 function M.resetAll()
     local wasActive = active
     active = false
+    restoreWanted = false
+    restoreTryAt = 0
     interval = DEFAULT_INTERVAL
     amount = DEFAULT_AMOUNT
     selected.gold, selected.souls, selected.uranium = true, false, false
@@ -521,6 +547,46 @@ function M.resetAll()
     trackedCount = 0
     if wasActive then log('reset: loop stopped') end
     return true, 'Item drop loop reset.'
+end
+
+-- Saved mod settings (SETTINGS -> SAVE MOD SETTINGS). An ON loop is restored
+-- automatically when a mission becomes ready (300-pickup safety cap still
+-- applies, and a cap stop clears the saved/automatic restart).
+local function savedBool(value)
+    return value == true or value == 1 or value == '1' or value == 'true' or value == 'on'
+end
+
+function M.exportSettings()
+    return {
+        active = active == true or restoreWanted == true,
+        interval = interval,
+        amount = amount,
+        gold = selected.gold == true,
+        souls = selected.souls == true,
+        uranium = selected.uranium == true,
+    }
+end
+
+function M.importSettings(data)
+    if type(data) ~= 'table' then return false, 'Invalid drop loop settings.' end
+    local rawInterval = tonumber(data.interval)
+    if rawInterval and rawInterval == rawInterval then
+        local value = math.floor(rawInterval / INTERVAL_STEP + 0.5) * INTERVAL_STEP
+        interval = clamp(math.floor(value * 100 + 0.5) / 100, MIN_INTERVAL, MAX_INTERVAL)
+    end
+    local rawAmount = tonumber(data.amount)
+    if rawAmount and rawAmount == rawAmount then
+        amount = clamp(math.floor(rawAmount + 0.5), MIN_AMOUNT, MAX_AMOUNT)
+    end
+    if data.gold ~= nil then selected.gold = savedBool(data.gold) end
+    if data.souls ~= nil then selected.souls = savedBool(data.souls) end
+    if data.uranium ~= nil then selected.uranium = savedBool(data.uranium) end
+    if #selectedItems() == 0 then selected.gold = true end
+    restoreWanted = savedBool(data.active)
+    restoreTryAt = 0
+    log(string.format('saved settings restored: items=%s every=%.2fs amount=%d active=%s',
+        selectedNames(), interval, amount, tostring(restoreWanted)))
+    return true, 'Item drop loop settings restored.'
 end
 
 _G.OutlawMenuDropLoop = M

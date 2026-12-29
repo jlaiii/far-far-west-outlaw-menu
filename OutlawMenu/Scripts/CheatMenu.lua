@@ -544,7 +544,7 @@ end
 
 local function unlockViaCheatWidget(fnName, label)
     local widget, opened = liveCheatWidget(true)
-    if not U.valid(widget) then return false, 'Cheat menu bridge is not available.' end
+    if not U.valid(widget) then return false, 'Game menu bridge is not available.' end
     local fn = U.field(widget, fnName)
     if not fn then
         closeCheatWidgetIfOpened(opened)

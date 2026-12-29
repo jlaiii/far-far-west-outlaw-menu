@@ -94,6 +94,8 @@ local TOGGLE_INFO = {
 
 -- Feature toggle hooks are populated after the helper/tick functions below.
 local featureHooks = {}
+local pendingHooks = {}
+local pendingHookTryAt = 0
 local disableAutoCrit
 local disableRicochetAutoAim
 local disableBowHoming
@@ -543,6 +545,16 @@ function A.reset()
     settings.autoCrit = false
     settings.bowHoming = false
     settings.ricochetAutoAim = false
+    settings.autoPause = true
+    settings.enemies = true
+    settings.pigsBells = true
+    settings.gifts = true
+    settings.mode = 'HOLD'
+    settings.priority = 'SMART'
+    settings.fov = 20
+    settings.smooth = 70
+    settings.healThreshold = 75
+    pendingHooks = {}
     settings.shootSmooth = DEFAULT_SHOOT_SMOOTH
     settings.switchDelay = DEFAULT_SWITCH_DELAY
     settings.breakaway = DEFAULT_BREAKAWAY
@@ -2392,6 +2404,17 @@ end
 
 local function tickInternal(menuOpen)
     local now = os.clock()
+    -- Retry saved aim features that could not be enabled at startup (for
+    -- example All Crits before the enemy API is ready).
+    if next(pendingHooks) ~= nil and now - pendingHookTryAt >= 1.0 then
+        pendingHookTryAt = now
+        local done = {}
+        for id in pairs(pendingHooks) do
+            local ok, message = A.setToggle(id, true)
+            if ok then done[#done + 1] = id end
+        end
+        for _, id in ipairs(done) do pendingHooks[id] = nil end
+    end
     local wantAimbot = settings.aimbot == true
     local wantEsp = settings.esp == true
     local wantFeatures = settings.autoCrit == true
@@ -2631,6 +2654,80 @@ function A.espEntries(viewport)
     end
     if type(entries) ~= 'table' then return {} end
     return entries
+end
+
+-- ---------------------------------------------------------------------------
+-- Saved mod settings (SETTINGS -> SAVE MOD SETTINGS)
+-- ---------------------------------------------------------------------------
+
+local AIM_HOOK_FIELDS = { 'autoCrit', 'bowHoming', 'ricochetAutoAim' }
+local AIM_PLAIN_TOGGLES = { 'aimbot', 'esp', 'autoPause', 'enemies', 'pigsBells', 'gifts' }
+
+local function savedBool(value)
+    return value == true or value == 1 or value == '1' or value == 'true' or value == 'on'
+end
+
+function A.exportSettings()
+    local data = {}
+    for _, id in ipairs(AIM_PLAIN_TOGGLES) do
+        data[id] = settings[id] == true
+    end
+    for _, id in ipairs(AIM_HOOK_FIELDS) do
+        data[id] = settings[id] == true or pendingHooks[id] == true
+    end
+    data.mode = settings.mode
+    data.priority = settings.priority
+    data.fov = settings.fov
+    data.smooth = settings.smooth
+    data.shootSmooth = settings.shootSmooth
+    data.healThreshold = settings.healThreshold
+    data.ricochets = settings.ricochets
+    data.switchDelay = settings.switchDelay
+    data.breakaway = settings.breakaway
+    return data
+end
+
+function A.importSettings(data)
+    if type(data) ~= 'table' then return false, 'Invalid aim settings.' end
+    for _, id in ipairs(AIM_PLAIN_TOGGLES) do
+        if data[id] ~= nil then settings[id] = savedBool(data[id]) end
+    end
+    pendingHooks = {}
+    for _, id in ipairs(AIM_HOOK_FIELDS) do
+        if data[id] ~= nil then
+            local want = savedBool(data[id])
+            if want then
+                local ok = A.setToggle(id, true)
+                if not ok then pendingHooks[id] = true end
+            else
+                settings[id] = false
+            end
+        end
+    end
+    for _, mode in ipairs(MODE_ORDER) do
+        if data.mode == mode then settings.mode = mode end
+    end
+    for _, priority in ipairs(PRIORITY_ORDER) do
+        if data.priority == priority then settings.priority = priority end
+    end
+    local function num(key, fallback)
+        local n = tonumber(data[key])
+        if n == nil or n ~= n or n == math.huge or n == -math.huge then return fallback end
+        return n
+    end
+    settings.fov = clamp(round(num('fov', settings.fov)), 5, 45)
+    settings.smooth = clamp(round(num('smooth', settings.smooth)), 15, 100)
+    settings.shootSmooth = clamp(round(num('shootSmooth', settings.shootSmooth)), 20, 100)
+    settings.healThreshold = clamp(round(num('healThreshold', settings.healThreshold)), 20, 101)
+    settings.ricochets = clamp(round(num('ricochets', settings.ricochets)), 0, 6)
+    settings.switchDelay = clamp(math.floor(num('switchDelay', settings.switchDelay) * 100 + 0.5) / 100, 0, 0.5)
+    settings.breakaway = clamp(math.floor(num('breakaway', settings.breakaway) * 10 + 0.5) / 10, 1.5, 8.0)
+    cache.actorScanStamp = nil
+    cache.refreshStamp = nil
+    log(string.format('saved settings restored: aim=%s esp=%s mode=%s priority=%s fov=%d smooth=%d',
+        tostring(settings.aimbot), tostring(settings.esp), tostring(settings.mode),
+        tostring(settings.priority), settings.fov, settings.smooth))
+    return true, 'Aim settings restored.'
 end
 
 return A

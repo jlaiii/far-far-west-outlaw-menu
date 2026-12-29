@@ -25,6 +25,8 @@ local PROTECTION_SECONDS = 3.0
 local REVIVE_COOLDOWN = 0.5
 
 local enabled = false
+local pendingEnabled = false
+local pendingTryAt = 0
 local protection = nil
 local cheatsRef = nil
 -- Lethal pawn whose automatic revive failed; cleared when the state changes
@@ -250,11 +252,13 @@ function R.setEnabled(on)
         local available, reason = availability()
         if not available then return false, reason end
         enabled = true
+        pendingEnabled = false
         ignoredPawn = nil
         log('enabled (automatic revive)')
         return true, 'Self Revive: ON. You are revived automatically when you would die (3 seconds protection).'
     end
     enabled = false
+    pendingEnabled = false
     if protection then clearProtection(true) end
     log('disabled')
     return true, 'Self Revive: OFF.'
@@ -267,6 +271,11 @@ end
 
 function R.tick()
     local now = os.clock()
+    if pendingEnabled and not enabled and now - pendingTryAt >= 1.0 then
+        pendingTryAt = now
+        local available = availability()
+        if available then R.setEnabled(true) end
+    end
     if protection then
         if now >= protection.untilAt then
             clearProtection(true)
@@ -318,6 +327,7 @@ end
 
 function R.resetAll()
     enabled = false
+    pendingEnabled = false
     if protection then clearProtection(true) end
     ignoredPawn = nil
     autoRevives = 0
@@ -355,6 +365,29 @@ function R.state()
         protectionRemaining = remaining,
         inMission = inMission,
     }
+end
+
+-- Saved mod settings: ON is restored automatically when a mission is ready.
+function R.exportSettings()
+    return { enabled = enabled == true or pendingEnabled == true }
+end
+
+function R.importSettings(data)
+    if type(data) ~= 'table' then return false, 'Invalid Self Revive settings.' end
+    local raw = data.enabled
+    local want = raw == true or raw == 1 or raw == '1' or raw == 'true' or raw == 'on'
+    if want then
+        pendingEnabled = true
+        pendingTryAt = 0
+        local ok = R.setEnabled(true)
+        if not ok then
+            log('saved Self Revive ON will enable when a mission is ready')
+        end
+    else
+        pendingEnabled = false
+        enabled = false
+    end
+    return true, 'Self Revive settings restored.'
 end
 
 return R

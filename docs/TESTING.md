@@ -30,7 +30,7 @@ Paths below use `<Win64>` for the game's binary folder, typically
 <Win64>\ue4ss\Mods\OutlawMenu\Scripts\DevTest.lua  copy of tools/DevTest.lua  (dev only!)
 <Win64>\ue4ss\Mods\OutlawMenu\enabled.txt          enables the mod in UE4SS
 <Win64>\ue4ss\Mods\OutlawMenu\test-command.txt     command file DevTest polls (you create/overwrite it)
-<Win64>\ue4ss\Mods\OutlawMenu\config.txt           optional settings written by SETTINGS (keys, noclip speed)
+<Win64>\ue4ss\Mods\OutlawMenu\config.txt           saved mod profile + hotkeys + noclip speed (written by SETTINGS)
 <Win64>\ue4ss\UE4SS.log                            the log
 ```
 
@@ -304,6 +304,30 @@ Select-String -Path $log -Pattern 'OutlawMenu\]|\[Cheats\]|\[Aimbot\]|\[DropLoop
   `instinfo:BP_Manager_Buffs_C|BuffList` (`Items=<array n=1>`) after >3 s
   and `n=0` after OFF. `GIFT 20 EACH` toggle drops 20×3 per friend, repeats
   every 5 s, pauses at the 300-pickup cap, and OFF stops future repeats.
+- **Saved mod profile / hotkeys (v0.5.21):** DevTest commands
+  `modsave` (action `saveSettings`), `modclear` (action `clearKeybinds`) and
+  `modprofile` (logs hotkey labels + compact module states as
+  `DIAG modprofile ...`). Procedure: change toggles/values (e.g.
+  `cheat:god`, `cheatadj:runSpeed:0.5`, `aimtoggle:esp`, `aimadj:fov:5`,
+  `aimcycle:mode`, `selfrevive`, `worldweather:rain`, `worldtime:dusk`,
+  `dropamount:5`, `dropitem:souls`, `dropinterval:0.1`,
+  `playerteam:autoRevive`, `noclipspeed:10`), run `modsave`, check
+  `config.txt` contains `profileVersion=1` and the `cheats.*`/`aim.*`/
+  `selfRevive.*`/`world.*`/`drop.*`/`players.*` lines, restart the game and
+  confirm startup logs `saved mod profile loaded: ...` + each module's
+  `saved settings restored` line. With a friend in the lobby also save
+  `KEEP FROZEN` (`playeract:freezeHold`), `playerteam:freezeAll`,
+  `playerteam:giftAll`, restart and confirm they restore when the friend
+  appears (`freezeHold restored for <name>`, `saved freezeAll toggle
+  restored`, `saved giftAll toggle restored`). `modclear` must write
+  `noclipKey=none`, `teleportKey=none`, `combatKey=none`, log
+  `all mod hotkeys unbound ...`, and `DIAG modprofile hotkeys ... Unbound`;
+  rebinding (SETTINGS button + key press) writes the key id and keeps the
+  other two as `none`. `resetcheats` resets every module and saves the
+  cleared profile while keeping hotkeys/Noclip speed. Real UI clicks: SETTINGS
+  tab buttons `SAVE MOD SETTINGS` / `CLEAR ALL HOTKEYS` / `RESET ALL MOD
+  OPTIONS` (FFW window is 2560x1440 reference with `ffw-click.ps1`).
+  After testing remove the test `config.txt` before the clean install.
 - **DropLoop pickup cap + Self Revive guard (v0.5.20):** in a mission set all three
   items, amount 10, interval 0.30 s and start the loop; it must auto-stop with
   `loop auto-stopped: N pickup actors in world (limit 300)` around 300 actors,

@@ -140,6 +140,14 @@ local team = {
     healLast = {},
     pending = {},    -- key -> { at = os.clock(), name = ..., source = ... }
 }
+-- Saved-settings restoration queue (SETTINGS -> SAVE MOD SETTINGS).
+local pendingTeam = {
+    freezeAll = false,
+    giftAll = false,
+    freezeHoldNames = {},
+    nextTryAt = 0,
+    holdRetryAt = 0,
+}
 -- Batched GIFT 20 EACH TO ALL job (20 Gold + 20 Souls + 20 Uranium at each
 -- friend; pumped 8 per type per tick so it finishes in three ticks).
 local giftAllJob = nil
@@ -528,6 +536,9 @@ local function buildState()
             and (snap.localEntry.status == 'alive' or snap.localEntry.status == 'down'),
         autoRevive = team.autoRevive == true,
         autoHeal = team.autoHeal == true,
+        freezeAll = team.freezeAll == true,
+        giftAll = team.giftAll == true,
+        giftCount = GIFT_ALL_COUNT,
         revives = team.revives,
         heals = team.heals,
         giftAllRemaining = giftAllRemaining(),
@@ -559,6 +570,9 @@ function M.state()
         inMission = false,
         autoRevive = team.autoRevive == true,
         autoHeal = team.autoHeal == true,
+        freezeAll = team.freezeAll == true,
+        giftAll = team.giftAll == true,
+        giftCount = GIFT_ALL_COUNT,
         revives = team.revives,
         heals = team.heals,
         giftAllRemaining = giftAllRemaining(),
@@ -1747,6 +1761,11 @@ function M.resetAll()
     team.giftAllBlockedAt = nil
     team.giftAllBlockedLoggedAt = nil
     team.freezeHold = {}
+    pendingTeam.freezeAll = false
+    pendingTeam.giftAll = false
+    pendingTeam.freezeHoldNames = {}
+    pendingTeam.nextTryAt = 0
+    pendingTeam.holdRetryAt = 0
     team.reviveLast = {}
     team.healLast = {}
     team.pending = {}
@@ -1779,10 +1798,62 @@ function M.tick()
     end
     local hasPending = next(team.pending) ~= nil
     local hasFreezeHold = next(team.freezeHold) ~= nil
-    local hasWork = hasPending or team.autoRevive or team.autoHeal or team.freezeAll or team.giftAll or hasFreezeHold
+    local hasPendingTeam = pendingTeam.freezeAll or pendingTeam.giftAll or #pendingTeam.freezeHoldNames > 0
+    local hasWork = hasPending or team.autoRevive or team.autoHeal or team.freezeAll or team.giftAll
+        or hasFreezeHold or hasPendingTeam
     if not hasWork then return end
     local snap = buildSnapshot()
     local now = os.clock()
+
+    -- Restore saved team toggles / KEEP FROZEN players when they are present.
+    if hasPendingTeam then
+        if pendingTeam.freezeAll and team.freezeAll then
+            pendingTeam.freezeAll = false
+        end
+        if pendingTeam.giftAll and team.giftAll then
+            pendingTeam.giftAll = false
+        end
+        if #pendingTeam.freezeHoldNames > 0 and now - (pendingTeam.holdRetryAt or 0) >= 0.5 then
+            pendingTeam.holdRetryAt = now
+            local kept = {}
+            for _, name in ipairs(pendingTeam.freezeHoldNames) do
+                local match = nil
+                for _, entry in ipairs(snap.players) do
+                    if not entry.isLocal and entry.name == name then match = entry; break end
+                end
+                if match and match.status ~= 'down' and U.valid(match.pawn) then
+                    if team.freezeHold[match.key] == nil then
+                        team.freezeHold[match.key] = { at = now, name = match.name }
+                        local ok = addBuffTo(snap, match, 'frozen', true)
+                        log(string.format('freezeHold restored for %s applied=%s', match.name, tostring(ok)))
+                    end
+                else
+                    kept[#kept + 1] = name
+                end
+            end
+            pendingTeam.freezeHoldNames = kept
+        end
+        if (pendingTeam.freezeAll or pendingTeam.giftAll) and now - (pendingTeam.nextTryAt or 0) >= 1.5 then
+            pendingTeam.nextTryAt = now
+            if pendingTeam.freezeAll and not team.freezeAll then
+                local ok, passed, message = pcall(M.team, 'freezeAll')
+                if ok and passed and team.freezeAll then
+                    pendingTeam.freezeAll = false
+                    log('saved freezeAll toggle restored')
+                end
+            end
+            if pendingTeam.giftAll and not team.giftAll then
+                local ok, passed, message = pcall(M.team, 'giftAll')
+                if ok and passed and team.giftAll then
+                    pendingTeam.giftAll = false
+                    log('saved giftAll toggle restored')
+                elseif ok and passed == false and tostring(message):find('Too many pickups', 1, true) then
+                    pendingTeam.giftAll = false
+                    log('saved giftAll ON stopped: ' .. tostring(message))
+                end
+            end
+        end
+    end
 
     -- Persistent FREEZE (hold): re-apply the 3 s freeze buff every 2.4 s.
     if hasFreezeHold then
@@ -1884,6 +1955,58 @@ function M.tick()
             end
         end
     end
+end
+
+-- Saved mod settings (SETTINGS -> SAVE MOD SETTINGS).
+local function savedBool(value)
+    return value == true or value == 1 or value == '1' or value == 'true' or value == 'on'
+end
+
+function M.exportSettings()
+    local holdNames = {}
+    local seen = {}
+    for _, hold in pairs(team.freezeHold) do
+        local name = hold and hold.name
+        if type(name) == 'string' and name ~= '' and not seen[name] then
+            seen[name] = true
+            holdNames[#holdNames + 1] = name
+        end
+    end
+    for _, name in ipairs(pendingTeam.freezeHoldNames) do
+        if type(name) == 'string' and name ~= '' and not seen[name] then
+            seen[name] = true
+            holdNames[#holdNames + 1] = name
+        end
+    end
+    return {
+        autoRevive = team.autoRevive == true,
+        autoHeal = team.autoHeal == true,
+        freezeAll = team.freezeAll == true or pendingTeam.freezeAll == true,
+        giftAll = team.giftAll == true or pendingTeam.giftAll == true,
+        freezeHoldNames = holdNames,
+    }
+end
+
+function M.importSettings(data)
+    if type(data) ~= 'table' then return false, 'Invalid players settings.' end
+    team.autoRevive = savedBool(data.autoRevive)
+    team.autoHeal = savedBool(data.autoHeal)
+    pendingTeam.freezeAll = savedBool(data.freezeAll)
+    pendingTeam.giftAll = savedBool(data.giftAll)
+    pendingTeam.freezeHoldNames = {}
+    if type(data.freezeHoldNames) == 'table' then
+        for _, name in pairs(data.freezeHoldNames) do
+            if type(name) == 'string' and name ~= '' then
+                pendingTeam.freezeHoldNames[#pendingTeam.freezeHoldNames + 1] = name
+            end
+        end
+    end
+    pendingTeam.nextTryAt = 0
+    pendingTeam.holdRetryAt = 0
+    log(string.format('saved settings restored: autoRevive=%s autoHeal=%s freezeAll=%s giftAll=%s freezeHold=%d',
+        tostring(team.autoRevive), tostring(team.autoHeal), tostring(pendingTeam.freezeAll),
+        tostring(pendingTeam.giftAll), #pendingTeam.freezeHoldNames))
+    return true, 'Players settings restored.'
 end
 
 return M

@@ -46,7 +46,7 @@ player pawn exists. `tools/DevTest.lua` in this repo is that helper.
 **Never include it in a release archive.**
 
 At the end `start()` logs
-`Outlaw Menu v<version> loaded: 14 tabs, cheats, self revive, progress,
+`Outlaw Menu v<version> loaded: 14 tabs, mod options, self revive, progress,
 jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.`
 
 ## 2. UI pipeline
@@ -105,9 +105,9 @@ running while the menu is closed.
 
 | Interval | What it drives |
 | --- | --- |
-| 250 ms | `updateVisible` (open/close the renderer as `S.visible` changes, render while visible) |
+| 500 ms | `updateVisible` (open/close the renderer as `S.visible` changes, render while visible; discards a stale host on world/controller change) |
 | 50 ms | `Noclip.updateBoost` (R speed boost while held), `SelfRevive.tick` (automatic revive since v0.5.8; no prompt overlay), `Aimbot.tick(menuVisible)`, `DropLoop.tick` |
-| 16 ms | `Cheats.fastTick` (values the game resets every frame: FOV, slow-motion dilation, No Spell Cooldown spam, Infinite Ammo pin) and the Combat Noclip fallback when the frame loop is unavailable |
+| 33 ms | `Cheats.fastTick` (values the game resets every frame: FOV, slow-motion dilation, No Spell Cooldown spam, Infinite Ammo pin) and the Combat Noclip fallback when the frame loop is unavailable |
 | per frame | `LoopInGameThreadAfterFrames(1, updateCombatNoclip)` - Combat Noclip flight moves the character once per rendered frame with `GetWorldDeltaSeconds` |
 | 150 ms | `World.tick`, `Cheats.tick` (slower re-apply/refill checks) |
 | 100 ms | ESP overlay (`updateEspOverlay`) |
@@ -119,17 +119,38 @@ it must react every frame, prefer `LoopInGameThreadAfterFrames(1, fn)` with a
 
 **Hotkeys.** `RegisterKeyBind` is used for Insert/F8 (menu), N (Noclip), H
 (Combat Noclip) and J (Teleport). The last three are rebindable in
-key-capture mode - Noclip and Combat Noclip in the SETTINGS tab, Teleport in
-the TELEPORT tab - and stored in `config.txt` next to the mod folder
-(`noclipKey`, `teleportKey`, `combatKey`, `noclipSpeed`). Keyboard and mouse
-routing only work while the game window is focused. Movement keys for flight
-are fixed (W/S follow look, A/D strafe, Space/Left Ctrl up/down, R boost).
+key-capture mode - all three on the SETTINGS tab (Teleport also on the
+TELEPORT tab) - and stored in `config.txt` next to the mod folder
+(`noclipKey`, `teleportKey`, `combatKey`, `noclipSpeed`). **CLEAR ALL
+HOTKEYS** sets all three to `none` and saves; the key handler checks for nil
+so an unbound key does nothing until rebound. Keyboard and mouse routing
+only work while the game window is focused. Movement keys for flight are
+fixed (W/S follow look, A/D strafe, Space/Left Ctrl up/down, R boost).
+
+**Saved mod profile (v0.5.21).** `writeConfig()` (also called by the old
+`writeNoclipConfig` path) writes `profileVersion=1` and flattened
+`module.key=value` entries from each optional module's `exportSettings()`:
+`cheats` (all toggles + Values), `aim` (all settings), `selfRevive`,
+`world` (weather/time/Rainbow Trail), `drop` (interval/amount/items/active),
+`players` (Auto Revive/Heal, Freeze All, Gift 20 Each, KEEP FROZEN names).
+Strings are percent-encoded; player names are stored as
+`players.freezeHoldNames.N`. At startup `readConfigFile()` parses the file
+and `applySavedProfile()` calls each module's `importSettings(section)`.
+Import must be safe before a pawn/world exists: Cheats sets state and lets
+tick re-apply; SelfRevive/Aimbot hooks/DropLoop/World Rainbow/PLAYERS team
+toggles keep pending flags and retry in their ticks (restored team toggles
+apply when the matching friends appear; saved Drop Loop ON starts on the
+next ready mission under the 300-pickup cap). Save/load keys are in
+`main.lua` (`writeConfig`, `saveModSettings`, `clearAllKeybinds`,
+`applySavedProfile`); new stateful modules added to the profile need
+`exportSettings`/`importSettings`.
 
 **Reset.** `handleAction('resetCheats', ...)` calls `Cheats.resetAll`,
-`World.resetAll`, `CheatMenu.resetAll`, `SelfRevive.resetAll` and
-`DropLoop.resetAll` and `Players.resetAll` (auto toggles OFF, cooldowns
-cleared). A new stateful module must add its own `resetAll()` and be called
-from there so RESET ALL CHEATS restores defaults.
+`World.resetAll`, `CheatMenu.resetAll`, `SelfRevive.resetAll`,
+`DropLoop.resetAll`, `Players.resetAll` and `Aimbot.reset`, then
+`writeConfig()` so the cleared profile is saved while hotkeys/Noclip speed
+stay. A new stateful module must add its own `resetAll()`/`reset()` and be
+called from there so RESET ALL MOD OPTIONS restores defaults.
 
 ## 4. Module contract
 
@@ -328,10 +349,11 @@ Example: add a small "MyFeature" panel on an existing tab.
   check whether an error is new before chasing it.
 - **Don't add global hotkeys you don't need.** Insert/F8 (menu), F9/F10
   (UE4SS console), F11/F12 (common screenshot keys) are taken; new hotkeys
-  need a rebind path via `config.txt` like `combatKey`/`teleportKey`.
-- **Keep the menu header version-free** (it shows `FAR FAR WEST 0.4.0.2`
-  only). This is deliberate: screenshots stay valid across releases; only a
-  tab whose layout/text actually changed needs a new screenshot.
+  need a rebind path via `config.txt` like `combatKey`/`teleportKey`, and
+  must tolerate being unbound (`none` in config -> nil key).
+- **Keep the menu header version-free** (it shows `MOD MENU - FAR FAR WEST
+  0.4.0.2` only). This is deliberate: screenshots stay valid across releases;
+  only a tab whose layout/text actually changed needs a new screenshot.
 - **UI strings** are plain ASCII in the Lua sources (em dashes and the like
   are avoided in the code and game font).
 - **Honest unavailable entries:** the tabs show explicit notes for features

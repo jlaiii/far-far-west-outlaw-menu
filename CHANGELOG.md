@@ -1,5 +1,36 @@
 # Outlaw Menu changelog
 
+## 0.5.21 — 2026-12-29
+
+Saved mod profile, clear-all-hotkeys and mod-menu theming.
+
+### Added / changed
+
+- **SETTINGS → SAVE & LOAD MOD PROFILE (`saveSettings`):** saves the current mod profile to `config.txt` (`profileVersion=1`):
+  - `cheats` — all 13 Combat/Movement/Character toggles (`god`, `infiniteDash`, `noReload`, `infiniteAmmo`, `noRecoil`, `rapidFire`, `noSpellCd`, `weaponsAnywhere`, `freezeAi`, `thirdPerson`, `stats60`, `lowGravity`, `youNormalSpeed`) and the 8 values (`runSpeed`, `jump`, `gravity`, `size`, `slowMotion`, `thirdPersonDistance`, `damage`, `fov`).
+  - `aim` — all Aim & ESP settings (toggles, mode, priority, fov, smoothing, shoot smooth, heal threshold, ricochets, switch delay, breakaway).
+  - `selfRevive` — automatic Self Revive ON/OFF.
+  - `world` — weather, time of day, Rainbow Trail.
+  - `drop` — Drop Loop active state, interval, amount, Gold/Souls/Uranium selection.
+  - `players` — Auto Revive, Auto Heal, Freeze All, Gift 20 Each and KEEP FROZEN player names (`players.freezeHoldNames.N`, percent-encoded).
+  - `noclipSpeed` and the three mod hotkeys (`noclipKey`, `teleportKey`, `combatKey`, or `none` when unbound).
+- **Automatic restore:** startup parses `config.txt` and calls each module's `importSettings()`; logs `saved mod profile loaded: ...` plus per-module `saved settings restored: ...`. Safe before a pawn/world exists — Cheats sets flags/values and its tick reapplies; Self Revive, Aimbot hook toggles, Rainbow Trail and PLAYERS team toggles/KEEP FROZEN names stay pending and retry until available (team toggles restore when the matching friend is present); saved Drop Loop ON starts on the next ready mission under the 300-pickup cap. Old configs without a profile still load hotkeys only.
+- **SETTINGS → CLEAR ALL HOTKEYS (`clearKeybinds`):** unbinds Noclip, Teleport-to-Look and Combat Noclip at once (`none` in config) and saves; Insert/F8 menu keys stay bound. Rebind any key afterwards; hotkey load/handlers accept nil keys and UI shows `Unbound`.
+- **SETTINGS → RESET ALL MOD OPTIONS (`resetCheats`):** now also resets Aim & ESP (`Aimbot.reset` expanded to all defaults), then writes the cleared profile to `config.txt` so the reset persists; hotkeys/Noclip speed are preserved.
+- **SETTINGS tab redesign:** MOD HOTKEYS (Noclip / Combat Noclip / Teleport-to-Look rebind buttons), MENU KEYS, SAVE & LOAD MOD PROFILE (SAVE MOD SETTINGS, CLEAR ALL HOTKEYS), CLIENT-SIDE / CO-OP MOD, RESET.
+- **Mod-menu theming:** header subtitle `MOD MENU - FAR FAR WEST 0.4.0.2`; user-facing "cheat" wording replaced with "mod options/menu" across COMBAT/MOVEMENT/CHARACTER/PROGRESS/MISSION/TELEPORT/SETTINGS/ABOUT, `Cheats.lua` messages and startup log (`mod options`); footer now says `Save toggles and hotkeys in SETTINGS`.
+- **Players state fix:** `buildState`/`state` now include `freezeAll`, `giftAll`, `giftCount`, so the FREEZE ALL and GIFT 20 EACH ON/OFF buttons reflect their real toggle state.
+- `VERSION = '0.5.21'`; `tools/DevTest.lua` adds `modsave`, `modclear`, `modprofile`; docs/site/README-FIRST updated.
+
+### Verified live (v0.5.21 dev build + DevTest, 2026-12-29 12:46–12:53 local)
+
+- **Lua syntax:** all 18 scripts + DevTest pass `tools/check_lua.py`; clean launch `Outlaw Menu v0.5.21 loaded`.
+- **Save + restart (solo saloon):** toggled god/noRecoil, run speed 1.5, damage 1.5, ESP on + FOV 25 + mode ALWAYS, Self Revive on, weather rain/time dusk, drop loop 5 items @0.40 s Gold+Souls, Auto Revive/Auto Heal on, noclip speed 10; `modsave` → `Mod settings saved to config.txt.`; restarted; startup loaded the profile and in the saloon `DIAG modprofile` showed `on=god,noRecoil,weaponsAnywhere runSpeed=1.5 damage=1.5`, aim fov=25 mode=ALWAYS, `selfRevive enabled=true`, weather=rain dusk, drop amount=5 interval=0.4 items=gold,souls, autoRevive/autoHeal=true, noclip speed 10, hotkeys Unbound; `[World] applied weather=rain time=dusk`, `[SelfRevive] enabled (automatic revive)` logged on entering the lobby.
+- **Hotkeys + real UI clicks:** `CLEAR ALL HOTKEYS` clicked via mouse → `all mod hotkeys unbound (noclip/teleport/combat)`, config `noclipKey=none/teleportKey=none/combatKey=none`; clicking Noclip key button + pressing N → `noclip hotkey set to N`, config `noclipKey=N` with the other two `none`; `SAVE MOD SETTINGS` clicked → `mod settings saved to config.txt`; `RESET ALL MOD OPTIONS` clicked → all modules reset and `All mod options and movement values reset. Saved.`, config cleared (`cheats.toggles.god=0`, `aim.esp=0`, values default) while `noclipKey=N` and `noclipSpeed=10` remained.
+- **Team toggles across restart (guest with friend Альфарий):** saved `KEEP FROZEN` on Альфарий + `FREEZE ALL` + `GIFT 20 EACH`; restarted; friend joined; logs `freezeHold restored for Альфарий applied=true`, `freezeAll toggle ON frozen=1 failed=0`, `saved freezeAll toggle restored`, `giftAll start friends=1 each gold=20 souls=20 uranium=20`, `giftAll complete spawned=60 failed=0 ... Альфарий g=20 s=20 u=20`, `saved giftAll toggle restored`. Toggled all OFF and reset afterward; test pickups remain in that lobby.
+- **UI:** 2560×1440 screenshots verified (`%TEMP%\ffw-v0521-settings2.png`): `MOD MENU - FAR FAR WEST 0.4.0.2` header, all three hotkeys Unbound, SAVE MOD SETTINGS / CLEAR ALL HOTKEYS / RESET ALL MOD OPTIONS fit and read; toast `All mod hotkeys unbound and saved. Keys: Unbound.`
+- **Not live-tested:** saved Drop Loop `active=1` auto-start in a new mission; saved Rainbow Trail ON restore; Aimbot hook toggles (autoCrit/bowHoming/ricochet) pending retry; host (non-guest) and >1 friend cases.
+
 ## 0.5.20 — 2026-12-29
 
 Crash reduction after the 06:23:56 UE4SS crash.

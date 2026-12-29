@@ -1,9 +1,9 @@
 -- Outlaw Menu - an in-game mod menu for Far Far West.
 -- UE4SS Lua mod for Far Far West 0.4.0.2 (CL 5353, UE 5.8).
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
--- Client-side cheats for offline play and co-op with friends (host or guest).
+-- Client-side mod options for offline play and co-op with friends (host or guest).
 -- Use online only with friends in their lobby. See README.md for details.
-local VERSION = '0.5.20'
+local VERSION = '0.5.21'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -372,7 +372,7 @@ local function start()
         if not noclipActive then
             noclipAvailable, noclipReason = Noclip.canUse()
         end
-        local cheats, cheatsReason = stateWithReason(S.Cheats, 'Cheats', 'Cheats are not available right now.')
+        local cheats, cheatsReason = stateWithReason(S.Cheats, 'Mod options', 'Mod options are not available right now.')
         local progress, progressReason = stateWithReason(S.PlayerProgress, 'Player Progress', 'Progress data is not available right now.')
         if progress and progress.available ~= false and progress.canApply == false then
             progressReason = tostring(progress.reason or progressReason or 'Progress data cannot be changed right now.')
@@ -381,7 +381,7 @@ local function start()
         local aimbot, aimbotReason = stateWithReason(S.Aimbot, 'Aimbot', 'Aimbot is not available right now.')
         local world, worldReason = stateWithReason(S.World, 'World', 'World controls are not available right now.')
         local teleport, teleportReason = stateWithReason(S.Teleport, 'Teleport', 'Teleport is not available right now.')
-        local cheatMenu, cheatMenuReason = stateWithReason(S.CheatMenu, 'Built-in cheats', 'Mission controls are not available right now.')
+        local cheatMenu, cheatMenuReason = stateWithReason(S.CheatMenu, 'Mission controls', 'Mission controls are not available right now.')
         local selfRevive, selfReviveReason = stateWithReason(S.SelfRevive, 'Self Revive', 'Self Revive is not available right now.')
         local dropLoop, dropLoopReason = stateWithReason(S.DropLoop, 'Item drops', 'Item drops are not available right now.')
         local players, playersReason = stateWithReason(S.Players, 'Players', 'Players are not available right now.')
@@ -401,11 +401,11 @@ local function start()
             combatNoclip = combatNoclip,
             combatNoclipAvailable = combatNoclipAvailable,
             combatNoclipReason = combatNoclipReason or '',
-            noclipKeyLabel = (S.noclipKey and S.noclipKey.label) or 'N',
+            noclipKeyLabel = (S.noclipKey and S.noclipKey.label) or 'Unbound',
             noclipSpeed = Noclip.getSpeedMultiplier(),
             noclipSpeedPresets = Noclip.SPEED_PRESETS,
-            teleportKeyLabel = (S.teleportKey and S.teleportKey.label) or 'J',
-            combatKeyLabel = (S.combatKey and S.combatKey.label) or 'H',
+            teleportKeyLabel = (S.teleportKey and S.teleportKey.label) or 'Unbound',
+            combatKeyLabel = (S.combatKey and S.combatKey.label) or 'Unbound',
             capturingKey = S.captureKey == true,
             captureTarget = S.captureTarget,
             message = S.message or '',
@@ -513,7 +513,7 @@ local function start()
         -- Deliberately no mod version in the header: screenshots stay valid
         -- across releases unless the layout changes. The running version is
         -- still logged at startup (and reported by the installer).
-        text('FAR FAR WEST 0.4.0.2', 238, 21, w - 372, 12, '#E2B969')
+        text('MOD MENU  -  FAR FAR WEST 0.4.0.2', 238, 21, w - 372, 12, '#E2B969')
         button('close', 'Close', w - 122, 10, 96, 32, 'close', nil, false, true, '#5A3C2F')
 
         -- Tab bar: stable tab ids; clicking switches activeTab without closing.
@@ -702,7 +702,7 @@ local function start()
                     text(m.progressReason or 'Progress data is not available right now.', cx + 14, 448, cw - 28,
                         12, '#F28B82', { wrap = true, height = 30 })
                 else
-                    text('Changes save through the game. Unlock actions open/close the game cheat bridge briefly.',
+                    text('Changes save through the game. Unlock actions open/close the game\'s built-in menu briefly.',
                         cx + 14, 448, cw - 28, 11, '#8F8595', { wrap = true, height = 30 })
                 end
             end
@@ -820,7 +820,7 @@ local function start()
                 cx + 4, 416, cw - 8, 10, '#BCB1A3', { wrap = true, height = 44 })
             local godEntry = toggles.god
             if not avail then
-                text(m.cheatsReason or 'Cheats are not available right now.', cx + 4, 464, cw - 8, 11,
+                text(m.cheatsReason or 'Mod options are not available right now.', cx + 4, 464, cw - 8, 11,
                     '#F28B82', { wrap = true, height = 24 })
             elseif type(godEntry) == 'table' and godEntry.available == false
                 and tostring(godEntry.reason or '') ~= '' then
@@ -988,7 +988,7 @@ local function start()
                     text(m.combatNoclipReason or '', lx + 14, 424, colW - 28, 10, '#F28B82',
                         { wrap = true, height = 30 })
                 else
-                    text('Toggle hotkey: ' .. (m.combatKeyLabel or 'H') .. ' (change it on SETTINGS).',
+                    text('Toggle hotkey: ' .. (m.combatKeyLabel or 'Unbound') .. ' (change it on SETTINGS).',
                         lx + 14, 424, colW - 28, 10, '#BCB1A3')
                 end
             else
@@ -1048,7 +1048,7 @@ local function start()
             text('Slow Motion slows the world; You at Normal Speed keeps your character at full speed.',
                 rx + 14, 348, colW - 28, 11, '#BCB1A3', { wrap = true, height = 30 })
             if not avail then
-                text(m.cheatsReason or 'Cheats are not available right now.', rx + 14, 382, colW - 28,
+                text(m.cheatsReason or 'Mod options are not available right now.', rx + 14, 382, colW - 28,
                     12, '#F28B82', { wrap = true, height = 30 })
             end
 
@@ -1106,7 +1106,7 @@ local function start()
             text('Third Person uses the distance above. FOV and Damage re-apply live in the background.',
                 lx + 14, 324, inner, 11, '#BCB1A3', { wrap = true, height = 36 })
             if not cheatsAvail then
-                text(m.cheatsReason or 'Cheats are not available right now.', lx + 14, 374, inner, 11,
+                text(m.cheatsReason or 'Mod options are not available right now.', lx + 14, 374, inner, 11,
                     '#F28B82', { wrap = true, height = 30 })
             end
 
@@ -1560,7 +1560,7 @@ local function start()
             local teleAvail = tele ~= nil and tele.available ~= false
             local inMission = tele ~= nil and tele.inMission == true
             local capturingTeleport = m.capturingKey == true and m.captureTarget == 'teleport'
-            local keyLabel = m.teleportKeyLabel or 'J'
+            local keyLabel = m.teleportKeyLabel or 'Unbound'
 
             panel(lx, 100, colW, 380)
             text('TELEPORT', lx + 14, 108, inner, 15, '#E2B969')
@@ -1599,63 +1599,75 @@ local function start()
                 rx + 14, 136, inner, 12, '#F4E7CA', { wrap = true, height = 44 })
             text('The teleport key works in normal play and in Combat Noclip. If the free-camera Noclip is active, teleport exits it at the destination so your character lands there.',
                 rx + 14, 190, inner, 12, '#F4E7CA', { wrap = true, height = 56 })
-            text('TELEPORT TO OBJECTIVE / BOSS uses the active mission objective and boss area actors (the same targets as the game cheat menu).',
+            text('TELEPORT TO OBJECTIVE / BOSS uses the active mission objective and boss area actors (the same targets as the game\'s built-in menu).',
                 rx + 14, 254, inner, 12, '#F4E7CA', { wrap = true, height = 48 })
             text('Choose a key above, then press it. Click anywhere in the menu to cancel. Play offline or co-op with friends.',
                 rx + 14, 314, inner, 11, '#BCB1A3', { wrap = true, height = 48 })
 
         elseif activeTab == 'settings' then
-            -- SETTINGS: Noclip hotkey rebind (moved here), notes, reset and version.
+            -- SETTINGS: saved mod profile, hotkeys, clear hotkeys, reset and notes.
             local colGap = 14
             local colW = math.floor((cw - colGap) / 2)
             local lx, rx = cx, cx + colW + colGap
             local inner = colW - 28
             local capturingNoclip = m.capturingKey == true and m.captureTarget == 'noclip'
             local capturingCombat = m.capturingKey == true and m.captureTarget == 'combat'
+            local capturingTeleport = m.capturingKey == true and m.captureTarget == 'teleport'
 
-            panel(lx, 100, colW, 172)
-            text('NOCLIP & COMBAT HOTKEYS', lx + 14, 108, inner, 15, '#E2B969')
+            panel(lx, 100, colW, 210)
+            text('MOD HOTKEYS', lx + 14, 108, inner, 15, '#E2B969')
             button('rebindNoclip', capturingNoclip and 'Press a key...  (click to cancel)'
                     or ('Noclip key: ' .. m.noclipKeyLabel .. '  (click to change)'),
-                lx + 14, 136, inner, 36, 'rebindNoclip', nil, capturingNoclip, true,
+                lx + 14, 136, inner, 34, 'rebindNoclip', nil, capturingNoclip, true,
                 capturingNoclip and '#6B5535' or '#352C31', nil, 13)
             button('rebindCombat', capturingCombat and 'Press a key...  (click to cancel)'
-                    or ('Combat Noclip toggle key: ' .. (m.combatKeyLabel or 'H') .. '  (click to change)'),
-                lx + 14, 180, inner, 36, 'rebindCombat', nil, capturingCombat, true,
+                    or ('Combat Noclip toggle key: ' .. (m.combatKeyLabel or 'Unbound') .. '  (click to change)'),
+                lx + 14, 176, inner, 34, 'rebindCombat', nil, capturingCombat, true,
                 capturingCombat and '#6B5535' or '#352C31', nil, 13)
-            text('Choose a key for Noclip or Combat Noclip toggle, then press it. Click anywhere in the menu to cancel.',
-                lx + 14, 224, inner, 12, '#BCB1A3', { wrap = true, height = 40 })
+            button('rebindTeleport', capturingTeleport and 'Press a key...  (click to cancel)'
+                    or ('Teleport-to-Look key: ' .. m.teleportKeyLabel .. '  (click to change)'),
+                lx + 14, 216, inner, 34, 'rebindTeleport', nil, capturingTeleport, true,
+                capturingTeleport and '#6B5535' or '#352C31', nil, 13)
+            text('Choose a hotkey, then press the new key. Click anywhere in the menu to cancel. Keys are saved to config.txt.',
+                lx + 14, 258, inner, 11, '#BCB1A3', { wrap = true, height = 38 })
 
-            panel(lx, 282, colW, 160)
-            text('MENU KEYS', lx + 14, 290, inner, 15, '#E2B969')
-            text('Insert or F8 - open or close the menu', lx + 14, 314, inner, 12, '#F4E7CA')
-            text('Mouse - click buttons to apply changes', lx + 14, 334, inner, 12, '#F4E7CA')
+            panel(lx, 320, colW, 170)
+            text('MENU KEYS', lx + 14, 328, inner, 15, '#E2B969')
+            text('Insert or F8 - open or close the mod menu', lx + 14, 352, inner, 12, '#F4E7CA')
+            text('Mouse - click buttons to apply changes', lx + 14, 372, inner, 12, '#F4E7CA')
             text('Noclip: ' .. m.noclipKeyLabel .. '  |  Teleport: ' .. m.teleportKeyLabel
-                .. '  |  Combat: ' .. (m.combatKeyLabel or 'H'), lx + 14, 354, inner, 12, '#F4E7CA')
-            text('Teleport key is on TELEPORT; Noclip and Combat Noclip toggles are above.',
-                lx + 14, 374, inner, 11, '#BCB1A3', { wrap = true, height = 30 })
-            text('Hotkeys work while the game window is active.', lx + 14, 410, inner, 11, '#BCB1A3')
+                .. '  |  Combat: ' .. (m.combatKeyLabel or 'Unbound'), lx + 14, 392, inner, 12, '#F4E7CA')
+            text('CLEAR ALL HOTKEYS unbinds Noclip, Teleport-to-Look and Combat Noclip toggle. The menu keys (Insert / F8) stay bound.',
+                lx + 14, 416, inner, 11, '#BCB1A3', { wrap = true, height = 38 })
+            text('Hotkeys work while the game window is active.', lx + 14, 460, inner, 11, '#BCB1A3')
 
-            panel(rx, 100, colW, 142)
-            text('CLIENT-SIDE / CO-OP', rx + 14, 108, inner, 15, '#E2B969')
-            text('Gold, Souls, progress and cheats are client-side.', rx + 14, 134, inner, 12, '#BCB1A3',
-                { wrap = true, height = 20 })
-            text('Play offline or online co-op with friends.', rx + 14, 158, inner, 12, '#BCB1A3',
-                { wrap = true, height = 20 })
-            text('In online games, use it only with friends in their lobby.', rx + 14, 182, inner, 12, '#F4E7CA',
-                { wrap = true, height = 20 })
-            text('Other players may not see your changes. Back up saves.', rx + 14, 206, inner, 12, '#BCB1A3',
-                { wrap = true, height = 20 })
+            panel(rx, 100, colW, 190)
+            text('SAVE & LOAD MOD PROFILE', rx + 14, 108, inner, 15, '#E2B969')
+            text('Save stores current toggles, values, aim/world/drop/team settings and hotkeys to config.txt. It loads on restart and re-applies when you join a game or friend lobby.',
+                rx + 14, 130, inner, 11, '#BCB1A3', { wrap = true, height = 60 })
+            button('save-settings', 'SAVE MOD SETTINGS', rx + 14, 196, inner, 38, 'saveSettings', nil,
+                false, true, '#B48B49', '#17141D', 14)
+            button('clear-keybinds', 'CLEAR ALL HOTKEYS', rx + 14, 240, inner, 34, 'clearKeybinds', nil,
+                false, true, '#5A3C2F', '#F4E7CA', 13)
 
-            panel(rx, 252, colW, 130)
-            text('RESET', rx + 14, 260, inner, 15, '#E2B969')
-            button('reset-cheats', 'RESET ALL CHEATS', rx + 14, 286, inner, 40, 'resetCheats', nil,
+            panel(rx, 300, colW, 120)
+            text('CLIENT-SIDE / CO-OP MOD', rx + 14, 308, inner, 15, '#E2B969')
+            text('Gold, Souls, progress and mod options are client-side.', rx + 14, 332, inner, 11, '#BCB1A3',
+                { wrap = true, height = 18 })
+            text('Play offline or online co-op with friends in their lobby.', rx + 14, 352, inner, 11, '#F4E7CA',
+                { wrap = true, height = 18 })
+            text('Other players may not see your changes. Back up saves.', rx + 14, 372, inner, 11, '#BCB1A3',
+                { wrap = true, height = 18 })
+
+            panel(rx, 430, colW, 112)
+            text('RESET', rx + 14, 438, inner, 15, '#E2B969')
+            button('reset-cheats', 'RESET ALL MOD OPTIONS', rx + 14, 464, inner, 38, 'resetCheats', nil,
                 false, true, '#5A3C2F', '#F4E7CA', 14)
-            text('Resets cheat toggles and movement values.', rx + 14, 334, inner, 12, '#8F8595',
-                { wrap = true, height = 20 })
+            text('Resets mod toggles and values and saves the cleared profile.', rx + 14, 508, inner, 11, '#8F8595',
+                { wrap = true, height = 30 })
 
-            text('Outlaw Menu | Resources, Progress, Jokers, Combat, Aim & ESP, Movement, Character, World, Mission, Props, Teleport, Settings, About',
-                cx + 4, 452, cw - 8, 12, '#8F8595')
+            text('Outlaw Menu | Resources, Progress, Jokers, Combat, Aim & ESP, Movement, Character, World, Mission, Players, Props, Teleport, Settings, About',
+                cx + 4, 552, cw - 8, 12, '#8F8595')
 
         elseif activeTab == 'about' then
             -- ABOUT: project summary, links, author, AI-made note, disclaimer.
@@ -1668,7 +1680,7 @@ local function start()
             text('OUTLAW MENU', lx + 14, 112, inner, 24, '#E2B969')
             text('An all-in-one 14-tab mod menu for Far Far West 0.4.0.2.', lx + 14, 150, inner, 13, '#F4E7CA',
                 { wrap = true, height = 22 })
-            text('Resources, progress, jokers, combat cheats, aim & ESP, movement, character, world, mission controls, players, props, teleport and settings - in one clean in-game menu.',
+            text('Resources, progress, jokers, combat options, aim & ESP, movement, character, world, mission controls, players, props, teleport and settings - in one clean in-game mod menu.',
                 lx + 14, 180, inner, 12, '#BCB1A3', { wrap = true, height = 64 })
             text('A free fan project, made for fun and to test what AI can build.',
                 lx + 14, 264, inner, 12, '#BCB1A3', { wrap = true, height = 40 })
@@ -1722,7 +1734,7 @@ local function start()
             local color = m.messageIsError and '#F28B82' or '#83C6A4'
             text(m.message, 24, h - 58, w - 48, 14, color, { wrap = true, height = 30 })
         end
-        text('Insert or F8: menu | Click buttons to apply | Values save through the game',
+        text('Insert or F8: mod menu | Click buttons to apply | Save toggles and hotkeys in SETTINGS',
             24, h - 26, w - 48, 11, '#8F8595')
 
         S.lastScene = scene
@@ -1781,6 +1793,10 @@ local function start()
     end
 
     local writeNoclipConfig
+    local writeConfig
+    local saveModSettings
+    local clearAllKeybinds
+    local applySavedProfile
 
     local function describeActionValue(value)
         if type(value) == 'table' then
@@ -1877,6 +1893,16 @@ local function start()
             S.message = S.captureKey and 'Press the key you want for Teleport-to-Look, or click to cancel.'
                 or 'Teleport key change cancelled.'
             S.messageIsError = false
+            return
+        end
+        if action == 'saveSettings' then
+            local ok, message = saveModSettings()
+            setResult(ok, message)
+            return
+        end
+        if action == 'clearKeybinds' then
+            local ok, message = clearAllKeybinds()
+            setResult(ok, message)
             return
         end
         if action == 'teleportLook' or action == 'teleportObjective' or action == 'teleportBoss' then
@@ -2052,7 +2078,7 @@ local function start()
             local spec = type(value) == 'table' and value or {}
             local delta = tonumber(spec.delta)
             if spec.key == nil or delta == nil then
-                setResult(false, 'Invalid cheat adjustment.')
+                setResult(false, 'Invalid mod adjustment.')
                 return
             end
             local ok, message = moduleCall(S.Cheats, 'Cheats', 'adjust', spec.key, delta)
@@ -2103,6 +2129,13 @@ local function start()
                 end
                 if S.Players ~= nil and type(S.Players.resetAll) == 'function' then
                     pcall(S.Players.resetAll)
+                end
+                if S.Aimbot ~= nil and type(S.Aimbot.reset) == 'function' then
+                    pcall(S.Aimbot.reset)
+                end
+                local saved = writeConfig()
+                if saved then
+                    message = tostring(message or 'Done.') .. ' Saved.'
                 end
             end
             setResult(ok, message)
@@ -2420,27 +2453,143 @@ local function start()
 
     local modRoot = scriptDir:match('^(.*)/') or scriptDir
     local configPath = modRoot .. '/config.txt'
-    local function readNoclipConfig()
+
+    local function encodeConfigText(text)
+        return (tostring(text):gsub('[^%w%-_%.]', function(ch)
+            return string.format('%%%02X', string.byte(ch))
+        end))
+    end
+    local function decodeConfigText(text)
+        return (tostring(text):gsub('%%(%x%x)', function(hex)
+            return string.char(tonumber(hex, 16))
+        end))
+    end
+    local function readConfigFile()
+        local data = {}
         local handle = io and io.open and io.open(configPath, 'r')
-        if not handle then return nil end
+        if not handle then return data end
         local content = handle:read('*a')
         handle:close()
-        if type(content) ~= 'string' then return nil end
-        return content:match('noclipKey%s*=%s*([%w_]+)'),
-            content:match('noclipSpeed%s*=%s*([%d%.]+)'),
-            content:match('teleportKey%s*=%s*([%w_]+)'),
-            content:match('combatKey%s*=%s*([%w_]+)')
+        if type(content) ~= 'string' then return data end
+        for line in content:gmatch('[^\r\n]+') do
+            local trimmed = line:match('^%s*(.-)%s*$')
+            if trimmed ~= '' and trimmed:sub(1, 1) ~= '#' then
+                local key, raw = trimmed:match('^([%w_%.%-]+)%s*=%s*(.*)$')
+                if key and raw then
+                    local value = decodeConfigText(raw:gsub('%s+$', ''))
+                    local parts = {}
+                    for part in key:gmatch('[^%.]+') do parts[#parts + 1] = part end
+                    if #parts > 0 then
+                        local node = data
+                        for index = 1, #parts - 1 do
+                            local part = tonumber(parts[index]) or parts[index]
+                            if type(node[part]) ~= 'table' then node[part] = {} end
+                            node = node[part]
+                        end
+                        local last = tonumber(parts[#parts]) or parts[#parts]
+                        node[last] = value
+                    end
+                end
+            end
+        end
+        return data
     end
-    writeNoclipConfig = function()
+    local function flattenConfig(prefix, value, lines)
+        if value == nil then return end
+        if type(value) == 'table' then
+            for key, item in pairs(value) do
+                flattenConfig(prefix .. '.' .. tostring(key), item, lines)
+            end
+        elseif type(value) == 'boolean' then
+            lines[#lines + 1] = prefix .. '=' .. (value and '1' or '0')
+        elseif type(value) == 'number' then
+            if value == value and value ~= math.huge and value ~= -math.huge then
+                lines[#lines + 1] = prefix .. '=' .. string.format('%.14g', value)
+            end
+        elseif type(value) == 'string' then
+            lines[#lines + 1] = prefix .. '=' .. encodeConfigText(value)
+        end
+    end
+    local function exportModuleSettings(module)
+        if module == nil or type(module.exportSettings) ~= 'function' then return nil end
+        local ok, data = pcall(module.exportSettings)
+        if ok and type(data) == 'table' then return data end
+        return nil
+    end
+    writeConfig = function()
         local handle = io and io.open and io.open(configPath, 'w')
         if not handle then return false end
-        handle:write('# Outlaw Menu settings\n')
-        handle:write('noclipKey=' .. tostring(S.noclipKey and S.noclipKey.id or NOCLIP_KEY_DEFAULT) .. '\n')
-        handle:write('noclipSpeed=' .. tostring(S.noclipSpeed or Noclip.getSpeedMultiplier()) .. '\n')
-        handle:write('teleportKey=' .. tostring(S.teleportKey and S.teleportKey.id or TELEPORT_KEY_DEFAULT) .. '\n')
-        handle:write('combatKey=' .. tostring(S.combatKey and S.combatKey.id or COMBAT_KEY_DEFAULT) .. '\n')
+        local lines = {}
+        lines[#lines + 1] = '# Outlaw Menu settings'
+        lines[#lines + 1] = 'noclipKey=' .. encodeConfigText(S.noclipKey and S.noclipKey.id or 'none')
+        lines[#lines + 1] = 'noclipSpeed=' .. tostring(S.noclipSpeed or Noclip.getSpeedMultiplier())
+        lines[#lines + 1] = 'teleportKey=' .. encodeConfigText(S.teleportKey and S.teleportKey.id or 'none')
+        lines[#lines + 1] = 'combatKey=' .. encodeConfigText(S.combatKey and S.combatKey.id or 'none')
+        lines[#lines + 1] = 'profileVersion=1'
+        local body = {}
+        flattenConfig('cheats', exportModuleSettings(S.Cheats), body)
+        flattenConfig('aim', exportModuleSettings(S.Aimbot), body)
+        flattenConfig('selfRevive', exportModuleSettings(S.SelfRevive), body)
+        flattenConfig('world', exportModuleSettings(S.World), body)
+        flattenConfig('drop', exportModuleSettings(S.DropLoop), body)
+        flattenConfig('players', exportModuleSettings(S.Players), body)
+        table.sort(body)
+        for _, line in ipairs(body) do lines[#lines + 1] = line end
+        handle:write(table.concat(lines, '\n') .. '\n')
         handle:close()
         return true
+    end
+    writeNoclipConfig = function()
+        return writeConfig()
+    end
+    saveModSettings = function()
+        local saved = writeConfig()
+        if saved then
+            log('mod settings saved to config.txt')
+            return true, 'Mod settings saved to config.txt.'
+        end
+        log('mod settings save failed: config.txt is not writable')
+        return false, 'Could not save mod settings (config.txt not writable).'
+    end
+    clearAllKeybinds = function()
+        S.noclipKey = nil
+        S.teleportKey = nil
+        S.combatKey = nil
+        S.captureKey = false
+        S.captureTarget = nil
+        local saved = writeConfig()
+        log('all mod hotkeys unbound (noclip/teleport/combat)')
+        if saved then
+            return true, 'All mod hotkeys unbound and saved. Keys: Unbound.'
+        end
+        return false, 'All mod hotkeys unbound for this session (config.txt not writable).'
+    end
+    applySavedProfile = function(data)
+        if type(data) ~= 'table' then return false end
+        local parts = {}
+        local function applySection(name, module, label)
+            local section = data[name]
+            if type(section) ~= 'table' or module == nil then return end
+            local fn = module.importSettings
+            if type(fn) ~= 'function' then return end
+            local ok, err = pcall(fn, section)
+            if ok then
+                parts[#parts + 1] = label
+            else
+                log('saved ' .. label .. ' settings restore failed: ' .. tostring(err))
+            end
+        end
+        applySection('cheats', S.Cheats, 'combat')
+        applySection('aim', S.Aimbot, 'aim')
+        applySection('selfRevive', S.SelfRevive, 'self revive')
+        applySection('world', S.World, 'world')
+        applySection('drop', S.DropLoop, 'drop loop')
+        applySection('players', S.Players, 'players')
+        if #parts > 0 then
+            log('saved mod profile loaded: ' .. table.concat(parts, ', '))
+            return true
+        end
+        return false
     end
 
     local function pickTeleportDefault(avoidId)
@@ -2456,15 +2605,44 @@ local function start()
         return keyById[COMBAT_KEY_DEFAULT]
     end
 
-    local savedKeyId, savedSpeedId, savedTeleportKeyId, savedCombatKeyId = readNoclipConfig()
-    local savedKey = savedKeyId and keyById[savedKeyId] or nil
-    S.noclipKey = savedKey or keyById[NOCLIP_KEY_DEFAULT]
-    local savedTeleportKey = savedTeleportKeyId and keyById[savedTeleportKeyId] or nil
+    local savedConfig = readConfigFile()
+    local savedKey, noclipKeySource
+    if savedConfig.noclipKey == nil then
+        savedKey, noclipKeySource = keyById[NOCLIP_KEY_DEFAULT], 'default'
+    elseif savedConfig.noclipKey == 'none' or savedConfig.noclipKey == '' then
+        savedKey, noclipKeySource = nil, 'unbound'
+    else
+        savedKey = keyById[savedConfig.noclipKey]
+        if savedKey then
+            noclipKeySource = 'config'
+        else
+            log('unknown noclip key in config.txt; using default')
+            savedKey, noclipKeySource = keyById[NOCLIP_KEY_DEFAULT], 'default'
+        end
+    end
+    S.noclipKey = savedKey
+    local savedTeleportKey, teleportKeySource
+    if savedConfig.teleportKey == nil then
+        savedTeleportKey = pickTeleportDefault(S.noclipKey and S.noclipKey.id)
+        teleportKeySource = 'default'
+    elseif savedConfig.teleportKey == 'none' or savedConfig.teleportKey == '' then
+        savedTeleportKey, teleportKeySource = nil, 'unbound'
+    else
+        savedTeleportKey = keyById[savedConfig.teleportKey]
+        teleportKeySource = 'config'
+        if not savedTeleportKey then
+            log('unknown teleport key in config.txt; using default')
+            savedTeleportKey = pickTeleportDefault(S.noclipKey and S.noclipKey.id)
+            teleportKeySource = 'default'
+        end
+    end
     if savedTeleportKey and S.noclipKey and savedTeleportKey.id == S.noclipKey.id then
         log('teleport key in config.txt conflicts with noclip key; using default')
-        savedTeleportKey = nil
+        savedTeleportKey = pickTeleportDefault(S.noclipKey.id)
+        teleportKeySource = 'default'
     end
-    S.teleportKey = savedTeleportKey or pickTeleportDefault(S.noclipKey and S.noclipKey.id)
+    S.teleportKey = savedTeleportKey
+    local savedSpeedId = savedConfig.noclipSpeed
     local speedOk = false
     if savedSpeedId ~= nil then
         speedOk = Noclip.setSpeedMultiplier(tonumber(savedSpeedId))
@@ -2480,14 +2658,27 @@ local function start()
     local hotkeyUsed = {}
     if S.noclipKey then hotkeyUsed[S.noclipKey.id] = true end
     if S.teleportKey then hotkeyUsed[S.teleportKey.id] = true end
-    local savedCombatKey = savedCombatKeyId and keyById[savedCombatKeyId] or nil
-    if savedCombatKey and hotkeyUsed[savedCombatKey.id] then
-        log('combat key in config.txt conflicts with another hotkey; using default')
-        savedCombatKey = nil
+    local savedCombatKey, combatKeySource
+    if savedConfig.combatKey == nil then
+        savedCombatKey = pickCombatDefault(hotkeyUsed)
+        combatKeySource = 'default'
+    elseif savedConfig.combatKey == 'none' or savedConfig.combatKey == '' then
+        savedCombatKey, combatKeySource = nil, 'unbound'
+    else
+        savedCombatKey = keyById[savedConfig.combatKey]
+        if savedCombatKey and hotkeyUsed[savedCombatKey.id] then
+            log('combat key in config.txt conflicts with another hotkey; using default')
+            savedCombatKey = pickCombatDefault(hotkeyUsed)
+            combatKeySource = 'default'
+        elseif savedCombatKey then
+            combatKeySource = 'config'
+        else
+            savedCombatKey = pickCombatDefault(hotkeyUsed)
+            combatKeySource = 'default'
+        end
     end
-    S.combatKey = savedCombatKey or pickCombatDefault(hotkeyUsed)
-    if hotkeyUsed[S.combatKey.id] then S.combatKey = pickCombatDefault(hotkeyUsed) end
-    hotkeyUsed[S.combatKey.id] = true
+    S.combatKey = savedCombatKey
+    if S.combatKey then hotkeyUsed[S.combatKey.id] = true end
 
     local keyBindOk = {}
     local function rejectKey(def, message)
@@ -2621,14 +2812,28 @@ local function start()
     S.noclipKeyBindOk = keyBindOk
     S.teleportKeyBindOk = keyBindOk
     S.combatKeyBindOk = keyBindOk
-    log('noclip hotkey: ' .. S.noclipKey.label .. ((savedKey and savedKey.id == S.noclipKey.id) and ' (from config.txt)' or ' (default)')
-        .. (keyBindOk[S.noclipKey.id] and '' or ' (binding failed)'))
-    log('teleport hotkey: ' .. S.teleportKey.label
-        .. ((savedTeleportKey and savedTeleportKey.id == S.teleportKey.id) and ' (from config.txt)' or ' (default)')
-        .. (keyBindOk[S.teleportKey.id] and '' or ' (binding failed)'))
-    log('combat noclip hotkey: ' .. S.combatKey.label
-        .. ((savedCombatKey and savedCombatKey.id == S.combatKey.id) and ' (from config.txt)' or ' (default)')
-        .. (keyBindOk[S.combatKey.id] and '' or ' (binding failed)'))
+    local function hotkeyLog(label, def, source, bindOk)
+        if def == nil then
+            log(label .. ': Unbound (cleared by user)')
+            return
+        end
+        local suffix = source == 'config' and ' (from config.txt)' or ' (default)'
+        local bound = bindOk[def.id]
+        log(label .. ': ' .. def.label .. suffix .. (bound and '' or ' (binding failed)'))
+    end
+    hotkeyLog('noclip hotkey', S.noclipKey, noclipKeySource, keyBindOk)
+    hotkeyLog('teleport hotkey', S.teleportKey, teleportKeySource, keyBindOk)
+    hotkeyLog('combat noclip hotkey', S.combatKey, combatKeySource, keyBindOk)
+
+    local hasSavedProfile = false
+    for _, name in ipairs({ 'cheats', 'aim', 'selfRevive', 'world', 'drop', 'players' }) do
+        if type(savedConfig[name]) == 'table' then hasSavedProfile = true; break end
+    end
+    if hasSavedProfile then
+        applySavedProfile(savedConfig)
+    else
+        log('saved mod profile: none yet (press SAVE MOD SETTINGS in SETTINGS to save toggles and values)')
+    end
 
     bindMenuKey(0x2D, 'Insert')
     bindMenuKey(0x77, 'F8')
@@ -2787,7 +2992,7 @@ local function start()
     end
 
     log(MOD_NAME .. ' v' .. VERSION .. ' loaded. Insert or F8 opens the menu.')
-    log(MOD_NAME .. ' v' .. VERSION .. ' loaded: 14 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.')
+    log(MOD_NAME .. ' v' .. VERSION .. ' loaded: 14 tabs, mod options, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.')
 end
 
 local ok, err = xpcall(start, traceback)

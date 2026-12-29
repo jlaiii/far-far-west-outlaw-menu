@@ -100,6 +100,9 @@ local tracked = {}
 local pendingSpawns = {}
 
 local rainbow = { on = false, available = true, reason = '' }
+local pendingRainbow = false
+local pendingRainbowTryAt = 0
+local pendingRainbowAttempts = 0
 local trailOriginals = {}
 local trailVerified = false
 local trailLogged = false
@@ -1279,6 +1282,7 @@ local function turnOnRainbow()
     rainbow.available = true
     rainbow.reason = ''
     rainbow.on = true
+    pendingRainbow = false
     trailVerified = false
     trailLogged = false
     local ok, failure = rainbowApplyPass(os.clock())
@@ -1292,6 +1296,7 @@ end
 local function turnOffRainbow()
     local wasOn = rainbow.on == true
     rainbow.on = false
+    pendingRainbow = false
     trailVerified = false
     trailLogged = false
     local restored, failed = restoreTrailColors()
@@ -1391,6 +1396,17 @@ local function tickInternal()
     local now = os.clock()
     local c = context()
     local worldKey = c.worldKey
+    if pendingRainbow and not rainbow.on and now - pendingRainbowTryAt >= 2.0 then
+        pendingRainbowTryAt = now
+        pendingRainbowAttempts = pendingRainbowAttempts + 1
+        local ok = turnOnRainbow()
+        if pendingRainbowAttempts >= 30 then
+            pendingRainbow = false
+            log('saved Rainbow Trail ON stopped retrying after 30 attempts')
+        elseif not ok then
+            logThrottled('rainbow-restore-wait', 'waiting to restore saved Rainbow Trail ON', 8)
+        end
+    end
 
     local okAtmo, atmo, atmoWorld = pcall(syncAtmosphere, c)
     if not okAtmo then
@@ -1478,6 +1494,7 @@ local function resetAllInternal()
     local atmoOk, atmoMessage = resetAtmosphereInternal()
     local propsOk, propsMessage = clearPropsInternal()
     local trailWasOn = rainbow.on == true
+    pendingRainbow = false
     if trailWasOn then
         turnOffRainbow()
     elseif next(trailOriginals) ~= nil then
@@ -1500,6 +1517,37 @@ end
 
 function W.resetAll()
     return safeCall('resetAll', resetAllInternal)
+end
+
+-- Saved mod settings: weather, time of day and Rainbow Trail.
+local function savedBool(value)
+    return value == true or value == 1 or value == '1' or value == 'true' or value == 'on'
+end
+
+function W.exportSettings()
+    return {
+        weather = weather,
+        timeOfDay = timeOfDay,
+        rainbowTrail = rainbow.on == true or pendingRainbow == true,
+    }
+end
+
+function W.importSettings(data)
+    if type(data) ~= 'table' then return false, 'Invalid world settings.' end
+    if type(data.weather) == 'string' then
+        local value = data.weather:match('^%s*(.-)%s*$'):lower()
+        if WEATHER_SET[value] then weather = value end
+    end
+    if type(data.timeOfDay) == 'string' then
+        local value = data.timeOfDay:match('^%s*(.-)%s*$'):lower()
+        if TIME_SET[value] then timeOfDay = value end
+    end
+    pendingRainbow = savedBool(data.rainbowTrail)
+    pendingRainbowTryAt = 0
+    pendingRainbowAttempts = 0
+    log(string.format('saved settings restored: weather=%s time=%s rainbowTrail=%s',
+        tostring(weather), tostring(timeOfDay), tostring(pendingRainbow)))
+    return true, 'World settings restored.'
 end
 
 return W

@@ -101,7 +101,7 @@ Toggles re-apply to the new pawn/player state when you change worlds (saloon ↔
   - **Low Gravity** toggle — `buffGravity = -0.65`; `GravityScale` 1.25 → 0.6.
   - **Slow Motion** 20–100% (10% steps) — world time dilation; 80% verified (1.0 → 0.8 → 1.0).
   - **YOU AT NORMAL SPEED** toggle — while Slow Motion is below 100%, sets the pawn's `CustomTimeDilation = 1 / slowMotion` so your character acts at normal speed in a slowed world. Verified: 50% world + 2.0 pawn = `GetActorTimeDilation 1.0`; restored on off/reset/reset-all.
-- **RESET ALL CHEATS** in SETTINGS resets cheat toggles, movement values, atmosphere presets, spawned props, Rainbow Trail and storm events.
+- **RESET ALL MOD OPTIONS** in SETTINGS resets mod toggles, movement values, atmosphere presets, spawned props, Rainbow Trail, aim/ESP options, team toggles and storm events, then saves the cleared profile to `config.txt` (hotkeys and Noclip speed are kept).
 
 ### CHARACTER
 
@@ -228,9 +228,12 @@ Co-op session player list and player-targeted actions. Works offline and in co-o
 
 ### SETTINGS
 
-- **Noclip key rebind** button; teleport key is rebound on the TELEPORT tab (both are shown in MENU KEYS).
-- **RESET ALL CHEATS** — turns off cheat toggles, restores movement values, resets atmosphere/props/Rainbow Trail and stops storm events.
-- Client-side/offline notes, menu keys, and the version line.
+- **MOD HOTKEYS** — rebind Noclip (default N), Combat Noclip toggle (default H) and Teleport-to-Look (default J); the Teleport tab also has a Teleport key button. Changing a key saves `config.txt`.
+- **CLEAR ALL HOTKEYS** — unbinds Noclip, Teleport-to-Look and Combat Noclip at once (`noclipKey=none`, `teleportKey=none`, `combatKey=none`) and saves; the Insert/F8 menu keys stay bound. Rebind any key afterwards from SETTINGS.
+- **SAVE MOD SETTINGS** — writes the saved mod profile to `config.txt`: all Combat toggles and Movement/Character values, Aim & ESP options, Self Revive, world weather/time/Rainbow Trail, Mission Item Drop Loop settings + active state, PLAYERS team toggles (Auto Revive, Auto Heal, Freeze All, Gift 20 Each, KEEP FROZEN player names), Noclip speed and the three hotkeys.
+- **Saved profile loading (v0.5.21):** on startup the mod restores the saved profile and logs `saved mod profile loaded: ...`; pending options apply as soon as a game/mission/friend lobby is ready (for example saved Freeze All, Gift 20 Each and KEEP FROZEN names restore when the matching friend appears; saved Drop Loop ON starts on the next mission under the 300-pickup cap; Aimbot hooks/Self Revive retry until available). A fresh install with no profile keeps defaults (Weapons & Spells Anywhere ON).
+- **RESET ALL MOD OPTIONS** — resets every tab (Combat, Aim & ESP, Self Revive, World, Drop Loop, PLAYERS team toggles) to defaults and saves the cleared profile; hotkeys/Noclip speed are preserved.
+- **CLIENT-SIDE / CO-OP MOD** note, menu keys, and the version line.
 
 ### ABOUT (v0.5.9)
 
@@ -350,13 +353,12 @@ Free-camera Noclip uses the game's own `BP_Freecam_C` pawn and its normal mouse/
 
 ### Noclip, Combat Noclip and Teleport hotkeys
 
-**N** (Noclip), **H** (Combat Noclip toggle) and **J** (Teleport to look) are bound out of the box. Pressing them works without opening the menu wherever the feature is allowed (offline games and co-op with friends).
+**N** (Noclip), **H** (Combat Noclip toggle) and **J** (Teleport to look) are bound out of the box. Pressing them works without opening the menu wherever the feature is allowed (offline games and co-op with friends). **SETTINGS → CLEAR ALL HOTKEYS** unbinds all three and saves `none`; the Insert/F8 menu keys always stay bound.
 
 To change a key:
 
 1. Open the menu (**Insert** or **F8**).
-2. For Noclip or Combat Noclip: **SETTINGS** tab → **Noclip key: N (click to change)** or **Combat Noclip toggle key: H (click to change)**.
-   For Teleport: **TELEPORT** tab → **Teleport key: J (click to change)**.
+2. On the **SETTINGS** tab click **Noclip key**, **Combat Noclip toggle key** or **Teleport-to-Look key** (the Teleport tab also has a Teleport key button).
 3. The button changes to **Press a key... (click to cancel)**. Press the key you want.
 4. The button updates and the menu confirms `Noclip key set to <key>. Saved.` / `Combat Noclip toggle key set to <key>. Saved.` / `Teleport key set to <key>. Saved.`
 5. Click anywhere in the menu while it is waiting to cancel without changing the key. Binding a key already used by another hotkey is rejected with a message.
@@ -374,12 +376,30 @@ All hotkey bindings and the Noclip speed preset are stored in `ue4ss\Mods\Outlaw
 ```ini
 # Outlaw Menu settings
 noclipKey=N
-noclipSpeed=5.0
+noclipSpeed=10
 teleportKey=J
 combatKey=H
+profileVersion=1
+cheats.toggles.god=1
+cheats.values.runSpeed=1.5
+aim.esp=1
+aim.fov=25
+aim.mode=ALWAYS
+selfRevive.enabled=1
+drop.active=0
+drop.interval=0.4
+drop.amount=5
+drop.gold=1
+drop.souls=1
+players.autoRevive=1
+players.freezeAll=1
+players.freezeHoldNames.1=%D0%90...
+players.giftAll=1
+world.weather=rain
+world.timeOfDay=dusk
 ```
 
-The file is created the first time you change a key or speed preset. You can also edit it while the game is closed (use a supported key id, for example `N`, `H`, `J`, `K`, `F3`; `noclipSpeed` must be one of 5, 6, 8, 10, 12, 15); the mod loads it at startup and logs the source (`(from config.txt)` or `(default)`). Delete the file, or put unsupported values in it, to go back to defaults **N / J / 5×**. Existing configs without `teleportKey` get default **J** (or **K** if `noclipKey` is already J).
+The file is created the first time you change a key/speed preset or press **SAVE MOD SETTINGS**. You can also edit it while the game is closed: supported key ids include `N`, `H`, `J`, `K`, `F3` (or `none` to leave a hotkey unbound); `noclipSpeed` must be a valid preset (5/6/8/10/12/15). Strings are percent-encoded (`%XX`) and `players.freezeHoldNames.N` stores one player name per index. Delete the file, or put unsupported values in it, to go back to defaults **N / J / H / 5×** (and no saved profile). Existing v0.5.20-and-older configs without `profileVersion`/sections still load their hotkeys and start with default toggles until you press SAVE MOD SETTINGS.
 
 ## Notes and limitations
 
@@ -411,8 +431,8 @@ The file is created the first time you change a key or speed preset. You can als
 
 - **Menu stays open / glitches after the host starts a mission or another level change (fixed v0.5.18):** the game's `PlayerController` survives a lobby → mission transition, and UMG host widgets created with `WidgetBlueprintLibrary.Create(controller, class, controller)` are owned by it. The old renderer discarded its reference on a world change without calling `SetVisibility`/`RemoveFromParent` (`Renderer:hide(abandon=true)` skipped cleanup), so the old menu overlay remained on screen and could not be closed by `DETACH`/Close. v0.5.18 always hides + removes a valid host even when abandoning a stale world, and `updateVisible` detects `renderer:isCurrent() == false` (controller/world changed), logs `world/controller changed while menu open: menu closed`, closes the menu, clears cursor capture and calls `renderer:discard(true)` (which also releases the shared input lock via `MousePanel:hide(true)`). Verified live 2026-12-29 05:37:56 as guest: host started a mission with the menu open → log line present, no leftover overlay in screenshot, menu reopened/closed cleanly afterward.
 - **Crash diagnostics (v0.5.17):** every `[OutlawMenu]` log line is appended to `ue4ss\Mods\OutlawMenu\actions.log` (no timestamp; each launch rotates it to `actions-prev.log`). On startup the mod looks for the newest `ue4ss\crash_*.dmp` (`dir /b /o-d` through `io.popen`) and compares its name with `ue4ss\Mods\OutlawMenu\last-crash.txt`. A newer dump logs `CRASH: previous session left a UE4SS crash dump: <file>` followed by `CRASH: last Outlaw Menu activity before crash (25 lines):` and the tail of `actions-prev.log`. Without a new dump it logs `journal: no new UE4SS crash dump since previous launch (latest ...)`. The journal, `actions-prev.log` and `last-crash.txt` are runtime files and are never packaged in release archives. UE4SS writes `crash_*.dmp` next to `UE4SS.dll` (`ue4ss\`), so include that file plus the `CRASH:` lines when reporting crashes. **The 2026-12-29 05:12 crash dump** (38 MB, access violation `0xc0000005` at `UE4SS.dll+0xc77550`, inside the Lua table lookup path, 1.4 s after spawning a Joker) occurred after 14 gift-all clicks (~840 pickups), two boss spawns, and with infinite ammo / no spell CD / rapid fire / infinite dash / auto heal / auto revive / self revive active; the earlier 03:54 / 04:21 dumps were also inside UE4SS's Lua runtime. **The 2026-12-29 06:23:56 crash dump** hit the identical `UE4SS.dll+0xc77550` Lua-table fault. That session had `giftAll` auto waiting at **506 pickup actors**, then the Mission Item Drop Loop was set to all three items × 10 every 0.30 s and spawned **810 pickups in 8 seconds**, followed by Self Revive firing 17 times in ~8 s on a ghost (auto revived #69–#85) and several Movement slider adjustments before the crash. v0.5.20 adds the DropLoop 300-pickup cap and pauses Self Revive after 3 attempts on the same ghost or 5 revives in 3 s, to cut these triggers; it does not repair UE4SS itself. The new crash journal reported the prior crash's last 25 actions correctly on the next launch.
-- **Menu does not appear:** check that `ue4ss\Mods\OutlawMenu` exists, that UE4SS loaded successfully in `ue4ss\UE4SS.log`, and that the game is the 0.4.0.2 / CL 5353 build. The log should contain `Outlaw Menu v0.5.20 loaded: 14 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.` and `menu key bound: Insert`.
-- **Removed from an online session / "The ban hammer has spoken!" / "Connection Lost" while using the drop loop:** that is the game removing your client from someone else's online lobby, not a mod crash (the Far Far West game log shows `kick_received` and `ConnectionLost`; no crash dump is written). The Mission Item Drop Loop spawns pickups with Server RPCs and is meant for offline play or co-op with friends in your own/friends' lobbies only — do not use it in a random matchmade lobby. Since v0.5.10 guests can use it with friends (a small friends-only note sits in SETTINGS); the rest of the cheats follow the same friends-only rule.
+- **Menu does not appear:** check that `ue4ss\Mods\OutlawMenu` exists, that UE4SS loaded successfully in `ue4ss\UE4SS.log`, and that the game is the 0.4.0.2 / CL 5353 build. The log should contain `Outlaw Menu v0.5.21 loaded: 14 tabs, mod options, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.` and `menu key bound: Insert`.
+- **Removed from an online session / "The ban hammer has spoken!" / "Connection Lost" while using the drop loop:** that is the game removing your client from someone else's online lobby, not a mod crash (the Far Far West game log shows `kick_received` and `ConnectionLost`; no crash dump is written). The Mission Item Drop Loop spawns pickups with Server RPCs and is meant for offline play or co-op with friends in your own/friends' lobbies only — do not use it in a random matchmade lobby. Since v0.5.10 guests can use it with friends (a small friends-only note sits in SETTINGS); the rest of the mod options follow the same friends-only rule.
 - **Installer did not find the game / failed:** make sure you extracted the whole ZIP (including `INSTALL-OUTLAW-MENU.bat`, `install-outlaw-menu.ps1` and `ue4ss`), then double-click `INSTALL-OUTLAW-MENU.bat` again. If automatic detection fails, paste the Win64 folder path (the folder containing `FarFarWest-Win64-Shipping.exe`) when prompted. Previous files are backed up in `Win64\OutlawMenu-Backups\`.
 - **Self Revive does nothing / I still die:** make sure **COMBAT → SELF REVIVE: ON**. v0.5.8+ revives automatically — there is no YES/NO prompt or Y/N keys any more. It only triggers in a mission before the DEFEAT leaderboard opens (`hasFinishedMission=false`); if the mission already ended, revive is no longer possible by design.
 - **Using the mod in someone else's lobby:** it works in co-op as a guest (v0.5.10), but use it only with friends in friends' lobbies. As a guest, God Mode + Self Revive keep you alive via local health top-ups and auto-revive; the host still owns damage.
@@ -424,7 +444,7 @@ The file is created the first time you change a key or speed preset. You can als
 - **Noclip button is disabled:** enter a game or session (offline or co-op with friends) and wait for your character to load. Noclip is disabled on the title screen.
 - **Menu opens but Noclip does not start:** look for `[Noclip] spawn requested` or `[Noclip] spawn failed` in `UE4SS.log`. Make sure you are the local player in a loaded game session. For Combat Noclip look for `[Noclip] combat noclip ON ... mode=5 collision=0/true`; if it does not start, make sure you are not on the title screen and try again after the pawn loads.
 - **Teleport does nothing / lands oddly:** look for `[Teleport]` lines in `UE4SS.log` (trace hit, landing, area actor). Objective/boss teleport only works in an active mission; in the saloon it reports `No active mission. Enter a mission first.` Teleport-to-look exits free-camera Noclip at the destination by design; Combat Noclip stays active.
-- **Teleport key or Noclip key does nothing:** all hotkeys work only while the game window is active, and the pressed key must match `config.txt` (`teleportKey` default J, `noclipKey` default N, `combatKey` default H). If the menu is waiting for a key rebind, press Escape or click to cancel first. Combat Noclip toggled off with **H** or the MOVEMENT button logs `combat noclip off`.
+- **Teleport key or Noclip key does nothing:** all hotkeys work only while the game window is active, and the pressed key must match `config.txt` (`teleportKey` default J, `noclipKey` default N, `combatKey` default H). If `config.txt` has `none` (for example after **CLEAR ALL HOTKEYS**), press a key on the SETTINGS tab to bind one again. If the menu is waiting for a key rebind, press Escape or click to cancel first. Combat Noclip toggled off with **H** or the MOVEMENT button logs `combat noclip off`.
 - **Mission prompt stops responding after freecam Noclip:** exiting free-camera Noclip in the saloon can swap the lobby pawn class; re-enter the saloon or relaunch the game. Combat Noclip and teleport in Combat Noclip do not use the free camera.
 - **Values do not stay changed:** wait for the game to autosave or save normally; the mod also issues the game's save call. Back up saves before testing.
 - **Game updated:** the mod may no longer match the game. Check for a newer Outlaw Menu release; do not use an outdated build on a changed game executable.
@@ -450,7 +470,7 @@ Back up `%LOCALAPPDATA%\FarFarWest\Saved\SaveGames` before changing values. The 
 | `screenshots/tab-mission.jpg` | **MISSION** - Finish Objective, Call Extraction, Spawn Boss/Modifier, End Mission, Uranium, Disturbance, Return to Saloon, and the **Mission Item Drop Loop** (Gold / Souls / Uranium) |
 | `screenshots/tab-props.jpg` | **PROPS** - 14-prop spawner, quick spawn, clear |
 | `screenshots/tab-teleport.jpg` | **TELEPORT** - Teleport to Look/J (rebindable), Objective, Boss |
-| `screenshots/tab-settings.jpg` | **SETTINGS** - Noclip and Combat Noclip toggle keybinds, menu keys, Reset All Cheats |
+| `screenshots/tab-settings.jpg` | **SETTINGS** (v0.5.21 layout: MOD HOTKEYS, SAVE & LOAD MOD PROFILE, CLEAR ALL HOTKEYS, RESET ALL MOD OPTIONS) |
 | `screenshots/tab-about.jpg` | **ABOUT** (v0.5.9) - mod summary, GitHub + website links, author jlaiii, made-with-AI note, disclaimer |
 
 ### Feature screenshots

@@ -1,3 +1,45 @@
+# Outlaw Menu v0.5.21 — test evidence
+
+**Date:** 29 December 2026  
+**Mod:** Outlaw Menu v0.5.21 (source on GitHub `main`; GitHub Release v0.5.21)  
+**Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4  
+**Scope:** Saved mod profile (SAVE MOD SETTINGS), CLEAR ALL HOTKEYS, RESET ALL MOD OPTIONS persistence, PLAYERS toggle-state fix, mod-menu theming.
+
+## Results summary (v0.5.21 dev build)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 18 mod scripts and `tools/DevTest.lua` pass `tools/check_lua.py`; clean launch `Outlaw Menu v0.5.21 loaded`. |
+| Save profile + restart (solo) | **Pass** — toggled god/noRecoil, runSpeed 1.5, damage 1.5, ESP + FOV 25 + mode ALWAYS, Self Revive ON, weather rain/dusk, drop amount 5 @0.4s Gold+Souls, Auto Revive/Auto Heal, noclip speed 10; `modsave` wrote `config.txt` (`profileVersion=1` + all `cheats.*`/`aim.*`/`selfRevive.*`/`world.*`/`drop.*`/`players.*` lines). After game restart startup logged `saved mod profile loaded: combat, aim, self revive, world, drop loop, players`; in saloon `DIAG modprofile` showed all restored values/toggles, `selfRevive enabled=true`, `[World] applied weather=rain time=dusk`, `[SelfRevive] enabled (automatic revive)`; noclip speed 10 and first 3 hotkeys loaded. |
+| Clear all hotkeys | **Pass** — real mouse click on `CLEAR ALL HOTKEYS` → log `all mod hotkeys unbound (noclip/teleport/combat)`, config `noclipKey=none`, `teleportKey=none`, `combatKey=none`, `DIAG modprofile hotkeys noclip=Unbound teleport=Unbound combat=Unbound`. |
+| Rebind after clear | **Pass** — clicked Noclip key button, pressed N → `noclip hotkey set to N`; config `noclipKey=N`, other two still `none`. |
+| Save/Reset clicks | **Pass** — real mouse click on `SAVE MOD SETTINGS` → `mod settings saved to config.txt`; `RESET ALL MOD OPTIONS` → `All mod options and movement values reset. Saved.`, all modules defaults, config cleared (`cheats.toggles.god=0`, `aim.esp=0`, values default) while `noclipKey=N` and `noclipSpeed=10` remained. |
+| Team toggles across restart | **Pass (guest + friend Альфарий)** — saved KEEP FROZEN on Альфарий + FREEZE ALL + GIFT 20 EACH; restarted; friend joined → `freezeHold restored for Альфарий applied=true`, `freezeAll toggle ON frozen=1 failed=0`, `saved freezeAll toggle restored`, `giftAll start friends=1 each gold=20 souls=20 uranium=20`, `giftAll complete spawned=60 failed=0 elapsed=0.9s Альфарий g=20 s=20 u=20`, `saved giftAll toggle restored`. Toggled all OFF + reset afterward. |
+| UI/layout | **Pass (2560×1440 screenshot `%TEMP%\ffw-v0521-settings2.png`)** — header `OUTLAW MENU` + `MOD MENU - FAR FAR WEST 0.4.0.2`; MOD HOTKEYS shows Unbound buttons; MENU KEYS line; SAVE & LOAD MOD PROFILE panel with SAVE MOD SETTINGS / CLEAR ALL HOTKEYS; CLIENT-SIDE / CO-OP MOD; RESET ALL MOD OPTIONS; footer `mod menu | ... | Save toggles and hotkeys in SETTINGS`. |
+| PLAYERS state fix | **Pass** — `buildState`/`state` include `freezeAll`, `giftAll`, `giftCount`; `DIAG modprofile players ... freezeAll=true giftAll=true` observed while toggles were ON. |
+| Not live-tested | Saved Drop Loop `active=1` auto-start in a new mission; saved Rainbow Trail ON restore; Aimbot hook toggles (autoCrit/bowHoming/ricochet) pending retry; host (non-guest) and >1 friend cases; removal of test `config.txt` is deferred to clean install. |
+
+### Key live log lines (2026-12-29 12:46–12:53 local)
+
+```
+12:48:16 mod settings saved to config.txt
+12:48:20 all mod hotkeys unbound (noclip/teleport/combat)
+12:48:52 saved mod profile loaded: combat, aim, self revive, world, drop loop, players
+12:48:52 [Cheats] saved settings restored: 3 toggle(s) ON, 8 value(s) (applied in background)
+12:48:52 [Aimbot] saved settings restored: aim=false esp=true mode=ALWAYS priority=SMART fov=25 smooth=70
+12:49:35 [SelfRevive] enabled (automatic revive)
+12:49:35 [World] applied weather=rain time=dusk rain=true FogDensity=1.1000000238419 [world-change]
+12:49:49 action saveSettings value=nil
+12:49:55 action clearKeybinds value=nil
+12:50:02 noclip hotkey set to N
+12:52:40 [Players] freezeHold restored for Альфарий applied=true
+12:52:42 [Players] saved freezeAll toggle restored
+12:52:46 [Players] giftAll complete spawned=60 failed=0 elapsed=0.9s Альфарий g=20 s=20 u=20 failed=0
+12:52:45 [Players] saved giftAll toggle restored
+```
+
+---
+
 # Outlaw Menu v0.5.20 — test evidence
 
 **Date:** 29 December 2026  

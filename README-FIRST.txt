@@ -1,5 +1,5 @@
 ====================================================================
- OUTLAW MENU v0.5.20  -  Far Far West
+ OUTLAW MENU v0.5.21  -  Far Far West
  Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
 ====================================================================
 
@@ -72,7 +72,7 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
   - WORLD: Time of Day (Day/Dusk/Night/Default), Weather (Normal/Rain/
     Storm/Fog/Clear), Restore Original Sky, Reveal Map, Start/Stop Storm
     Event.
-  - MISSION: built-in cheat-menu mission controls: Finish Objective,
+  - MISSION: built-in menu mission controls: Finish Objective,
     Call Extraction, Spawn Boss, Spawn Modifier, End Mission (Win),
     Add 10 Uranium, Add Disturbance Level, Return to Saloon.
     Plus the MISSION ITEM DROP LOOP: pick GOLD, SOULS and/or URANIUM,
@@ -109,11 +109,20 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
    v0.5.20: Drop Loop stops automatically at 300 pickup actors in the world
    (refuses to restart while at/over the cap); Self Revive pauses runaway
    revive loops (same ghost 3 attempts / 5 revives in 3 s).
+   v0.5.21: SAVE MOD SETTINGS / saved mod profile (toggles, values, aim,
+   world, drop loop, team toggles, KEEP FROZEN names, noclip speed and
+   hotkeys in config.txt; loaded at startup and re-applied in new games),
+   CLEAR ALL HOTKEYS (unbinds Noclip, Teleport and Combat Noclip at once),
+   RESET ALL MOD OPTIONS saves the cleared profile, and MOD MENU theming.
   - PROPS: 14-prop spawner with navigation, quick spawn and clear.
   - TELEPORT: Teleport to Look (default key J, rebindable), Teleport to
     Objective and Teleport to Boss in missions.
-  - SETTINGS: Noclip hotkey rebind, Combat Noclip toggle key rebind,
-    Reset All Cheats, and the CLIENT-SIDE / CO-OP note.
+  - SETTINGS: SAVE MOD SETTINGS (saves current toggles, values, aim/world/
+    drop/team settings, noclip speed and hotkeys to config.txt), CLEAR ALL
+    HOTKEYS (unbinds Noclip, Teleport-to-Look and Combat Noclip; Insert/F8
+    stay bound), Noclip / Combat Noclip / Teleport hotkey rebind, RESET ALL
+    MOD OPTIONS (resets everything and saves the cleared profile), and the
+    CLIENT-SIDE / CO-OP MOD note.
   - ABOUT: summary, GitHub and website links, author jlaiii, made-with-AI
     note (DeepSeek + OMP) and fan-project disclaimer.
 Everything is drawn inside the game. There is no separate desktop app.
