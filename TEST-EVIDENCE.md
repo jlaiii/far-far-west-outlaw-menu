@@ -20,6 +20,7 @@
 | Detach | **Pass** — `playeract:detach` → `attach detach from Ryder4Dead (manual)`; distance `164 -> 522 cm`, normal walking/gravity restored. |
 | UI | **Pass** — 2560×1440 screenshot `%TEMP%\ffw-v0514-attach.png`: `ATTACH TO PLAYER` and `DETACH` buttons fit in row 7 of the 3×8 grid; attach hint text fits below the grid. |
 | Not live-tested | Target leaving/dying auto-detach, switching targets while attached, Noclip conflict paths, RESET ALL detach — static/code-path only. Long normal walking (follow verified via server launch + held W). |
+| GitHub Release `v0.5.14` | **Published** — release id 502229713, tag `v0.5.14` at commit `58779e2`, name `Outlaw Menu v0.5.14`, `make_latest=true`; API `/releases/latest` returns `v0.5.14`; assets: `OutlawMenu-v0.5.14-ModOnly.zip` (13,046,589 B, `sha256:4422c66c…`), `OutlawMenu-v0.5.14-WithUE4SS.zip` (21,787,040 B, `sha256:d76b5959…`), `SHA256SUMS.txt` (198 B) — all HTTP 200. Build checks PASS. Pages `built` for `58779e2`; live site shows `Outlaw Menu v0.5.14` + `attach to player`; live README shows Version 0.5.14. Live `OutlawMenu` folder = clean v0.5.14 (18 scripts, no DevTest/test-command; `Players.lua`/`main.lua` SHA-256 match workspace). |
 
 ### Key live log lines (2026-12-29 04:35–04:37 local)
 
