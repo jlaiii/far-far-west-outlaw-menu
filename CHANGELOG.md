@@ -1,5 +1,38 @@
 # Outlaw Menu changelog
 
+## 0.5.11 — 2026-12-29
+
+Adds the **PLAYERS** tab (14th tab): co-op session player list and player-targeted actions plus team toggles, all through Server RPCs on your own PlayerState so the host processes them and everyone sees the result. Live-verified as a guest in several friends' missions. Source on GitHub `main`; packaged as GitHub Release `v0.5.11`.
+
+### New — PLAYERS tab (`OutlawMenu/Scripts/Players.lua`, 18th mod script)
+
+- **Player list:** everyone in the session with name (`BP_PlayerState_C:GetPlayerName()`), local/host marker, health / max health, shield, status (Alive / In saloon / DOWN - ghost / No pawn yet) and distance from you. Source: `FindAllOf('BP_PlayerState_C')` (fallback `BP_GameState_C.PlayerArray`), linked to `BP_Player_C` / `BP_Player_Lobby_C` / `BP_PlayerGhost_C` via `localPlayerState` / `PlayerState` fields. Click a name to select.
+- **Player actions** (selected friend; Server RPCs on your own PlayerState, processed by the session host):
+  - **TELEPORT TO PLAYER** — moves you next to them via the Teleport module (`F_TeleportPlayer_OwningClient`); live distance 48780 → 208 cm.
+  - **BRING PLAYER TO ME** — `F_SetActorLocRot_Server(friendPawn, point in front of you, rot)`; live host moved 140 cm in front.
+  - **HEAL TO FULL** — `F_HealPlayer_Server(targetPS, amount, ownPS, true)`; live healed a damaged host (+20, +76).
+  - **REVIVE PLAYER** — `F_RevivePlayer(ghost)` Server RPC on your own PS with `BP_PlayerGhost_C:F_Revive_Server()` fallback; live revived a downed host in ~0.3 s.
+  - **DROP GOLD / DROP SOULS** — `F_SpawnActor_Server(BP_Pickable_Gold_C / BP_Pickable_Soul_C, 3 pickups around target, ownPawn, 0)`; live pickups appeared in the mission.
+  - **DROP SELECTED JOKER** — `F_SpawnJoker_Server` at the target using the Joker selected in the JOKERS tab; live spawned "ACID MASTERY" at the host.
+  - **SPAWN PROP ON PLAYER** — `F_SpawnActor_Server` with the prop selected in PROPS (default Chair); live Chair appeared on the host.
+  - **LAUNCH PLAYER UP (PRANK)** — `F_SetActorLocRot_Server(friendPawn, target + 280 Z, rot)`; live moved the target up on both sides.
+  - **BONK (PRANK -10 HP)** — `F_DamageActor_Server(friendPawn, 10, ownPawn, BP_DamageType_Melee_C, 0, sourceLocation)`; live host health 130 → 114.7.
+- **Team controls:** **AUTO REVIVE: ON/OFF** (auto-revives any downed friend; live guest confirmed: downed 04:04:58.79 → attempt 04:04:58.93 → alive 04:04:59.24, `revives=1`), **AUTO HEAL: ON/OFF** (heals damaged friends every 2 s; live 120 → 130), **REVIVE ALL**, **HEAL ALL**, **BRING ALL TO ME**.
+- **Cooldowns:** teleport 0.5 s, bring/heal/drop/prop 0.8 s, revive 0.6 s, Joker 2 s, launch 2 s, bonk 1.25 s, revive/heal all 1 s, bring all 1.5 s. Added after six rapid LAUNCH clicks in 3 s crashed the game (`crash_2026_12_29_03_54_47`); launch height lowered to +280 cm.
+- **Runtime/wiring:** `Players.tick()` every 300 ms in `main.lua` (verifies revive requests, runs auto toggles; cheap no-op when OFF and nothing pending); `Players.resetAll()` called from RESET ALL CHEATS (auto toggles OFF, cooldowns cleared). `VERSION = '0.5.11'`; startup log `14 tabs, ..., players, teleport, ...`.
+- **Menu/UI:** 14-tab bar (font 10 at 980 px); PLAYERS tab = left player list + TEAM controls, right selected-player info + 10 action buttons; no extra friends-only warning (the existing single SETTINGS/ABOUT note remains).
+- **Docs/site:** README (14 tabs, PLAYERS row), `docs/REFERENCE.md` PLAYERS section (RPC table, limits, live results), AGENTS/DEVELOPING/TESTING, `docs/index.html` tab list + footer v0.5.11. `release/README-FIRST.txt` updated to v0.5.11.
+
+### Verified live (v0.5.11 dev build, co-op as GUEST in friends' missions, 2026-12-29 03:52–04:06 local)
+
+- **Lua syntax:** all 18 `OutlawMenu/Scripts/*.lua` + `tools/DevTest.lua` pass `tools/check_lua.py`.
+- **Startup:** `Outlaw Menu v0.5.11 loaded: 14 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.`; no module load errors.
+- **Player list:** 2–3 players with real names (`41`, `In the middle of smt`, `Clover`, `NinjaJson`, `Vant_vortex`), hp/distance updates; `GetPlayerName()` and `GetPawn()` both work (`PlayerArray` count 2–3).
+- **Actions live (as guest):** BRING (target moved 140 cm in front), LAUNCH (target Z +340→1555 in the spam test; +280 after change), TELEPORT TO PLAYER (distance 48780 → 208 cm), DROP GOLD (3 pickups; `BP_Pickable_Gold_C` live), DROP SOULS (`BP_Pickable_Soul_C` live), SPAWN PROP (Chair live), SPAWN JOKER ("ACID MASTERY" at host), BONK (host 130 → 114.7), HEAL (+20/+76), AUTO HEAL (bonk to 120 → auto-heal → 130/130, `heals=2`), AUTO REVIVE (host downed → attempt → confirmed alive in 0.3 s, `revives=1`).
+- **Co-op roles:** tested as guest only (`isHost=false`; host-side PLAYERS use not separately live-tested). `F_RevivePlayer` on the target PS logs `No owning connection for actor ... will not be processed`; own-PS call works.
+- **Known issue / crash:** rapid LAUNCH spam crashed the game at 03:54:47; cooldowns + lower launch height added afterwards (verified in next session: actions rate-limited; no crash during heal/auto-revive/bonk tests).
+- **Cleanup:** live `OutlawMenu` folder replaced with the clean v0.5.11 scripts (18 scripts, no `DevTest.lua`, `test-command.txt` or `config.txt`; previous clean v0.5.7 backed up at `%TEMP%\ffw-mod-live-clean-v057-0346`); saves backed up to `%TEMP%\ffw-save-pre-v0511b` and left as played (not restored); the user's running game was left open.
+
 ## Website — 2026-12-29
 
 Simplified the GitHub Pages site (`docs/`) for fast loads. Docs-only change; mod source stays v0.5.10.

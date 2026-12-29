@@ -1,12 +1,12 @@
 # Outlaw Menu
 
-An in-game **13-tab mod menu** for **Far Far West 0.4.0.2** — resources, progress, Jokers, combat cheats, aim & ESP, movement, world, missions, props, teleport and settings in one clean window. Free, open source, MIT.
+An in-game **14-tab mod menu** for **Far Far West 0.4.0.2** — resources, progress, Jokers, combat cheats, aim & ESP, movement, world, missions, a co-op player list with player actions, props, teleport and settings in one clean window. Free, open source, MIT.
 
 ![Outlaw Menu](docs/site-img/tab-resources.webp)
 
 **Website:** [jlaiii.github.io/far-far-west-outlaw-menu](https://jlaiii.github.io/far-far-west-outlaw-menu/) · **Download:** [GitHub Releases](https://github.com/jlaiii/far-far-west-outlaw-menu/releases) · [Nexus Mods](https://www.nexusmods.com/farfarwest/mods/153)
 
-- **Version:** 0.5.10 (GitHub Release + source on GitHub)
+- **Version:** 0.5.11 (GitHub Release + source on GitHub)
 - **Game:** Far Far West 0.4.0.2 — CL 5353, Steam build 27610343 (UE 5.8.4)
 - **Type:** UE4SS Lua mod (loader: UE4SS v3.0.1-1183 with the 0.4.0.2 signatures)
 - **Made with AI:** fully built with **DeepSeek** (DeepSeek Harness, DeepSeek V4.1-Flash) and the **OMP** coding agent — a test and fun project.
@@ -24,6 +24,7 @@ An in-game **13-tab mod menu** for **Far Far West 0.4.0.2** — resources, progr
 | **CHARACTER** | Third Person & distance, FOV, Damage multiplier, Player Size, Giant Heads, Rainbow Trail. |
 | **WORLD** | Time of day, weather, Restore Sky, Reveal Map, Storm Event, 14-prop spawner. |
 | **MISSION** | Finish Objective, Call Extraction, Spawn Boss/Modifier, End Mission, Uranium, Disturbance, Return to Saloon, and the **Mission Item Drop Loop** (Gold / Souls / Uranium pickups). |
+| **PLAYERS** | Co-op session list (names, health, distance). Select a friend: Teleport to Player, Bring to Me, Heal to Full, Revive, Drop Gold, Drop Souls, Drop Selected Joker, Spawn Prop, Launch (prank), Bonk -10 HP (prank). Team controls: **Auto Revive**, **Auto Heal**, Revive All, Heal All, Bring All to Me. |
 | **PROPS** | 14-prop spawner with quick spawn and Clear. |
 | **TELEPORT** | Teleport to look (default J, rebindable), objective, and boss with safe landing. |
 | **SETTINGS** | Rebind Noclip / Combat Noclip keys, menu keys, Reset All Cheats. |
@@ -56,6 +57,7 @@ Manual install and dev setup: [docs/TESTING.md](docs/TESTING.md).
 - **Use it online only with friends, in your own or friends' lobbies** — not in random matchmade lobbies. The game can remove guests that use cheats in strangers' lobbies (the old drop-loop report ended with the kick *"The ban hammer has spoken!"*).
 - The menu shows one small note in **SETTINGS → CLIENT-SIDE / CO-OP**: *"In online games, use it only with friends in their lobby."* Nothing else is nagged.
 - As a guest, God Mode still tops up your health locally and its Self Revive safety net revives you if the host lands a lethal hit; in your own hosted session it blocks damage as usual.
+- **PLAYERS tab (v0.5.11):** lists everyone in the session and lets you act on a selected friend. Player actions and team toggles go through your own `BP_PlayerState_C` Server RPCs, so the session host processes them and all players see the result — verified live as a guest (bring/launch a host, heal, revive, auto-revive, auto-heal, bonk, gold/souls/Joker pickups, prop). Presses are rate-limited so rapid clicking cannot flood the host. Auto Revive revives any downed friend within ~0.3 s while ON; Auto Heal tops damaged friends up every 2 s.
 
 ## Screenshots
 
@@ -65,7 +67,7 @@ More screenshots: [website gallery](https://jlaiii.github.io/far-far-west-outlaw
 
 ## Docs
 
-- **[docs/REFERENCE.md](docs/REFERENCE.md)** — full feature details, how each feature works, limitations, troubleshooting and save safety.
+- **[docs/REFERENCE.md](docs/REFERENCE.md)** — full feature details (including the PLAYERS tab and its Server RPCs), how each feature works, limitations, troubleshooting and save safety.
 - **[docs/TESTING.md](docs/TESTING.md)** — dev install, driving the game with `tools/DevTest.lua`, reading logs, cleanup.
 - **[docs/DEVELOPING.md](docs/DEVELOPING.md)** — architecture, module contract, adding a feature.
 - **[AGENTS.md](AGENTS.md)** — entry point for AI coding agents working on this repo.

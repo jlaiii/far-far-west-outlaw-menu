@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Client-side cheats for offline play and co-op with friends (host or guest).
 -- Use online only with friends in their lobby. See README.md for details.
-local VERSION = '0.5.10'
+local VERSION = '0.5.11'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -32,6 +32,7 @@ local TAB_ORDER = {
     { id = 'character', label = 'CHARACTER' },
     { id = 'world', label = 'WORLD' },
     { id = 'mission', label = 'MISSION' },
+    { id = 'players', label = 'PLAYERS' },
     { id = 'props', label = 'PROPS' },
     { id = 'teleport', label = 'TELEPORT' },
     { id = 'settings', label = 'SETTINGS' },
@@ -124,6 +125,7 @@ local function start()
     local CheatMenu = loadOptional('CheatMenu')
     local SelfRevive = loadOptional('SelfRevive')
     local DropLoop = loadOptional('DropLoop')
+    local Players = loadOptional('Players')
 
     local lastErrorKey, lastErrorText, lastErrorTime = nil, nil, 0
     local function reportError(key, err)
@@ -146,11 +148,15 @@ local function start()
     S.CheatMenu = CheatMenu
     S.SelfRevive = SelfRevive
     S.DropLoop = DropLoop
+    S.Players = Players
     if Teleport ~= nil and type(Teleport.attachNoclip) == 'function' then
         pcall(Teleport.attachNoclip, Noclip)
     end
     if SelfRevive ~= nil and type(SelfRevive.attachCheats) == 'function' then
         pcall(SelfRevive.attachCheats, Cheats)
+    end
+    if Players ~= nil and type(Players.attach) == 'function' then
+        pcall(Players.attach, { Teleport = Teleport, Jokers = Jokers, World = World })
     end
     S.moduleLoadErrors = moduleLoadErrors
     S.activeTab = S.activeTab or 'resources'
@@ -296,6 +302,7 @@ local function start()
         local cheatMenu, cheatMenuReason = stateWithReason(S.CheatMenu, 'Built-in cheats', 'Mission controls are not available right now.')
         local selfRevive, selfReviveReason = stateWithReason(S.SelfRevive, 'Self Revive', 'Self Revive is not available right now.')
         local dropLoop, dropLoopReason = stateWithReason(S.DropLoop, 'Item drops', 'Item drops are not available right now.')
+        local players, playersReason = stateWithReason(S.Players, 'Players', 'Players are not available right now.')
         local combatNoclip = Noclip.isCombatActive()
         local combatNoclipAvailable, combatNoclipReason = true, ''
         if not combatNoclip then
@@ -340,6 +347,8 @@ local function start()
             selfReviveReason = selfReviveReason,
             dropLoop = dropLoop,
             dropLoopReason = dropLoopReason,
+            players = players,
+            playersReason = playersReason,
         }
     end
 
@@ -434,7 +443,8 @@ local function start()
         if not activeKnown then activeTab = 'resources' end
         local tabGap = 4
         local tabW = math.floor((w - 24 - tabGap * (#TAB_ORDER - 1)) / #TAB_ORDER)
-        local tabFont = #TAB_ORDER > 10 and (w >= 900 and 11 or 10)
+        local tabFont = #TAB_ORDER > 13 and (w >= 900 and 10 or 9)
+            or (#TAB_ORDER > 10 and (w >= 900 and 11 or 10))
             or (#TAB_ORDER > 9 and 11 or (#TAB_ORDER > 7 and 12 or 13))
         for index, tab in ipairs(TAB_ORDER) do
             std('tab-' .. tab.id, tab.label, 12 + (index - 1) * (tabW + tabGap), 62, tabW, 30,
@@ -1222,6 +1232,140 @@ local function start()
             text('Spawns real Gold / Souls / Uranium pickups on the ground at your feet; the game collects them when you walk over them. Nothing is added straight to your totals. Mission only; select one item or all three.',
                 cx + 14, 600, cw - 28, 11, '#BCB1A3', { wrap = true, height = 30 })
 
+        elseif activeTab == 'players' then
+            -- PLAYERS: co-op session player list + player-targeted actions (Players module).
+            local pl = m.players
+            local plAvail = pl ~= nil and pl.available ~= false
+            local list = (pl and type(pl.players) == 'table') and pl.players or {}
+            local selected = pl and pl.selected or nil
+            local leftW = 300
+            local gap = 14
+            local rx = cx + leftW + gap
+            local rightW = cw - leftW - gap
+            local panelH = 520
+            local innerL = leftW - 28
+            local innerR = rightW - 28
+            panel(cx, 100, leftW, panelH)
+            text('PLAYERS', cx + 14, 108, 120, 15, '#E2B969')
+            text(plAvail and (string.format('%d in session', pl.count or #list)) or 'Session not ready',
+                cx + 136, 112, innerL - 122, 11, '#BCB1A3')
+            if not plAvail then
+                text((pl and pl.reason) or (m.playersReason or 'Players are not available right now.'),
+                    cx + 14, 146, innerL, 12, '#F28B82', { wrap = true, height = 44 })
+            else
+                if #list == 0 then
+                    text('No players found yet.', cx + 14, 146, innerL, 12, '#BCB1A3')
+                end
+                local maxRows = 4
+                for index = 1, math.min(#list, maxRows) do
+                    local p = list[index]
+                    local caption = tostring(p.name or ('Player ' .. index))
+                    if p.isLocal then caption = caption .. ' (you)' end
+                    if p.isHost then caption = caption .. ' [HOST]' end
+                    local active = selected ~= nil and selected.key == p.key
+                    std('player-row-' .. index, caption, cx + 14, 148 + (index - 1) * 46, innerL, 40,
+                        'playerSelect', p.key, true, active, 11,
+                        active and '#B48B49' or '#352C31')
+                end
+                if #list > maxRows then
+                    text('+' .. tostring(#list - maxRows) .. ' more players', cx + 14, 148 + maxRows * 46,
+                        innerL, 11, '#BCB1A3')
+                end
+                text((pl.isHost and 'You are the HOST (server).' or 'You are a GUEST (client).')
+                    .. (pl.hasOtherPlayers and '' or ' No other players in this session yet.'),
+                    cx + 14, 336, innerL, 11, pl.isHost and '#7BC47F' or '#E2B969', { wrap = true, height = 30 })
+                text('Actions go through your PlayerState Server RPCs - the host processes them and every player sees the result.',
+                    cx + 14, 364, innerL, 11, '#BCB1A3', { wrap = true, height = 44 })
+                text('TEAM', cx + 14, 412, 80, 13, '#E2B969')
+                local teamBtnW = math.floor((innerL - 8) / 2)
+                local autoReviveOn = pl.autoRevive == true
+                local autoHealOn = pl.autoHeal == true
+                std('team-auto-revive', 'AUTO REVIVE: ' .. (autoReviveOn and 'ON' or 'OFF'),
+                    cx + 14, 436, teamBtnW, 36, 'playerTeam', 'autoRevive', true, autoReviveOn, 11,
+                    autoReviveOn and '#B48B49' or '#44363B')
+                std('team-auto-heal', 'AUTO HEAL: ' .. (autoHealOn and 'ON' or 'OFF'),
+                    cx + 14 + teamBtnW + 8, 436, teamBtnW, 36, 'playerTeam', 'autoHeal', true, autoHealOn, 11,
+                    autoHealOn and '#B48B49' or '#44363B')
+                std('team-revive-all', 'REVIVE ALL', cx + 14, 478, teamBtnW, 36, 'playerTeam', 'reviveAll',
+                    pl.hasOtherPlayers == true, false, 11, '#44363B')
+                std('team-heal-all', 'HEAL ALL', cx + 14 + teamBtnW + 8, 478, teamBtnW, 36, 'playerTeam', 'healAll',
+                    pl.hasOtherPlayers == true, false, 11, '#44363B')
+                std('team-bring-all', 'BRING ALL TO ME', cx + 14, 520, innerL, 36, 'playerTeam', 'bringAll',
+                    pl.hasOtherPlayers == true, false, 11, '#44363B')
+                text(string.format('Auto-revive %s  Auto-heal %s  Revives %d  Heals %d',
+                    autoReviveOn and 'ON' or 'OFF', autoHealOn and 'ON' or 'OFF',
+                    tonumber(pl.revives) or 0, tonumber(pl.heals) or 0),
+                    cx + 14, 564, innerL, 11, '#BCB1A3')
+            end
+
+            panel(rx, 100, rightW, panelH)
+            text('SELECTED PLAYER', rx + 14, 108, 180, 15, '#E2B969')
+            if not plAvail or selected == nil then
+                text(plAvail and 'Select a player on the left.' or ((pl and pl.reason) or 'Players are not available right now.'),
+                    rx + 14, 150, innerR, 13, '#BCB1A3', { wrap = true, height = 44 })
+            else
+                text(string.format('%s%s%s', tostring(selected.name or 'Player'), selected.isLocal and ' (you)' or '',
+                    selected.isHost and ' - HOST' or ''), rx + 14, 134, innerR, 18, '#F4E7CA')
+                local statusLabels = { alive = 'Alive', lobby = 'In saloon', down = 'DOWN - ghost',
+                    none = 'No pawn yet', other = 'Unknown' }
+                local statusColor = selected.status == 'down' and '#F28B82'
+                    or ((selected.status == 'alive' or selected.status == 'lobby') and '#7BC47F' or '#E2B969')
+                local healthText = '-'
+                if selected.health and selected.maxHealth then
+                    healthText = string.format('%.0f / %.0f', selected.health, selected.maxHealth)
+                end
+                local shieldText = ''
+                if selected.shield and selected.maxShield and selected.maxShield > 0 then
+                    shieldText = string.format('  Shield: %.0f / %.0f', selected.shield, selected.maxShield)
+                end
+                local distText = selected.distance and string.format('%.0f m', selected.distance / 100) or '-'
+                text('Status: ' .. (statusLabels[selected.status] or tostring(selected.status or '-')),
+                    rx + 14, 170, math.floor(innerR / 2) - 10, 12, statusColor)
+                text('Distance: ' .. distText, rx + 14 + math.floor(innerR / 2), 170,
+                    math.floor(innerR / 2) - 10, 12, '#BCB1A3')
+                text('Health: ' .. healthText .. shieldText, rx + 14, 192, innerR, 12, '#BCB1A3')
+                text('Your role: ' .. (pl.isHost and 'HOST (server)' or 'GUEST (client)'), rx + 14, 214, innerR, 11,
+                    pl.isHost and '#7BC47F' or '#E2B969')
+
+                local notSelf = selected.isLocal ~= true
+                local hasPawn = selected.hasPawn == true
+                local canMove = notSelf and hasPawn
+                local canHeal = notSelf and hasPawn and selected.status ~= 'down'
+                    and (selected.health == nil or selected.maxHealth == nil or selected.health < selected.maxHealth)
+                local canRevive = notSelf and selected.revivable == true
+                local canGift = notSelf and hasPawn
+                local jstate = m.jokers
+                local canJoker = canGift and jstate ~= nil and jstate.available ~= false
+                    and type(jstate.selected) == 'table' and type(jstate.selected.rarity) == 'number'
+                local colW = math.floor((innerR - 10) / 2)
+                local ry = 244
+                local function playerButton(id, caption, col, row, actionId, enabled, color)
+                    std('player-' .. id, caption, rx + 14 + col * (colW + 10), ry + row * 48, colW, 40,
+                        'playerAction', { id = actionId, key = selected.key }, enabled == true, false, 12,
+                        color or '#44363B')
+                end
+                playerButton('teleport', 'TELEPORT TO PLAYER', 0, 0, 'teleport', canMove, '#44363B')
+                playerButton('bring', 'BRING PLAYER TO ME', 1, 0, 'bring', canMove, '#44363B')
+                playerButton('heal', 'HEAL TO FULL', 0, 1, 'heal', canHeal, '#44363B')
+                playerButton('revive', 'REVIVE PLAYER', 1, 1, 'revive', canRevive,
+                    canRevive and '#B48B49' or '#44363B')
+                playerButton('gold', 'DROP GOLD AT PLAYER', 0, 2, 'dropGold', canGift, '#44363B')
+                playerButton('souls', 'DROP SOULS AT PLAYER', 1, 2, 'dropSouls', canGift, '#44363B')
+                playerButton('joker', 'DROP SELECTED JOKER', 0, 3, 'spawnJoker', canJoker, '#44363B')
+                playerButton('prop', 'SPAWN PROP ON PLAYER', 1, 3, 'spawnProp', canGift, '#44363B')
+                playerButton('launch', 'LAUNCH PLAYER UP (PRANK)', 0, 4, 'launch', canMove, '#5A3C2F')
+                playerButton('bonk', 'BONK (PRANK -10 HP)', 1, 4, 'bonk', canMove, '#5A3C2F')
+                local hint = ''
+                if selected.isLocal then
+                    hint = 'Select a friend to unlock the player actions.'
+                elseif not hasPawn then
+                    hint = tostring(selected.name) .. ' has no active character right now.'
+                end
+                text(hint, rx + 14, 492, innerR, 11, '#E2B969', { wrap = true, height = 18 })
+                text('TELEPORT TO PLAYER puts you next to them. BRING, HEAL, REVIVE, DROP, JOKER, PROP, LAUNCH and BONK send requests through your PlayerState Server RPCs - the host processes them and every player sees the result. Presses are rate-limited so rapid clicks cannot flood the host.',
+                    rx + 14, 518, innerR, 11, '#BCB1A3', { wrap = true, height = 56 })
+            end
+
         elseif activeTab == 'props' then
             -- PROPS: spawn game prop actors in front of the player (World module).
             local world = m.world
@@ -1396,9 +1540,9 @@ local function start()
 
             panel(lx, 100, colW, 248)
             text('OUTLAW MENU', lx + 14, 112, inner, 24, '#E2B969')
-            text('An all-in-one 13-tab mod menu for Far Far West 0.4.0.2.', lx + 14, 150, inner, 13, '#F4E7CA',
+            text('An all-in-one 14-tab mod menu for Far Far West 0.4.0.2.', lx + 14, 150, inner, 13, '#F4E7CA',
                 { wrap = true, height = 22 })
-            text('Resources, progress, jokers, combat cheats, aim & ESP, movement, character, world, mission controls, props, teleport and settings - in one clean in-game menu.',
+            text('Resources, progress, jokers, combat cheats, aim & ESP, movement, character, world, mission controls, players, props, teleport and settings - in one clean in-game menu.',
                 lx + 14, 180, inner, 12, '#BCB1A3', { wrap = true, height = 64 })
             text('A free fan project, made for fun and to test what AI can build.',
                 lx + 14, 264, inner, 12, '#BCB1A3', { wrap = true, height = 40 })
@@ -1431,7 +1575,7 @@ local function start()
                 { wrap = true, height = 20 })
             text('Website: GitHub Pages - screenshots, features and install notes.', rx + 14, 360, inner, 12, '#BCB1A3',
                 { wrap = true, height = 20 })
-            text('13 tabs, version-free header, mouse + keyboard controls.', rx + 14, 384, inner, 12, '#BCB1A3',
+            text('14 tabs, version-free header, mouse + keyboard controls.', rx + 14, 384, inner, 12, '#BCB1A3',
                 { wrap = true, height = 20 })
             text('Latest packaged release: see GitHub releases / Nexus Mods.', rx + 14, 408, inner, 12, '#8F8595',
                 { wrap = true, height = 20 })
@@ -1711,6 +1855,26 @@ local function start()
             setResult(ok, message)
             return
         end
+        if action == 'playerSelect' then
+            local ok, message = moduleCall(S.Players, 'Players', 'select', tostring(value or ''))
+            setResult(ok, message)
+            return
+        end
+        if action == 'playerAction' then
+            local spec = type(value) == 'table' and value or {}
+            if spec.id == nil then
+                setResult(false, 'Invalid player action.')
+                return
+            end
+            local ok, message = moduleCall(S.Players, 'Players', 'perform', tostring(spec.id), spec.key)
+            setResult(ok, message)
+            return
+        end
+        if action == 'playerTeam' then
+            local ok, message = moduleCall(S.Players, 'Players', 'team', tostring(value or ''))
+            setResult(ok, message)
+            return
+        end
         if action == 'dropLoopToggle' then
             local ok, message = moduleCall(S.DropLoop, 'Item drops', 'toggleLoop')
             setResult(ok, message)
@@ -1785,6 +1949,9 @@ local function start()
                 end
                 if S.DropLoop ~= nil and type(S.DropLoop.resetAll) == 'function' then
                     pcall(S.DropLoop.resetAll)
+                end
+                if S.Players ~= nil and type(S.Players.resetAll) == 'function' then
+                    pcall(S.Players.resetAll)
                 end
             end
             setResult(ok, message)
@@ -2406,6 +2573,15 @@ local function start()
         local ok, err = pcall(drops.tick)
         if not ok then reportError('drop-loop', err) end
     end)
+    -- Co-op players tab: verifies revive requests and runs the AUTO REVIVE /
+    -- AUTO HEAL team toggles (cheap when both are OFF and nothing is pending).
+    LoopInGameThreadWithDelay(300, function()
+        if not S.enabled then return end
+        local players = S.Players
+        if players == nil or type(players.tick) ~= 'function' then return end
+        local ok, err = pcall(players.tick)
+        if not ok then reportError('players-tick', err) end
+    end)
     LoopInGameThreadWithDelay(100, function()
         if not S.enabled then
             hideEspOverlay()
@@ -2439,7 +2615,7 @@ local function start()
     end
 
     log(MOD_NAME .. ' v' .. VERSION .. ' loaded. Insert or F8 opens the menu.')
-    log(MOD_NAME .. ' v' .. VERSION .. ' loaded: 13 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.')
+    log(MOD_NAME .. ' v' .. VERSION .. ' loaded: 14 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.')
 end
 
 local ok, err = xpcall(start, traceback)

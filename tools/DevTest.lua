@@ -4219,6 +4219,114 @@ local function v06MultiCommand(script)
     end
 end
 
+--##############################################################################
+-- v0.5.11 live probe helpers: co-op player list and player-targeted actions
+--##############################################################################
+
+local function playersName(object)
+    if not U.valid(object) then return 'nil' end
+    local ok, name = pcall(function() return object:GetFullName() end)
+    return ok and U.text(name) or '?'
+end
+
+local function playersCommand()
+    if S.Players == nil or type(S.Players.state) ~= 'function' then
+        S.log('DIAG players S.Players unavailable')
+        return
+    end
+    local ok, st = pcall(S.Players.state)
+    if not ok or type(st) ~= 'table' then
+        S.log('DIAG players state error: ' .. tostring(st))
+        return
+    end
+    S.log(string.format('DIAG players available=%s reason=%s count=%s others=%s isHost=%s local=%s selected=%s autoRevive=%s autoHeal=%s revives=%s heals=%s pending=%s',
+        tostring(st.available), tostring(st.reason), tostring(st.count), tostring(st.others),
+        tostring(st.isHost), tostring(st.localName), tostring(st.selectedName),
+        tostring(st.autoRevive), tostring(st.autoHeal), tostring(st.revives), tostring(st.heals),
+        tostring(st.pending)))
+    local parts = {}
+    for index, player in ipairs(st.players or {}) do
+        parts[#parts + 1] = string.format('#%d[%s key=%s%s%s status=%s hp=%s/%s sh=%s/%s dist=%s revivable=%s]',
+            index, tostring(player.name), tostring(player.key), player.isLocal and ' LOCAL' or '',
+            player.isHost and ' HOST' or '', tostring(player.status), tostring(player.health),
+            tostring(player.maxHealth), tostring(player.shield), tostring(player.maxShield),
+            player.distance and string.format('%.0f', player.distance) or '?', tostring(player.revivable))
+    end
+    S.log('DIAG players list: ' .. table.concat(parts, ' | '))
+end
+
+local function playersProbeCommand()
+    S.log('DIAG playersprobe start')
+    local controller = S.Noclip and type(S.Noclip.state) == 'function'
+        and (S.Noclip.state().controller) or nil
+    local localPS = U.field(controller, 'PlayerState')
+    local localPawn = U.field(controller, 'Pawn')
+    S.log('DIAG playersprobe local ctrl=' .. playersName(controller) .. ' localPS=' .. playersName(localPS)
+        .. ' localPawn=' .. playersName(localPawn))
+    local gs = FindFirstOf('BP_GameState_C')
+    if U.valid(gs) then
+        local arr = U.field(gs, 'PlayerArray')
+        S.log('DIAG playersprobe PlayerArray type=' .. type(arr) .. ' value=' .. tostring(arr))
+        local count = 0
+        if arr ~= nil then
+            pcall(function()
+                U.each(arr, function(ps)
+                    count = count + 1
+                    local full = playersName(ps)
+                    local okN, nameValue = pcall(function() return ps:GetPlayerName() end)
+                    local okP, pawnValue = pcall(function() return ps:GetPawn() end)
+                    local shield = U.field(ps, 'AC_PlayerState_Shield')
+                    S.log(string.format('DIAG playersprobe PS#%d full=%s nameOk=%s nameType=%s name=%s pawnOk=%s pawn=%s isHost=%s heal=%s/%s shield=%s/%s',
+                        count, full, tostring(okN), type(nameValue), tostring(U.text(nameValue)),
+                        tostring(okP), playersName(pawnValue), tostring(U.field(ps, 'isHost')),
+                        tostring(U.field(ps, 'playerHeal')), tostring(U.field(ps, 'playerMaxHeal')),
+                        tostring(U.field(shield, 'shieldPoints')), tostring(U.field(shield, 'shieldPointsMax'))))
+                end)
+            end)
+        end
+        S.log('DIAG playersprobe PlayerArray count=' .. count)
+    else
+        S.log('DIAG playersprobe GameState invalid')
+    end
+    for _, short in ipairs({ 'BP_PlayerState_C', 'BP_Player_C', 'BP_Player_Lobby_C', 'BP_PlayerGhost_C',
+        'BP_PlayerController_C' }) do
+        local list = FindAllOf(short) or {}
+        local live = 0
+        for _, object in ipairs(list) do
+            if U.valid(object) then
+                local full = playersName(object)
+                if not full:find('Default__', 1, true) then
+                    live = live + 1
+                    if short == 'BP_PlayerState_C' then
+                        local okN, nameValue = pcall(function() return object:GetPlayerName() end)
+                        local okP, pawnValue = pcall(function() return object:GetPawn() end)
+                        S.log(string.format('DIAG playersprobe %s#%d full=%s nameOk=%s name=%s pawnOk=%s pawn=%s isHost=%s',
+                            short, live, full, tostring(okN), tostring(okN and U.text(nameValue) or nameValue),
+                            tostring(okP), playersName(pawnValue), tostring(U.field(object, 'isHost'))))
+                    elseif short == 'BP_PlayerController_C' then
+                        local okL, isLocal = pcall(function() return object:IsLocalPlayerController() end)
+                        S.log('DIAG playersprobe ctrl#' .. live .. ' full=' .. full .. ' isLocal=' .. tostring(isLocal)
+                            .. ' ps=' .. playersName(U.field(object, 'PlayerState'))
+                            .. ' pawn=' .. playersName(U.field(object, 'Pawn')))
+                    else
+                        local ps1 = U.field(object, 'localPlayerState') or U.field(object, 'PlayerState')
+                            or U.field(object, 'playerState')
+                        local okG, getPS = pcall(function() return object:GetPlayerState() end)
+                        local okL, loc = pcall(function() return object:K2_GetActorLocation() end)
+                        S.log(string.format('DIAG playersprobe %s#%d full=%s localPS=%s getPS=%s loc=%s',
+                            short, live, full, playersName(ps1), okG and playersName(getPS) or 'err',
+                            (okL and type(loc) == 'table')
+                                and string.format('(%.0f,%.0f,%.0f)', tonumber(loc.X) or 0, tonumber(loc.Y) or 0,
+                                    tonumber(loc.Z) or 0) or '?'))
+                    end
+                end
+            end
+        end
+        S.log('DIAG playersprobe live ' .. short .. '=' .. live)
+    end
+    playersCommand()
+end
+
 local function runCommand(command)
     if command == nil or command == '' then return end
     S.log('DevTest command: ' .. command)
@@ -4686,6 +4794,21 @@ local function runCommand(command)
     elseif command:match('^v06td:(.+)$') then v06SetTD(tonumber(command:match('^v06td:(.+)$')) or 1.0)
     elseif command:match('^v06multi:(.+)$') then v06MultiCommand(command:match('^v06multi:(.+)$'))
     elseif command == 'v04keys' then v04KeysCommand()
+    elseif command == 'players' then
+        playersCommand()
+    elseif command == 'playersprobe' then
+        playersProbeCommand()
+    elseif command:match('^playersel:(.+)$') then
+        runAfterAction('playersel', 'playerSelect', command:match('^playersel:(.+)$'))
+    elseif command:match('^playeract:([%w]+):(.*)$') then
+        local id, key = command:match('^playeract:([%w]+):(.*)$')
+        runAfterAction('playeract ' .. tostring(id), 'playerAction', { id = id, key = key ~= '' and key or nil })
+    elseif command:match('^playeract:([%w]+)$') then
+        local id = command:match('^playeract:([%w]+)$')
+        runAfterAction('playeract ' .. tostring(id), 'playerAction', { id = id })
+    elseif command:match('^playerteam:([%w]+)$') then
+        local id = command:match('^playerteam:([%w]+)$')
+        runAfterAction('playerteam ' .. tostring(id), 'playerTeam', id)
     elseif command == 'speed' then
         local current = S.Noclip.state()
         if current.freecam then

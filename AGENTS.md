@@ -1,6 +1,6 @@
 # AGENTS.md — Outlaw Menu (Far Far West)
 
-Outlaw Menu is an in-game 13-tab mod menu for **Far Far West 0.4.0.2**
+Outlaw Menu is an in-game 14-tab mod menu for **Far Far West 0.4.0.2**
 (Steam build 27610343, Unreal Engine 5.8.4). It is a **UE4SS Lua mod**:
 plain Lua scripts in `OutlawMenu/Scripts/` (no build step, MIT licensed).
 
@@ -11,8 +11,9 @@ debug, extend or fork the mod. Read it first, then the docs it links to.
 
 | Path | What it is |
 | --- | --- |
-| `OutlawMenu/Scripts/main.lua` | Entry point: menu shell, 13 tabs (draw commands), click routing, actions, hotkeys, runtime loops, startup. |
-| `OutlawMenu/Scripts/DropLoop.lua` | Newest feature module (v0.5.7 Mission Item Drop Loop). **Best template for a new module.** |
+| `OutlawMenu/Scripts/main.lua` | Entry point: menu shell, 14 tabs (draw commands), click routing, actions, hotkeys, runtime loops, startup. |
+| `OutlawMenu/Scripts/DropLoop.lua` | Mission Item Drop Loop (v0.5.7). Good template for a mission-only module. |
+| `OutlawMenu/Scripts/Players.lua` | PLAYERS tab (v0.5.11): co-op session player list (names via `PlayerState:GetPlayerName`, health, distance) + player-targeted Server RPC actions (teleport to/bring/heal/revive/drop/Joker/prop/launch/bonk) and team toggles (AUTO REVIVE, AUTO HEAL, Revive All, Heal All, Bring All). Rate-limited. |
 | `OutlawMenu/Scripts/Cheats.lua` | COMBAT toggles/actions, movement/character values, fast re-apply tick, reset-all. |
 | `OutlawMenu/Scripts/Noclip.lua` | Free-camera Noclip and Combat Noclip (frame-synced camera-look flight). |
 | `OutlawMenu/Scripts/Aimbot.lua` | Aim assist, All Crits, Ricochet Auto-Aim, Bow Homing probe, ESP. |
@@ -73,11 +74,17 @@ debug, extend or fork the mod. Read it first, then the docs it links to.
    `CHANGELOG.md`, `README.md` and a `TEST-EVIDENCE.md` section. The menu
    itself shows only the tested game build (`FAR FAR WEST 0.4.0.2`), not the
    mod version, so tab screenshots stay valid across releases.
-9. **Co-op with friends (host or guest) is supported (v0.5.10).** God Mode
+9. **Co-op with friends (host or guest) is supported (v0.5.10+).** God Mode
    and Drop Loop are no longer gated on `isHost`; the only co-op wording is
    the small friends-only note in SETTINGS/ABOUT. Self Revive is an
    automatic COMBAT toggle and also runs as God Mode's safety revive while
    God Mode is ON (so guests stay alive when the host applies damage).
+   The **PLAYERS** tab (v0.5.11) lists session players and lets you act on a
+   selected friend through Server RPCs on your own PlayerState
+   (`F_SetActorLocRot_Server`, `F_HealPlayer_Server`, `F_RevivePlayer`,
+   `F_DamageActor_Server`, `F_SpawnActor_Server`, `F_SpawnJoker_Server`);
+   live-verified as a guest, including AUTO REVIVE. Keep `Players.tick()` in
+   the 300 ms loop and call `Players.resetAll()` from RESET ALL CHEATS.
 
 ## Fast path: add or debug a feature
 
@@ -107,8 +114,8 @@ debug, extend or fork the mod. Read it first, then the docs it links to.
 - **DevTest:** every command is logged as `[OutlawMenu] DevTest command: <cmd>`
   followed by its result lines (`DIAG ...`, `[DropLoop] ...`, etc.).
 - **State dumps:** `state`, `dropstate`, `espstate`, `rapidstate`,
-  `ammostate`, `combatstate`, `read`, `invdump` show the live state as the
-  mod sees it.
+  `ammostate`, `combatstate`, `players`, `playersprobe`, `read`, `invdump`
+  show the live state as the mod sees it.
 
 ## What this repository does not contain
 

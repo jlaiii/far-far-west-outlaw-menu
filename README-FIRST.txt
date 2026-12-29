@@ -1,5 +1,5 @@
 ====================================================================
- OUTLAW MENU v0.5.10  -  Far Far West
+ OUTLAW MENU v0.5.11  -  Far Far West
  Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
 ====================================================================
 
@@ -26,7 +26,7 @@ to FarFarWest-Win64-Shipping.exe (so dwmapi.dll and ue4ss are there).
 
 WHAT IT IS
 ----------
-A separate in-game tabbed mod menu for Far Far West with 13 organized tabs:
+A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
   - RESOURCES: Gold and Souls presets (10K, 100K, 1M, 999M), plus
     Blueprints, Quest Tokens, XP Tickets, Fishcoins and Jingle Bells
     with +100 / +1K / +100K / MAX buttons.
@@ -78,6 +78,14 @@ A separate in-game tabbed mod menu for Far Far West with 13 organized tabs:
     1/2/5/10), then DROP LOOP: ON. It drops the real in-game pickups on
     the ground around you and the game picks them up (nothing is added
     straight to your totals). Mission only; stops when you leave.
+  - PLAYERS (v0.5.11): co-op session player list (names, health, distance).
+    Select a friend: TELEPORT TO PLAYER, BRING PLAYER TO ME, HEAL TO FULL,
+    REVIVE PLAYER, DROP GOLD, DROP SOULS, DROP SELECTED JOKER, SPAWN PROP ON
+    PLAYER, LAUNCH PLAYER UP (prank), BONK (prank -10 HP). Team controls:
+    AUTO REVIVE toggle, AUTO HEAL toggle, REVIVE ALL, HEAL ALL, BRING ALL TO
+    ME. Actions use Server RPCs on your own PlayerState, so the host processes
+    them and all players see the result (works as host or guest; verified as
+    a guest). Actions are rate-limited so rapid clicks cannot flood the host.
   - PROPS: 14-prop spawner with navigation, quick spawn and clear.
   - TELEPORT: Teleport to Look (default key J, rebindable), Teleport to
     Objective and Teleport to Boss in missions.
@@ -90,7 +98,7 @@ Everything is drawn inside the game. There is no separate desktop app.
 IN GAME
 -------
   Open or close the menu:      Insert  or  F8
-  Change tabs:                 click the 13 tab buttons along the top
+  Change tabs:                 click the 14 tab buttons along the top
   Toggle Noclip directly:      N (default hotkey, works with menu closed)
   Teleport to look directly:   J (default hotkey, rebindable on TELEPORT)
   Free-camera Noclip:          MOVEMENT tab, NOCLIP button; presets
@@ -108,6 +116,10 @@ IN GAME
                                Amount per drop -/+ or 1/2/5/10 presets, then
                                DROP LOOP: ON (mission only; the dropped
                                pickups are collected by the game)
+  Players / co-op actions:     PLAYERS tab: click a friend's name, then pick
+                               an action on the right; AUTO REVIVE / AUTO HEAL
+                               and REVIVE ALL / HEAL ALL / BRING ALL are on the
+                               left panel (run while the menu is closed too)
   Change toggle keys:          SETTINGS tab (Noclip and Combat Noclip
                                toggle) / TELEPORT tab (Teleport key),
                                then press the new key

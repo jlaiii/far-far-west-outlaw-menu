@@ -32,7 +32,7 @@ around `loadModule`; failure is logged and stored in `S.moduleLoadErrors`,
 the module is `nil`):
 
 `Cheats`, `PlayerProgress`, `Jokers`, `Aimbot`, `World`, `Teleport`,
-`CheatMenu`, `SelfRevive`, `DropLoop`
+`CheatMenu`, `SelfRevive`, `DropLoop`, `Players`
 
 Each is assigned to `S.<Name>` so the rest of `main.lua` and DevTest can reach
 it. Every tab that uses an optional module calls `stateWithReason(module,
@@ -46,8 +46,8 @@ player pawn exists. `tools/DevTest.lua` in this repo is that helper.
 **Never include it in a release archive.**
 
 At the end `start()` logs
-`Outlaw Menu v<version> loaded: 13 tabs, cheats, self revive, progress,
-jokers, aimbot, world, mission controls, teleport, combat noclip ready.`
+`Outlaw Menu v<version> loaded: 14 tabs, cheats, self revive, progress,
+jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.`
 
 ## 2. UI pipeline
 
@@ -59,10 +59,10 @@ top of the game and hit-tests itself.
    `S.values` Gold/Souls, `S.message`) into one plain table `m`.
 2. **Layout.** `layout(m, vp)` builds the scene:
    - the shell (panel, title `OUTLAW MENU`, `FAR FAR WEST 0.4.0.2` game build
-     label, 12 tab buttons in `TAB_ORDER`, status/message line), then
+     label, 14 tab buttons in `TAB_ORDER`, status/message line), then
    - a block per `activeTab` (`resources`, `progress`, `jokers`, `combat`,
-     `aimbot`, `movement`, `character`, `world`, `mission`, `props`,
-     `teleport`, `settings`).
+     `aimbot`, `movement`, `character`, `world`, `mission`, `players`, `props`,
+     `teleport`, `settings`, `about`).
    Inside `layout` you have the helpers `panel(x, y, w, h, color)`,
    `bar(...)`, `text(value, x, y, width, size, color, extra)` and
    `button(id, caption, x, y, w, h, action, value, selected, enabled,
@@ -111,6 +111,7 @@ running while the menu is closed.
 | per frame | `LoopInGameThreadAfterFrames(1, updateCombatNoclip)` - Combat Noclip flight moves the character once per rendered frame with `GetWorldDeltaSeconds` |
 | 150 ms | `World.tick`, `Cheats.tick` (slower re-apply/refill checks) |
 | 100 ms | ESP overlay (`updateEspOverlay`) |
+| 300 ms | `Players.tick` (verifies revive requests; runs AUTO REVIVE / AUTO HEAL team toggles; no-op when both OFF and nothing pending) |
 
 A new periodic feature usually takes a 50 ms or 100 ms loop like DropLoop. If
 it must react every frame, prefer `LoopInGameThreadAfterFrames(1, fn)` with a
@@ -126,8 +127,9 @@ are fixed (W/S follow look, A/D strafe, Space/Left Ctrl up/down, R boost).
 
 **Reset.** `handleAction('resetCheats', ...)` calls `Cheats.resetAll`,
 `World.resetAll`, `CheatMenu.resetAll`, `SelfRevive.resetAll` and
-`DropLoop.resetAll`. A new stateful module must add its own `resetAll()` and
-be called from there so RESET ALL CHEATS restores defaults.
+`DropLoop.resetAll` and `Players.resetAll` (auto toggles OFF, cooldowns
+cleared). A new stateful module must add its own `resetAll()` and be called
+from there so RESET ALL CHEATS restores defaults.
 
 ## 4. Module contract
 
@@ -281,9 +283,24 @@ Example: add a small "MyFeature" panel on an existing tab.
   ban hammer has spoken!`). Self Revive stays client-side and automatic;
   God Mode works as a guest via local health top-ups plus the Self Revive
   safety net (`SelfRevive.tick` also runs while God Mode is ON, checked
-  cheaply with `Cheats.isGodModeOn`). `DropLoop.state()` still reports
+  `cheaply with Cheats.isGodModeOn`). `DropLoop.state()` still reports
   `isHost` and `friendsOnly` for diagnostics only — no feature blocks on it.
   Built-in mission controls and Joker spawn are not gated either.
+- **Players tab RPCs (live-verified as a guest, v0.5.11).** All target-player
+  effects use Server RPCs on your **own** PlayerState with the target passed
+  as an argument, so the host processes them and everyone sees the result:
+  `F_SetActorLocRot_Server(TargetPawn, loc, rot)` moves another player (bring,
+  launch); `F_HealPlayer_Server(TargetPS, amount, ownPS, true)` heals another
+  player; `F_RevivePlayer(Ghost)` is itself a Server RPC — call it only on
+  your own PlayerState with the downed ghost; `F_DamageActor_Server(TargetPawn,
+  dmg, ownPawn, BP_DamageType_Melee_C, 0, sourceLoc)` is the "BONK" prank;
+  `F_SpawnActor_Server` / `F_SpawnJoker_Server` spawn pickups/props at the
+  target. Calling a Server RPC on another player's PlayerState/pawn is dropped
+  by the engine (`No owning connection for actor ...`). Rate-limit everything:
+  spamming remote `F_SetActorLocRot_Server` (6 launches in 3 s) crashed the
+  game in the 2026-12-29 live test. Ghost linking on a guest uses the pawn's
+  `localPlayerState`/`PlayerState` field (`BP_PlayerGhost_C.PlayerState` is
+  populated once downed).
 - **Some values are reset by the game every frame.** The camera eases
   `CineCamera.FieldOfView` back toward 110, and time dilation / No Spell
   Cooldown / Infinite Ammo need constant re-application: that is what

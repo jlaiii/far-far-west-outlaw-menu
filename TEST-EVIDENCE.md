@@ -1,3 +1,56 @@
+# Outlaw Menu v0.5.11 — test evidence
+
+**Date:** 29 December 2026  
+**Mod:** Outlaw Menu v0.5.11 (source on GitHub `main`; GitHub Release v0.5.11)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Scope:** new 14th **PLAYERS** tab — co-op player list + player actions (teleport to, bring, heal, revive, drop gold/souls/Joker, spawn prop, launch, bonk) + team controls (Auto Revive, Auto Heal, Revive All, Heal All, Bring All), rate-limited, via Server RPCs on own PlayerState.
+
+## Results summary (v0.5.11)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 18 `OutlawMenu/Scripts/*.lua` + `tools/DevTest.lua` pass `tools/check_lua.py`. |
+| Startup log | **Pass** — `Outlaw Menu v0.5.11 loaded: 14 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.`; no module errors. |
+| Player list (co-op guest) | **Pass** — `playersprobe`/`players` in L_Lobby, L_Map_Canyon, L_Map_FarWest: 2–3 players with names `41`, `In the middle of smt`, `Clover`, `NinjaJson`, `Vant_vortex`; `GetPlayerName()` returns FString userdata -> real name; `GetPawn()` maps PS to `BP_Player_C`/`BP_Player_Lobby_C`; `PlayerArray` count 2–3. |
+| BRING PLAYER TO ME | **Pass (guest)** — `move bring In the middle of smt via F_SetActorLocRot_Server at (-49.5,13275.6,352.7)`; target pawn location later at (-50,13276,745) after LAUNCH; local distance 426 → 140 cm; visible on guest copy. |
+| LAUNCH PLAYER UP | **Pass then issue** — moved host upward (`Z 352.7 → 692.7 → 994.7 → 1272.1 → 1555.0`); six clicks in 3 s crashed the game (`crash_2026_12_29_03_54_47`) -> added 2 s cooldown and lowered to +280 cm. |
+| TELEPORT TO PLAYER | **Pass (guest)** — `[Teleport] teleport player Clover -> (-26604.0,35983.5,2082.6)`; `players` distance 48780 → 208 cm; position stuck afterwards. |
+| DROP GOLD / DROP SOULS | **Pass (guest)** — `[Players] dropped 3 Gold at ...` / `dropped 3 Souls at Clover`; live `BP_Pickable_Gold_C` / `BP_Pickable_Soul_C` actors found in `L_Map_Canyon` via `instinfo`. |
+| SPAWN PROP ON PLAYER | **Pass (guest)** — `[Players] spawned Chair on Clover`; live `BP_PhysicObject_Chair_C` found in the mission. |
+| DROP SELECTED JOKER | **Pass (guest)** — `[Players] spawned joker jokerCdrAcid at Vant_vortex`; message `Dropped "ACID MASTERY" at Vant_vortex.` |
+| BONK (PRANK -10 HP) | **Pass (guest)** — `bonk Vant_vortex -10 hp via F_DamageActor_Server`; host health 130 → 114.67 (first test) and downed after ~13 bonks in the auto-revive test. DamageType `BP_DamageType_Melee_C`. |
+| HEAL TO FULL | **Pass (guest)** — `heal Vant_vortex +20 via F_HealPlayer_Server` (114.67 → 128.08), `heal Vant_vortex +76` (44 → 120.4 → 130 regen). |
+| AUTO HEAL | **Pass (guest)** — `playerteam:autoHeal` ON; bonk 130 → 120; `heal Vant_vortex +10 via F_HealPlayer_Server` / `auto-heal sent to Vant_vortex`; `players` 130.0/130.0, `heals=2`; toggled OFF. |
+| AUTO REVIVE / REVIVE PLAYER | **Pass (guest)** — `playerteam:autoRevive` ON; host downed (`status=down hp=0.0/130.0 revivable=true`) at 04:04:58.79 → `revive attempt Vant_vortex (auto) via ps:ok,ghost:ok` 04:04:58.93 → `revive confirmed Vant_vortex (auto) revives=1` 04:04:59.24 (`status=alive hp=44.0/130.0`). Auto toggled OFF after. Engine warning only for unowned target-PS call (`No owning connection for actor BP_PlayerState_C_...: Function F_RevivePlayer will not be processed`), removed from final code. |
+| HEAL ALL / REVIVE ALL / BRING ALL | **Not separately live-tested** — HEAL ALL returned `No friends need healing right now.` when the host was already at 130/130 (same code path as HEAL which passed); REVIVE ALL uses the same `attemptRevive` as AUTO REVIVE; BRING ALL uses the same `moveActor` as BRING. |
+| Cooldowns/rate limits | **Applied** — every player action has a cooldown (see `Players.lua`); rapid LAUNCH crash fixed by 2 s launch cooldown + +280 cm height; no crash during subsequent heal/auto-revive/bonk tests. |
+| Host-side PLAYERS use | **Not live-tested** — all live co-op tests were as guest (`isHost=false` in `playersprobe`); the same functions are Server RPCs on the local PS and should run locally on the host (offline same path). |
+| Cleanup | **Pass** — live `OutlawMenu` folder replaced with clean v0.5.11 (18 scripts, no `DevTest.lua`, `test-command.txt` or `config.txt`; backup of the previous clean v0.5.7 install at `%TEMP%\ffw-mod-live-clean-v057-0346`); saves backed up to `%TEMP%\ffw-save-pre-v0511b` and left as played (not restored); the user's running game was left open. |
+
+### Key live log lines (2026-12-29 03:52–04:06 local)
+
+```
+03:52:26 [Lua] [OutlawMenu] Outlaw Menu v0.5.11 loaded: 14 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.
+03:54:19 [Lua] [OutlawMenu] [Players] move bring In the middle of smt via F_SetActorLocRot_Server at (-49.5,13275.6,352.7)
+03:54:35 [Lua] [OutlawMenu] [Players] dropped 3 Gold at In the middle of smt
+03:54:42 [Lua] [OutlawMenu] [Teleport] teleport player In the middle of smt -> (375.0, 13210.6, 347.7)
+03:57:58 [Lua] [OutlawMenu] [Players] dropped 3 Gold at Clover
+03:58:58 [Lua] [OutlawMenu] [Players] teleport to Clover ok
+03:59:07 [Lua] [OutlawMenu] [Players] spawned Chair on Clover
+03:59:10 [Lua] [OutlawMenu] [Players] dropped 3 Souls at Clover
+04:03:36 [Lua] [OutlawMenu] [Players] bonk Vant_vortex -10 hp via F_DamageActor_Server
+04:03:40 [Lua] [OutlawMenu] [Players] heal Vant_vortex +20 via F_HealPlayer_Server
+04:03:52 [Lua] [OutlawMenu] [Players] heal Vant_vortex +10 via F_HealPlayer_Server
+04:03:52 [Lua] [OutlawMenu] [Players] auto-heal sent to Vant_vortex
+04:04:58 [Lua] [OutlawMenu] [Players] revive attempt Vant_vortex (auto) via ps:ok,ghost:ok
+04:04:59 [Lua] [OutlawMenu] [Players] revive confirmed Vant_vortex (auto) revives=1
+04:05:11 [Lua] [OutlawMenu] [Players] heal Vant_vortex +76 via F_HealPlayer_Server
+04:05:32 [Lua] [OutlawMenu] [Players] spawned joker jokerCdrAcid at Vant_vortex
+```
+
+---
+
 # Outlaw Menu website simplification — test evidence
 
 **Date:** 29 December 2026  

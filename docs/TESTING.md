@@ -109,7 +109,7 @@ Core / state
 | Command | Effect |
 | --- | --- |
 | `open` / `close` | Show/hide the menu. |
-| `tab:<id>` | Switch tab: `resources`, `progress`, `jokers`, `combat`, `aimbot`, `movement`, `character`, `world`, `mission`, `props`, `teleport`, `settings`, `about`. |
+| `tab:<id>` | Switch tab: `resources`, `progress`, `jokers`, `combat`, `aimbot`, `movement`, `character`, `world`, `mission`, `players`, `props`, `teleport`, `settings`, `about`. |
 | `state` | Dump menu, noclip/combat noclip, cheats, progress, jokers, aimbot, world, teleport, self revive state (large; the main verification tool). |
 | `read` | Log current Gold/Souls. |
 | `invdump` / `invrefresh` | Dump the runtime inventory rows / call the game's inventory-cache and HUD refresh. |
@@ -168,6 +168,25 @@ host. Online, use it only with friends in their lobby (a matchmade guest was
 removed by the game in v0.5.7 with "The ban hammer has spoken!"). Testing real
 co-op needs a second client; everything else can be tested offline.
 
+Players / co-op (v0.5.11)
+
+| Command | Effect |
+| --- | --- |
+| `players` | Dump `Players.state()`: `available`, `count`, `others`, `isHost`, `local`, `selected`, `autoRevive`, `autoHeal`, `revives`, `heals`, `pending`, then each player `[name key LOCAL/HOST status hp/max sh/max dist revivable]`. |
+| `playersprobe` | Raw dump: local controller/PS/pawn, `BP_GameState_C.PlayerArray` entries with `GetPlayerName()`/`GetPawn()`/health/shield/`isHost`, live `BP_PlayerState_C` / `BP_Player_C` / `BP_Player_Lobby_C` / `BP_PlayerGhost_C` / `BP_PlayerController_C` instances and pawn links. |
+| `playersel:<key>` | Select a player through the menu action (`playerSelect`). `<key>` is the full `BP_PlayerState_C ...` path shown by `players`. |
+| `playeract:<action>[:key]` | Run a player action through `S.action('playerAction', ...)`: `teleport`, `bring`, `heal`, `revive`, `dropGold`, `dropSouls`, `spawnJoker`, `spawnProp`, `launch`, `bonk` (10 dmg). Uses the selected player when `key` is omitted. Results log as `DevTest playeract <action> ok=... message=...` and `[Players] ...`. |
+| `playerteam:<id>` | Run a team action through `S.action('playerTeam', ...)`: `autoRevive`, `autoHeal`, `reviveAll`, `healAll`, `bringAll`. |
+| `playeract:bonk` + `players` | `bonk` is rate-limited (1.25 s) and deals 10 damage through `F_DamageActor_Server`; use it to test HEAL, AUTO HEAL and AUTO REVIVE (down a friend with ~13 bonks; auto-revive confirms within ~0.5 s). |
+
+To test as a guest, join a friend's lobby/mission with this dev build loaded
+(the friend needs no mod). Player actions work through your own PlayerState
+Server RPCs and are processed by the host; watch `[Players]` lines and the
+`players` state. The `isHost` field on *other* players' PlayerStates reads
+false on a guest — only your own role is shown. `players` logs `status=down
+hp=0.0/...` for a downed friend; `[Players] revive attempt ... via ps:ok` then
+`[Players] revive confirmed <name> (...) revives=1` confirms the revive.
+
 Generic reflection / probing (no code changes needed)
 
 | Command | Effect |
@@ -194,18 +213,18 @@ patterns:
 
 - `OutlawMenu` - everything this mod prints (`print` from `U.log`).
 - `DevTest command:` - each command DevTest received.
-- `[DropLoop]`, `[Cheats]`, `[Noclip]`, `[Aimbot]` - module log tags.
+- `[DropLoop]`, `[Cheats]`, `[Noclip]`, `[Aimbot]`, `[Players]` - module log tags.
 - `ERROR [` - throttled error reports from `reportError(key, err)`;
   the first line after startup problems is usually `outlaw menu failed to
   start` or `optional module <Name> unavailable`.
-- `Outlaw Menu v0.5.7 loaded:` - startup banner (two lines at startup: a
+- `Outlaw Menu v<version> loaded:` - startup banner (two lines at startup: a
   short "Insert or F8 opens the menu" line and the capability summary).
 
 Example filter:
 
 ```powershell
 $log = '<Win64>\ue4ss\UE4SS.log'
-Select-String -Path $log -Pattern 'OutlawMenu\]|\[Cheats\]|\[Aimbot\]|\[DropLoop\]|\[Noclip\]' |
+Select-String -Path $log -Pattern 'OutlawMenu\]|\[Cheats\]|\[Aimbot\]|\[DropLoop\]|\[Noclip\]|\[Players\]' |
     Select-Object -Last 120 | ForEach-Object { $_.Line }
 ```
 
@@ -229,15 +248,18 @@ Select-String -Path $log -Pattern 'OutlawMenu\]|\[Cheats\]|\[Aimbot\]|\[DropLoop
 
 ## 7. Known testing limits
 
-- Verified mostly in solo Offline/LAN sessions (saloon `L_Lobby` plus
-  Woodlands / Canyon missions). Real two-player co-op cannot be reproduced
-  with one client: the 2026-12-29 user matchmade co-op log showed
-  `F_Revive_Server` revives working as a guest and `F_SpawnActor_Server`
-  spawning pickups as a guest (before the game removed them from that random
-  lobby). v0.5.10 supports co-op as host and guest — no host gate; God Mode
-  as a guest relies on local health top-ups plus the automatic revive safety
-  net, Drop Loop relies on the host processing spawn RPCs. See
-  `TEST-EVIDENCE.md` v0.5.10.
+- Verified in solo Offline/LAN and (v0.5.11) live co-op **as a guest** in
+  several hosts' Canyon/Woodlands/Far West missions: player list/names,
+  teleport to player, bring, launch, heal, auto-heal, revive, auto-revive,
+  bonk, gold/souls/Joker pickups and prop spawning. Host-side use of the
+  PLAYERS tab was not separately live-tested (same Server RPCs, processed
+  locally by the host). God Mode as a guest relies on local health top-ups
+  plus the automatic revive safety net; Drop Loop relies on the host
+  processing spawn RPCs. See `TEST-EVIDENCE.md` v0.5.11 and v0.5.10.
+- **PLAYERS rapid-click crash:** six `LAUNCH PLAYER UP` presses in 3 s (moving
+  a remote pawn to Z 1555+) crashed the game on 2026-12-29
+  (`crash_2026_12_29_03_54_47`). All player actions now have cooldowns and
+  launch is +280 cm; do not remove the cooldowns without re-testing.
 - **Forced death is not a damage test:** `callfn:BP_Player_C:F_RequestDeath_Client`
   swaps to the ghost even with God Mode's `invincible=true`; to test God Mode
   use real enemy hits (e.g. `cheatmenu:spawnBoss` and let the boss attack).

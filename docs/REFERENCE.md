@@ -8,7 +8,7 @@ Detailed feature behaviour, the game classes/functions behind each feature, limi
 
 ## Features
 
-The menu has thirteen tabs: **RESOURCES, PROGRESS, JOKERS, COMBAT, AIM & ESP, MOVEMENT, CHARACTER, WORLD, MISSION, PROPS, TELEPORT, SETTINGS, ABOUT**. The original v0.1.0/v0.2.0/v0.3.0 features are preserved, the Nexus 145/149/150 feature sets are combined where the 0.4.0.2 build exposes working mechanics, and the game's built-in cheat-menu features are reimplemented in their proper categories (COMBAT, PROGRESS, WORLD, MISSION). See [Built-in cheat-menu features](#built-in-cheat-menu-features).
+The menu has fourteen tabs: **RESOURCES, PROGRESS, JOKERS, COMBAT, AIM & ESP, MOVEMENT, CHARACTER, WORLD, MISSION, PLAYERS, PROPS, TELEPORT, SETTINGS, ABOUT**. The original v0.1.0/v0.2.0/v0.3.0 features are preserved, the Nexus 145/149/150 feature sets are combined where the 0.4.0.2 build exposes working mechanics, and the game's built-in cheat-menu features are reimplemented in their proper categories (COMBAT, PROGRESS, WORLD, MISSION). See [Built-in cheat-menu features](#built-in-cheat-menu-features).
 
 Screenshots of every tab are in [`docs/screenshots`](screenshots) (`tab-resources.jpg` through `tab-about.jpg`).
 
@@ -146,6 +146,46 @@ Drops the three in-mission HUD pickups — **Gold**, **Souls** and **Uranium** �
 - Limits: tested in Woodlands and Canyon missions (solo Offline/LAN) with the final build. The loop ran cleanly at 50 pickups/s (amount 5 × all three at 0.30 s) and at 30 pickups/s (amount 1 × all three at 0.10 s); the maximum amount 10 × all three at 0.10 s (300/s) was not stress-tested. The pickups count toward the in-mission Gold/Souls/Uranium HUD and the game settles those through its normal mission-end flow.
 - Built-in **End Game LOSE**, **Reset Save File** and **Open Shader Map** are not exposed (no verified loss function/flag; reset save is destructive; shader map is a developer tool). Built-in **Invincibility**, **Refill ammo**, **Reset spell cooldowns**, **Enemy AI toggle** (= Freeze Enemies), **Reveal map**, **Kill all enemies**, **Teleport to objective/boss**, **God/No Spell CD**, and save actions (gold/souls/XP/tickets/quest tokens/max level/unlock challenges/difficulties) are implemented across COMBAT, WORLD, MISSION, PROGRESS and TELEPORT.
 
+### PLAYERS (v0.5.11)
+
+Co-op session player list and player-targeted actions. Works offline and in co-op as **host or guest**; use it online only with friends in their lobby (the single small friends-only note stays in SETTINGS and ABOUT).
+
+**Player list**
+
+- Everyone in the session is listed with **name** (`BP_PlayerState_C:GetPlayerName()`), **local (you) / host** markers, **health / max health**, **shield**, **status** (Alive / In saloon / DOWN - ghost / No pawn yet) and **distance** from you.
+- Players come from `FindAllOf('BP_PlayerState_C')` (with `BP_GameState_C.PlayerArray` as fallback) and are linked to their `BP_Player_C` / `BP_Player_Lobby_C` / `BP_PlayerGhost_C` pawn (`localPlayerState`/`PlayerState` fields). Up to 4 rows are shown (the game's session cap is 4). Click a name to select that player.
+- Verified live 2026-12-29 in co-op as a guest: 2–3 players listed with real names (`41`, `In the middle of smt`, `Clover`, `NinjaJson`, `Vant_vortex`) and health updates.
+
+**Player actions (selected friend; all go through Server RPCs on your own `BP_PlayerState_C`, so the host processes them and every player sees the result)**
+
+| Action | Game call | Live result (2026-12-29, guest) |
+| --- | --- | --- |
+| TELEPORT TO PLAYER | `BP_PlayerState_C.F_TeleportPlayer_OwningClient(NewLocation)` via the Teleport module (or server move fallback) | Moved next to the selected player and stuck; local distance `48780 -> 208 cm`. |
+| BRING PLAYER TO ME | `F_SetActorLocRot_Server(TargetPawn, point, rot)` on your PS | Moved the host's pawn to 140 cm in front of you (verified on both sides). |
+| HEAL TO FULL | `F_HealPlayer_Server(PlayerToHeal, Amount, AddHealingStatToPlayer, true)` | Healed a damaged host (`+20`, `+76`); health rose toward max. |
+| REVIVE PLAYER | `F_RevivePlayer(Ghost)` on your PS (server RPC) with ghost `F_Revive_Server()` fallback | Revived a downed host in ~0.3 s (`status down -> alive`). |
+| DROP GOLD / DROP SOULS | `F_SpawnActor_Server(BP_Pickable_Gold_C / BP_Pickable_Soul_C, transform at target, your pawn, 0)` (3 pickups in a ring) | `BP_Pickable_Gold_C` / `BP_Pickable_Soul_C` actors appeared at the target's position. |
+| DROP SELECTED JOKER | `F_SpawnJoker_Server(location near target, rarity, Joker name, true)` using the Joker selected in the JOKERS tab | `ACID MASTERY` (`jokerCdrAcid`) pickup spawned at the host. |
+| SPAWN PROP ON PLAYER | `F_SpawnActor_Server(selected PROPS prop, transform at target, your pawn, 0)` | Chair spawned on the host (`BP_PhysicObject_Chair_C` live). |
+| LAUNCH PLAYER UP (PRANK) | `F_SetActorLocRot_Server(TargetPawn, target Z + 280, rot)` | Moved the target upward; verified on both sides. |
+| BONK (PRANK -10 HP) | `F_DamageActor_Server(TargetPawn, 10, your pawn, BP_DamageType_Melee_C, 0, sourceLocation)` | Host health dropped (`130 -> 114.7`); used to test heal/auto-heal/auto-revive. |
+
+**Team controls**
+
+- **AUTO REVIVE: ON/OFF** — while ON, any downed friend is revived automatically (attempt every 1.2 s while down; ~0.3 s confirmation). Live-verified as guest: host went down at `04:04:58.79`, attempt at `04:04:58.93`, confirmed alive at `04:04:59.24` (`revives=1`).
+- **AUTO HEAL: ON/OFF** — while ON, damaged friends are healed to full every 2 s (rate-limited per player). Live-verified: bonk to 120 → auto-heal sent → 130/130 (`heals` counter increments).
+- **REVIVE ALL** — requests a revive for every downed friend (same attempt path).
+- **HEAL ALL** — heals every damaged friend to full (skips full-health players; verified message when nobody needs healing).
+- **BRING ALL TO ME** — moves every friend with a live pawn to points in front of you (same `F_SetActorLocRot_Server` path).
+
+**Limits / notes**
+
+- **Rate limits (cooldowns):** teleport 0.5 s, bring/heal/drop/prop 0.8 s, revive 0.6 s, Joker 2 s, launch 2 s, bonk 1.25 s, revive/heal all 1 s, bring all 1.5 s. A live test that spammed LAUNCH six times in 3 s crashed the game (`crash_2026_12_29_03_54_47`); cooldowns plus the lower +280 cm launch height were added afterwards.
+- **Targeted ghost mapping:** friend pawns are linked via their `localPlayerState`/`PlayerState` fields; `BP_PlayerGhost_C` has a replicated `PlayerState` property that is empty while a map is loading and populated once downed (the local player's ghost is linked through the controller). Live auto-revive confirmed the mapping works when the host was downed.
+- Auto-revive/heal run while the menu is open or closed (300 ms tick, cheap when both toggles are OFF and no revive is pending).
+- `F_RevivePlayer` is a **Server RPC**: call it only on your own PlayerState with the target ghost argument. Calling it on the target's PlayerState is dropped by the engine (`No owning connection for actor ...`).
+- Do not treat `isHost` on another player's PlayerState as reliable on a guest: it reads `false` for everyone except the local host. The menu shows your own role (`HOST (server)` / `GUEST (client)`).
+
 ### PROPS
 
 - **PROP SPAWNER** with 14 verified/loaded classes: Chair, Rocking Chair, Stool, Mug, Bottle, Skull, Candle, Scarecrow, Book, Bucket, Shovel, Toolbox, Metal Bowl and Clock Train.
@@ -166,7 +206,7 @@ Drops the three in-mission HUD pickups — **Gold**, **Souls** and **Uranium** �
 
 ### ABOUT (v0.5.9)
 
-- **About the mod** — a short description of Outlaw Menu (13-tab mod menu for Far Far West 0.4.0.2).
+- **About the mod** — a short description of Outlaw Menu (14-tab mod menu for Far Far West 0.4.0.2).
 - **Links** — GitHub (`github.com/jlaiii/far-far-west-outlaw-menu`), website (`jlaiii.github.io/far-far-west-outlaw-menu`) and author (`jlaiii`).
 - **Made with AI** — says plainly that the mod, docs and menu were fully made with AI using **DeepSeek** (DeepSeek Harness, DeepSeek V4.1-Flash) and **OMP** (the coding agent harness), and that this is a test / fun project.
 - **Fan-project disclaimer** — not affiliated with Evil Raptor, Fireshine Games, Nexus Mods or DeepSeek; play offline or co-op with friends, only in friends' lobbies online.
@@ -332,7 +372,7 @@ The file is created the first time you change a key or speed preset. You can als
 - **Built-in cheat-menu features:** verified live in Woodlands/saloon — Finish Objective (`hasFinishedMainObjective=true`), Call Extraction (`BP_TrainExtraction_C` including streamed objective sublevel), Spawn Boss (`BP_BossSpawner_C.F_Activate`, new Cryptic enemies), Spawn Modifier (`modifierMirage` verified; only loaded modifier name discovered on this build, dynamic discovery of other `BP_Modifier_*` classes is implemented), Add 10 Uranium, Start/Stop Storm Event (spawn, `eventRunning=true`, stops/cleans), Reveal Map, End Mission WIN (leaderboard), Return to Saloon, Unlock All Challenges/Difficulties (save writes; backups restored after test), Refill Ammo, Reset Spell Cooldowns, No Spell Cooldown spam, Freeze Enemies, God Mode, Kill All, Teleport Objective/Boss. **Add Disturbance Level** calls the game function but showed no visible effect offline (reported honestly). **End Game LOSE** has no verified loss function/flag, **Reset Save File** is destructive and omitted, and **Open Shader Map** is a developer tool omitted. Lobby shop/journal/list/recording/debug buttons are not gameplay cheats.
 - **Self Revive (v0.5.8):** automatic when the COMBAT toggle is ON (no prompt window, no Y/N keys, no solo time freeze). Verified solo in Woodlands: auto-revived 40 ms after a forced death, health restored to 130/130, 3 s protection applied and cleared (`invincible` true → false), mission continued; also auto-revived a real enemy kill (boss active). Co-op as a client was observed working in the 2026-12-29 user session log (old prompt build); the automatic build was not re-tested in a second live client. Self Revive is a COMBAT toggle, off by default. A failed revive is not retried every tick (logged via `lastError`).
 - Aimbot has no line-of-sight check. Special-class target filters (pigs/bells/gifts) were not observed live in the saloon; weakspot bones were verified for saloon training targets only. In the latest mission run no enemy was inside the aim FOV at the objective/boss areas, so HOLD `targetName` stayed nil; toggles, params and previous v0.2.0 HOLD/ALWAYS mission behavior were retained.
-- Mission testing covered **Woodlands (Easy), offline** only. Other maps, ground-pickup, multiplayer clients and the 760×560 minimum window layout (not visually resized; 13 tabs verified at 2560×1440) are untested. The ABOUT tab (v0.5.9) is text and links only. A transient benign log line `[Aimbot] class discovery failed: nil` can appear while ESP is enabled during mission travel; it self-corrects on the next class refresh.
+- Mission testing covered **Woodlands (Easy), offline** only. Other maps, ground-pickup, multiplayer clients and the 760×560 minimum window layout (not visually resized; 14 tabs verified at 2560×1440 in v0.5.11) are untested. The ABOUT tab (v0.5.9) is text and links only. A transient benign log line `[Aimbot] class discovery failed: nil` can appear while ESP is enabled during mission travel; it self-corrects on the next class refresh.
 - Prop spawning/clearing worked in saloon and Woodlands; the 30-prop cap and multiplayer replication were not exercised. Weather/time presets were verified in saloon and Woodlands with visual screenshots and readbacks; other maps were not tested. Storm Event was tested in Woodlands; saloon honestly says enter a mission first.
 - The menu language is English only (no RU toggle).
 - Gold and Souls can only be set to the four preset amounts shown in the menu (10K, 100K, 1M, 999M); there is no custom-amount entry.
@@ -341,7 +381,7 @@ The file is created the first time you change a key or speed preset. You can als
 
 ## Troubleshooting
 
-- **Menu does not appear:** check that `ue4ss\Mods\OutlawMenu` exists, that UE4SS loaded successfully in `ue4ss\UE4SS.log`, and that the game is the 0.4.0.2 / CL 5353 build. The log should contain `Outlaw Menu v0.5.9 loaded: 13 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.` and `menu key bound: Insert`.
+- **Menu does not appear:** check that `ue4ss\Mods\OutlawMenu` exists, that UE4SS loaded successfully in `ue4ss\UE4SS.log`, and that the game is the 0.4.0.2 / CL 5353 build. The log should contain `Outlaw Menu v0.5.11 loaded: 14 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.` and `menu key bound: Insert`.
 - **Removed from an online session / "The ban hammer has spoken!" / "Connection Lost" while using the drop loop:** that is the game removing your client from someone else's online lobby, not a mod crash (the Far Far West game log shows `kick_received` and `ConnectionLost`; no crash dump is written). The Mission Item Drop Loop spawns pickups with Server RPCs and is meant for offline play or co-op with friends in your own/friends' lobbies only — do not use it in a random matchmade lobby. Since v0.5.10 guests can use it with friends (a small friends-only note sits in SETTINGS); the rest of the cheats follow the same friends-only rule.
 - **Installer did not find the game / failed:** make sure you extracted the whole ZIP (including `INSTALL-OUTLAW-MENU.bat`, `install-outlaw-menu.ps1` and `ue4ss`), then double-click `INSTALL-OUTLAW-MENU.bat` again. If automatic detection fails, paste the Win64 folder path (the folder containing `FarFarWest-Win64-Shipping.exe`) when prompted. Previous files are backed up in `Win64\OutlawMenu-Backups\`.
 - **Self Revive does nothing / I still die:** make sure **COMBAT → SELF REVIVE: ON**. v0.5.8+ revives automatically — there is no YES/NO prompt or Y/N keys any more. It only triggers in a mission before the DEFEAT leaderboard opens (`hasFinishedMission=false`); if the mission already ended, revive is no longer possible by design.

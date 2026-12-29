@@ -604,6 +604,14 @@ function T.teleportToLook()
     return ok, message
 end
 
+-- Move the local player to an arbitrary world point (used by the PLAYERS tab
+-- for Teleport to Player as well as the built-in Teleport actions). Handles
+-- exiting free-camera noclip and leaves Combat Noclip in flight.
+function T.teleportToPoint(point, label)
+    if not validPoint(point) then return false, 'Teleport target is invalid.' end
+    return performTeleport(point, tostring(label or 'point'))
+end
+
 function T.teleportToObjective()
     return teleportToArea('objective', 'objective')
 end
