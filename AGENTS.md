@@ -29,7 +29,7 @@ debug, extend or fork the mod. Read it first, then the docs it links to.
 | `docs/TESTING.md` | How to install a dev copy, drive the game with DevTest, read the log, clean up. |
 | `README.md` | Short front page: what it is, features table, install, controls, co-op note, links. |
 | `docs/REFERENCE.md` | Full reference: detailed feature behaviour, the game classes/fields/functions behind each feature, limitations, troubleshooting, save safety, screenshots. |
-| `docs/index.html`, `docs/styles.css`, `docs/script.js` | GitHub Pages project website (`https://jlaiii.github.io/far-far-west-outlaw-menu/`), served from `main` `/docs`; `docs/site-img/` holds its image copies. |
+| `docs/index.html` | GitHub Pages project website (`https://jlaiii.github.io/far-far-west-outlaw-menu/`), served from `main` `/docs` — one self-contained static page (inline CSS, no JS, no animations); `docs/site-img/` holds its image copies. |
 | `CHANGELOG.md`, `TEST-EVIDENCE.md` | What changed in each version, and exactly what was verified live (and what was not). |
 
 ## Hard rules

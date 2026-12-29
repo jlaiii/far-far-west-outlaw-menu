@@ -382,14 +382,17 @@ The project website is served from this repository's `docs/` folder
 (`main` -> `/docs`, `.nojekyll`), at
 <https://jlaiii.github.io/far-far-west-outlaw-menu/>:
 
-- `docs/index.html` - single page (hero, 13 feature cards, screenshot gallery,
-  quick start, made-with-AI section, footer);
-- `docs/styles.css`, `docs/script.js` - animations and interactions (scroll
-  reveal, counters, gallery, tilt/spotlight, nav highlight); no external JS/CSS;
-- `docs/site-img/` - local copies of `screenshots/` used by the page;
-- `docs/DEVELOPING.md`, `docs/TESTING.md` - these guides (linked from
-  `AGENTS.md`, also served as plain markdown).
+- `docs/index.html` - one self-contained static page: inline CSS, **no JS**, no
+  animations/transitions/shadows/gradients, no external fonts — intro + download
+  links, hero screenshot, plain tab list, three lazy thumbnails, install steps,
+  about + one-line friends-only note, footer;
+- `docs/site-img/` - WebP copies used by the page, README and `REFERENCE.md`
+  (`tab-resources.webp` 68 KB hero, `mission-esp.webp`, `menu-aimbot.webp`,
+  and `thumbs/{tab-combat,tab-mission,mission-esp}.webp` 8–10 KB each);
+- `docs/DEVELOPING.md`, `docs/TESTING.md`, `docs/REFERENCE.md` - these guides
+  (linked from `AGENTS.md`, also served as plain markdown).
 
-When a menu tab/screenshot or a major feature changes, update the matching
-cards/text and refresh `docs/site-img/` copies (`tab-about.jpg`, `tab-combat.jpg`,
-`tab-mission.jpg`, `mission-esp.jpg`, `tab-jokers.jpg`, `tab-resources.jpg`).
+Keep the site lightweight: single request HTML + at most one eager image
+(<= 70 KB), lazy thumbnails, no scripts or continuous CSS effects. When a menu
+tab/screenshot or a major feature changes, update the matching text in
+`docs/index.html` and refresh the `docs/site-img/` WebP copies if used.

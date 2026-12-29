@@ -1,3 +1,17 @@
+# Outlaw Menu website simplification — test evidence
+
+**Date:** 29 December 2026  
+**Scope:** docs-only — GitHub Pages site (`docs/index.html` rewritten as one self-contained static page with inline CSS and no JavaScript; `styles.css`, `script.js` and unused WebP copies deleted). Mod source unchanged (v0.5.10).
+
+| Area | Result |
+| --- | --- |
+| Page weight | **Pass** — `index.html` 7,521 bytes; 0 scripts, 0 stylesheet links, no external fonts; 4 image requests: `tab-resources.webp` 68,474 B, `thumbs/tab-combat.webp` 8,756 B, `thumbs/tab-mission.webp` 9,550 B, `thumbs/mission-esp.webp` 10,030 B (~104 KB total on first view; previously 250+ KB CSS/JS/HTML + 6 gallery images). |
+| CSS effects | **Pass** — 28 inline rules, 0 references to animation/transition/@keyframes/box-shadow/gradient/filter/backdrop; `scroll-behavior: auto`; system font stack (Segoe UI). |
+| Rendering | **Pass** — headless Chromium: desktop 1365×768 DOMContentLoaded 15.8 ms, body height 2112 px, no horizontal overflow; mobile 390×844 overflow 0 px; 4 sections (Tabs / Screenshots / Install / About), 13 tab rows, all 4 images load, friends-only note present, links correct (Download / GitHub / Nexus Mods / Reference / README). |
+| Deleted assets | `docs/styles.css`, `docs/script.js`, `site-img/{tab-about,tab-combat,tab-mission,tab-jokers}.webp`, `site-img/thumbs/{tab-about,tab-jokers,tab-resources}.webp`. Kept `tab-resources.webp`, `mission-esp.webp`, `menu-aimbot.webp`, `thumbs/{tab-combat,tab-mission,mission-esp}.webp`. |
+
+---
+
 # Outlaw Menu v0.5.10 — test evidence
 
 **Date:** 29 December 2026  

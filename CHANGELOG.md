@@ -1,5 +1,20 @@
 # Outlaw Menu changelog
 
+## Website — 2026-12-29
+
+Simplified the GitHub Pages site (`docs/`) for fast loads. Docs-only change; mod source stays v0.5.10.
+
+- Replaced the multi-section animated page (`docs/index.html` + `styles.css` + `script.js`) with **one self-contained static `index.html`** (~7.5 KB): inline CSS, system fonts, no JavaScript, no animations/transitions/box-shadows/gradients, no external CSS/JS/fonts.
+- Kept it short: intro + Download/GitHub/Nexus/Reference buttons, one hero screenshot (68 KB WebP), plain 13-row tab list, three lazy 8–10 KB thumbnails, 3-step install, short About with the one-line friends-only note, footer.
+- Deleted `docs/styles.css`, `docs/script.js`, and 7 unused WebP copies (`site-img/tab-{about,combat,mission,jokers}.webp`, `site-img/thumbs/tab-{about,jokers,resources}.webp`); kept only images used by the page, README and REFERENCE (`tab-resources.webp`, `mission-esp.webp`, `menu-aimbot.webp`, 3 thumbs).
+- `AGENTS.md`, `docs/DEVELOPING.md` updated for the single-file site.
+
+### Verified locally (headless Chromium, 2026-12-29)
+
+- 0 `<script>`, 0 stylesheet links, 0 `animation`/`transition`/`@keyframes`/`box-shadow`/`gradient`/`filter` refs in the 28 inline CSS rules; `scroll-behavior: auto`.
+- Resources: HTML 7.5 KB + 4 images = 68.5 + 8.8 + 9.6 + 10.0 KB (~104 KB total; no CSS/JS files). DOMContentLoaded ~16 ms locally.
+- Desktop 1365×768 and mobile 390×844 render cleanly, no horizontal overflow (0 px), all 4 sections + 13 tab rows, all links correct.
+
 ## 0.5.10 — 2026-12-29
 
 **Co-op with friends is supported again as host or guest** (reversing the v0.5.8 host-only gate), plus a README/docs cleanup. Source update on GitHub (`main`) only — not packaged as a release archive, not uploaded to Nexus; the latest packaged release is still v0.5.7.
