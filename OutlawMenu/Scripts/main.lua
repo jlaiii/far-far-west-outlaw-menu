@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Client-side cheats for offline play and co-op with friends (host or guest).
 -- Use online only with friends in their lobby. See README.md for details.
-local VERSION = '0.5.12'
+local VERSION = '0.5.13'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -1294,12 +1294,17 @@ local function start()
                 teamButton('heal-all', 'HEAL ALL', 1, 1, 'healAll', false, not teamDisabled)
                 teamButton('bring-all', 'BRING ALL TO ME', 0, 2, 'bringAll', false, not teamDisabled)
                 teamButton('freeze-all', 'FREEZE ALL (PRANK)', 1, 2, 'freezeAll', false, not teamDisabled, '#5A3C2F')
-                teamButton('gift-all', 'GIFT GOLD TO ALL', 0, 3, 'giftAll', false, not teamDisabled)
+                teamButton('gift-all', 'GIFT 500 EACH ALL', 0, 3, 'giftAll', false, not teamDisabled)
                 teamButton('clear-buffs-all', 'CLEAR BUFFS ALL', 1, 3, 'clearBuffsAll', false, not teamDisabled)
                 text(string.format('Auto-revive %s  Auto-heal %s  Revives %d  Heals %d',
                     autoReviveOn and 'ON' or 'OFF', autoHealOn and 'ON' or 'OFF',
                     tonumber(pl.revives) or 0, tonumber(pl.heals) or 0),
                     cx + 14, 578, innerL, 11, '#BCB1A3')
+                local giftLeft = tonumber(pl.giftAllRemaining) or 0
+                if giftLeft > 0 then
+                    text(string.format('Gift drop in progress: %d pickups left', giftLeft),
+                        cx + 14, 596, innerL, 10, '#E2B969')
+                end
             end
 
             panel(rx, 100, rightW, panelH)
@@ -1381,7 +1386,7 @@ local function start()
                     hint = 'Boss spawn is mission-only. Buffs, pranks and gifts work anywhere.'
                 end
                 text(hint, rx + 14, 540, innerR, 10, '#E2B969', { wrap = true, height = 16 })
-                text('All actions use Server RPCs on YOUR PlayerState, so the host processes them and every player sees the result. Presses are rate-limited. Freeze/Low Gravity/Speed/Voodoo/Shroom apply the game\'s own player buffs (CLEAR BUFFS removes them); SPAWN BOSS uses your mission\'s boss spawner at their position; GIFT PACK drops Gold, Souls, Uranium and the selected Joker pickup at them.',
+                text('All actions use Server RPCs on YOUR PlayerState, so the host processes them and every player sees the result. Presses are rate-limited. Freeze/Low Gravity/Speed/Voodoo/Shroom apply the game\'s own player buffs (CLEAR BUFFS removes them); SPAWN BOSS uses your mission\'s boss spawner at their position; GIFT PACK drops Gold, Souls, Uranium and the selected Joker pickup at them; GIFT 500 EACH ALL drops 500 Gold, 500 Souls and 500 Uranium pickups at every friend in batches.',
                     rx + 14, 560, innerR, 10, '#BCB1A3', { wrap = true, height = 66 })
             end
 

@@ -1,3 +1,39 @@
+# Outlaw Menu v0.5.13 — test evidence
+
+**Date:** 29 December 2026  
+**Mod:** Outlaw Menu v0.5.13 (source on GitHub `main`; GitHub Release v0.5.13)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Scope:** PLAYERS team action `GIFT GOLD TO ALL` → `GIFT 500 EACH ALL`: 500 Gold + 500 Souls + 500 Uranium pickups at every friend, queued and spawned in batches from the players tick; button/hint/state updates; forward-reference fix.
+
+## Results summary (v0.5.13)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 18 `OutlawMenu/Scripts/*.lua` pass `tools/check_lua.py` after the fix. |
+| Startup log | **Pass** — `Outlaw Menu v0.5.13 loaded: 14 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.` |
+| Gift 500 each (as guest) | **Pass** — `L_Map_Redwood`, 2 players (host `Ces1lly0`, local `41` guest): `playerteam:giftAll` → `[Players] giftAll start friends=1 each gold=500 souls=500 uranium=500 batch=8/type/tick`; `[Players] giftAll complete spawned=1500 failed=0 elapsed=19.3s Ces1lly0 g=500 s=500 u=500 failed=0`; game process stayed alive, no `ERROR` lines. Actor scan after completion: `BP_Pickable_Gold_C matched=537`, `BP_Pickable_Soul_C matched=51`, `BP_Pickable_Fuel_C matched=500`, `liveActors=3667`. |
+| Batching / safety | **Pass** — 1500 spawn RPCs spread over ~63 ticks (19.3 s), ~24 RPCs/tick for 1 friend; no crash; all 1500 calls succeeded (`failed=0`). Clicking while active is rejected (`giftAllJob` guard); `resetAll` clears the job. |
+| Bug found & fixed | **Pass** — first live attempt (`L_Map_Desert`, 3 friends) logged `giftAll pump failed: attempt to index a nil value` because `GIFT_ALL_TYPES` was declared below `giftAllRemaining` (Lua forward reference). Constants moved above the helper; re-syntax-checked and re-tested live. |
+| UI | **Pass** — 2560×1440 screenshot `%TEMP%\ffw-v0513-gift.png`: `GIFT 500 EACH ALL` button fits in the TEAM grid; message bar shows `Gift drop started at 1 friend: 500 Gold, 500 Souls and 500 Uranium each (batched).`; PLAYERS hint lists the 500-each drop. |
+| Not live-tested | **3-friend / 4500-pickup job in one click** (same per-target batching; 1-friend job live-verified). Host-side use not separately retested. |
+
+### Key live log lines (2026-12-29 04:25–04:28 local)
+
+```
+04:24:38 [Lua] [OutlawMenu] Outlaw Menu v0.5.13 loaded: 14 tabs, ... players ...
+04:25:25 [Lua] [OutlawMenu] [Players] giftAll start friends=3 each gold=500 souls=500 uranium=500 batch=8/type/tick
+04:25:25 [Lua] [OutlawMenu] [Players] giftAll pump failed: attempt to index a nil value
+04:27:51 [Lua] [OutlawMenu] [Players] giftAll start friends=1 each gold=500 souls=500 uranium=500 batch=8/type/tick
+04:27:51 [Lua] [OutlawMenu] DevTest playerteam giftAll ok=true message=Gift drop started at 1 friend: 500 Gold, 500 Souls and 500 Uranium each (batched).
+04:28:10 [Lua] [OutlawMenu] [Players] giftAll complete spawned=1500 failed=0 elapsed=19.3s Ces1lly0 g=500 s=500 u=500 failed=0
+04:28:22 [Lua] [OutlawMenu] DIAG actors[BP_Pickable_Gold_C] matched=537 liveActors=3666
+04:28:26 [Lua] [OutlawMenu] DIAG actors[BP_Pickable_Soul_C] matched=51 liveActors=3667
+04:28:28 [Lua] [OutlawMenu] DIAG actors[BP_Pickable_Fuel_C] matched=500 liveActors=3667
+```
+
+---
+
 # Outlaw Menu v0.5.12 — test evidence
 
 **Date:** 29 December 2026  

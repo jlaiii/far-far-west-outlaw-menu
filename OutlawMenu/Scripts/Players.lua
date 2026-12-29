@@ -78,6 +78,10 @@ local COOLDOWNS = {
 }
 local lastUsed = {}
 
+local GIFT_ALL_COUNT = 500
+local GIFT_ALL_TYPES = { 'gold', 'souls', 'uranium' }
+local GIFT_ALL_BATCH = 8 -- per type per friend per 300 ms tick (~80 pickups/s/friend)
+
 -- Team toggles / counters.
 local team = {
     autoRevive = false,
@@ -88,6 +92,19 @@ local team = {
     healLast = {},
     pending = {},    -- key -> { at = os.clock(), name = ..., source = ... }
 }
+-- Batched GIFT 500 EACH TO ALL job (spawned a few pickups per tick so a
+-- 500 x 3 drop at every friend never sends thousands of spawn RPCs at once).
+local giftAllJob = nil
+local function giftAllRemaining()
+    if not giftAllJob then return 0 end
+    local left = 0
+    for _, target in ipairs(giftAllJob.targets) do
+        for _, itemId in ipairs(GIFT_ALL_TYPES) do
+            left = left + (target.remaining[itemId] or 0)
+        end
+    end
+    return left
+end
 local AUTO_REVIVE_RETRY = 1.2
 local AUTO_HEAL_INTERVAL = 2.0
 
@@ -463,6 +480,7 @@ local function buildState()
         autoHeal = team.autoHeal == true,
         revives = team.revives,
         heals = team.heals,
+        giftAllRemaining = giftAllRemaining(),
         pending = (function()
             local count = 0
             for _ in pairs(team.pending) do count = count + 1 end
@@ -490,6 +508,7 @@ function M.state()
         autoHeal = team.autoHeal == true,
         revives = team.revives,
         heals = team.heals,
+        giftAllRemaining = giftAllRemaining(),
     }
 end
 
@@ -552,6 +571,16 @@ local function spawnPickup(localPS, localPawn, classPath, x, y, z, yaw)
     local ok, err = pcall(fn, localPS, class, makeTransform(x, y, z, yaw or 0), localPawn, 0)
     if not ok then return false, tostring(err) end
     return true, nil
+end
+
+-- Spread the 500 pickups of each type around the friend using a golden-angle
+-- spiral (radius 80-170 cm) so they do not all stack on the same spot.
+local function giftPickupTransform(loc, itemId, index)
+    local typeOffset = itemId == 'souls' and 2.0943951 or (itemId == 'uranium' and 4.1887902 or 0)
+    local angle = index * 2.399963229728653 + typeOffset
+    local radius = PICKUP_RADIUS + (index % 6) * 18
+    return loc.X + math.cos(angle) * radius, loc.Y + math.sin(angle) * radius,
+        loc.Z + PICKUP_Z_OFFSET, math.deg(angle)
 end
 
 --------------------------------------------------------------------------------
@@ -1138,27 +1167,101 @@ local function actionClearBuffsAll()
 end
 
 local function actionGiftAll()
+    if giftAllJob then
+        return false, string.format('Gift drop already in progress (%d pickups left).', giftAllRemaining())
+    end
     local snap = buildSnapshot()
-    local localPS, localPawn = snap.ctx.playerState, snap.ctx.pawn
-    local count, failed = 0, 0
+    if not U.valid(snap.ctx.playerState) or not U.valid(snap.ctx.pawn) then
+        return false, 'Your player is not ready yet.'
+    end
+    local targets = {}
     for _, entry in ipairs(snap.players) do
         if not entry.isLocal and U.valid(entry.pawn) and entry.location then
-            local loc = entry.location
-            local spawned = 0
-            for index = 1, 3 do
-                local angle = math.rad((index - 1) * 120)
-                local ok = spawnPickup(localPS, localPawn, PICKUPS.gold.path,
-                    loc.X + math.cos(angle) * PICKUP_RADIUS, loc.Y + math.sin(angle) * PICKUP_RADIUS,
-                    loc.Z + PICKUP_Z_OFFSET, math.deg(angle))
-                if ok then spawned = spawned + 1 end
-            end
-            if spawned > 0 then count = count + 1 else failed = failed + 1 end
+            targets[#targets + 1] = {
+                key = entry.key,
+                name = entry.name,
+                location = { X = entry.location.X, Y = entry.location.Y, Z = entry.location.Z },
+                remaining = { gold = GIFT_ALL_COUNT, souls = GIFT_ALL_COUNT, uranium = GIFT_ALL_COUNT },
+                sent = { gold = 0, souls = 0, uranium = 0 },
+                spawned = 0,
+                failed = 0,
+                stopped = false,
+            }
         end
     end
-    if count == 0 then return false, 'No friends could receive gold.' end
-    log(string.format('giftAll friends=%d failed=%d', count, failed))
-    return true, string.format('Dropped 3 Gold at %d friend%s%s.', count, count == 1 and '' or 's',
-        failed > 0 and (' (' .. failed .. ' failed)') or '')
+    if #targets == 0 then return false, 'No friends could receive gifts.' end
+    giftAllJob = { targets = targets, started = os.clock() }
+    log(string.format('giftAll start friends=%d each gold=%d souls=%d uranium=%d batch=%d/type/tick',
+        #targets, GIFT_ALL_COUNT, GIFT_ALL_COUNT, GIFT_ALL_COUNT, GIFT_ALL_BATCH))
+    return true, string.format('Gift drop started at %d friend%s: %d Gold, %d Souls and %d Uranium each (batched).',
+        #targets, #targets == 1 and '' or 's', GIFT_ALL_COUNT, GIFT_ALL_COUNT, GIFT_ALL_COUNT)
+end
+
+-- Pump one batch of the active GIFT 500 EACH job (called from M.tick).
+local function pumpGiftAll()
+    local job = giftAllJob
+    if not job then return end
+    local snap = buildSnapshot()
+    local localPS, localPawn = snap.ctx.playerState, snap.ctx.pawn
+    if not U.valid(localPS) or not U.valid(localPawn) then
+        log('giftAll cancelled: local player is no longer available')
+        giftAllJob = nil
+        return
+    end
+    for _, target in ipairs(job.targets) do
+        local hasLeft = false
+        for _, itemId in ipairs(GIFT_ALL_TYPES) do
+            if (target.remaining[itemId] or 0) > 0 then hasLeft = true end
+        end
+        if hasLeft and not target.stopped then
+            local entry = snap.byKey[target.key]
+            local loc = nil
+            if entry and not entry.isLocal and U.valid(entry.pawn) then
+                loc = entry.location
+                if loc then
+                    target.name = entry.name
+                    target.location = { X = loc.X, Y = loc.Y, Z = loc.Z }
+                end
+            end
+            loc = loc or target.location
+            if not loc then
+                target.stopped = true
+                log(string.format('giftAll stopped %s: no position (spawned=%d failed=%d)',
+                    tostring(target.name), target.spawned, target.failed))
+            else
+                for _, itemId in ipairs(GIFT_ALL_TYPES) do
+                    local remaining = target.remaining[itemId] or 0
+                    local count = math.min(remaining, GIFT_ALL_BATCH)
+                    local item = PICKUPS[itemId]
+                    for _ = 1, count do
+                        local index = target.sent[itemId] or 0
+                        local x, y, z, yaw = giftPickupTransform(loc, itemId, index)
+                        local ok = spawnPickup(localPS, localPawn, item.path, x, y, z, yaw)
+                        if ok then
+                            target.sent[itemId] = index + 1
+                            target.spawned = target.spawned + 1
+                        else
+                            target.failed = target.failed + 1
+                        end
+                        target.remaining[itemId] = remaining - 1
+                        remaining = remaining - 1
+                    end
+                end
+            end
+        end
+    end
+    if giftAllRemaining() <= 0 then
+        local parts, totalSpawned, totalFailed = {}, 0, 0
+        for _, target in ipairs(job.targets) do
+            parts[#parts + 1] = string.format('%s g=%d s=%d u=%d failed=%d', tostring(target.name),
+                target.sent.gold, target.sent.souls, target.sent.uranium, target.failed)
+            totalSpawned = totalSpawned + target.spawned
+            totalFailed = totalFailed + target.failed
+        end
+        log(string.format('giftAll complete spawned=%d failed=%d elapsed=%.1fs %s', totalSpawned, totalFailed,
+            os.clock() - (job.started or os.clock()), table.concat(parts, '; ')))
+        giftAllJob = nil
+    end
 end
 
 local function actionBringAll()
@@ -1252,11 +1355,19 @@ function M.resetAll()
     team.pending = {}
     lastUsed = {}
     lastJokerAt = -math.huge
-    log('resetAll: auto toggles OFF, cooldowns cleared')
-    return true, 'Players auto toggles and cooldowns reset.'
+    giftAllJob = nil
+    log('resetAll: auto toggles OFF, gift drop cancelled, cooldowns cleared')
+    return true, 'Players auto toggles, gift drop and cooldowns reset.'
 end
 
 function M.tick()
+    if giftAllJob then
+        local ok, err = pcall(pumpGiftAll)
+        if not ok then
+            log('giftAll pump failed: ' .. tostring(err))
+            giftAllJob = nil
+        end
+    end
     local hasPending = next(team.pending) ~= nil
     if not hasPending and not team.autoRevive and not team.autoHeal then return end
     local snap = buildSnapshot()

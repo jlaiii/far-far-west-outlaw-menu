@@ -176,7 +176,7 @@ Players / co-op (v0.5.11)
 | `playersprobe` | Raw dump: local controller/PS/pawn, `BP_GameState_C.PlayerArray` entries with `GetPlayerName()`/`GetPawn()`/health/shield/`isHost`, live `BP_PlayerState_C` / `BP_Player_C` / `BP_Player_Lobby_C` / `BP_PlayerGhost_C` / `BP_PlayerController_C` instances and pawn links. |
 | `playersel:<key>` | Select a player through the menu action (`playerSelect`). `<key>` is the full `BP_PlayerState_C ...` path shown by `players`. |
 | `playeract:<action>[:key]` | Run a player action through `S.action('playerAction', ...)`: `teleport`, `bring`, `heal`, `revive`, `dropGold`, `dropSouls`, `dropUranium`, `spawnJoker`, `spawnProp`, `launch`, `spin`, `bonk` (10 dmg), `bigBonk` (50 dmg), `gift` (gift pack), `freeze`, `clearBuffs`, `lowGravity`, `speedBoost`, `voodoo`, `shroom`, `boss` (mission only), `explosion`. Uses the selected player when `key` is omitted. Results log as `DevTest playeract <action> ok=... message=...` and `[Players] ...`. |
-| `playerteam:<id>` | Run a team action through `S.action('playerTeam', ...)`: `autoRevive`, `autoHeal`, `reviveAll`, `healAll`, `bringAll`, `freezeAll`, `giftAll`, `clearBuffsAll`. |
+| `playerteam:<id>` | Run a team action through `S.action('playerTeam', ...)`: `autoRevive`, `autoHeal`, `reviveAll`, `healAll`, `bringAll`, `freezeAll`, `giftAll`, `clearBuffsAll`. `giftAll` queues 500 Gold + 500 Souls + 500 Uranium per friend and finishes over ~19 s (pumped by the players tick); check `giftAll start` and `giftAll complete spawned=...` in the log, then `actors:BP_Pickable_Gold_C` / `BP_Pickable_Soul_C` / `BP_Pickable_Fuel_C` for the spawned actors. |
 | `instinfo:BP_Manager_Buffs_C\|BuffList` | Read the replicated buff manager list right after a buff action (`Items=<array n=...>` should go from n=0 to n≥1 after `playeract:freeze`). |
 | `playeract:bonk` + `players` | `bonk` is rate-limited (1.25 s) and deals 10 damage through `F_DamageActor_Server`; use it to test HEAL, AUTO HEAL and AUTO REVIVE (down a friend with ~13 bonks; auto-revive confirms within ~0.5 s). |
 
@@ -262,6 +262,9 @@ Select-String -Path $log -Pattern 'OutlawMenu\]|\[Cheats\]|\[Aimbot\]|\[DropLoop
   a remote pawn to Z 1555+) crashed the game on 2026-12-29
   (`crash_2026_12_29_03_54_47`). All player actions now have cooldowns and
   launch is +280 cm; do not remove the cooldowns without re-testing.
+- **PLAYERS gift-all batching:** `GIFT 500 EACH ALL` must stay batched (8 per
+  type per friend per 300 ms tick); do not spawn 1500+ pickups in one frame.
+  The job is cancelled by `resetAll`; clicking while active is rejected.
 - **PLAYERS removed actions / origin guard:** `PUSH`, `KNOCK OUT` and
   `LAUNCH ALL` were removed after live tests (no pawn movement; damage cap
   ~25/hit; a `(0,0,0)` stale-pawn read sent targets to the map origin).

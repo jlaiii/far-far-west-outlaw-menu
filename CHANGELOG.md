@@ -1,5 +1,25 @@
 # Outlaw Menu changelog
 
+## 0.5.13 — 2026-12-29
+
+Turns the PLAYERS team action **GIFT GOLD TO ALL** into **GIFT 500 EACH ALL**: **500 Gold + 500 Souls + 500 Uranium pickups at every friend** (1500 per friend), spawned in batches so the game stays stable.
+
+### Changed
+
+- `Players.lua` `actionGiftAll` now queues a batched job: for each friend with a live pawn it drops **500 `BP_Pickable_Gold_C` + 500 `BP_Pickable_Soul_C` + 500 `BP_Pickable_Fuel_C` (Uranium)** around them on a golden-angle spiral (radius 80–170 cm), 8 pickups per type per friend per 300 ms tick (~19 s per friend; 3 friends = 4500 pickups over ~19 s at 3× that rate). No single-frame flood of thousands of `F_SpawnActor_Server` calls.
+- The job follows each friend's current position while their pawn is valid, falls back to the last valid position if not, and stops that friend with a log if no position is known. Local player leaving/menu reset cancels the job. `giftAllRemaining` is exposed to the menu state; left panel shows `Gift drop in progress: N pickups left`; clicking again while running returns `Gift drop already in progress (N pickups left)`; RESET ALL CHEATS cancels it.
+- Button label changed from `GIFT GOLD TO ALL` to `GIFT 500 EACH ALL`; PLAYERS bottom hint documents the 500 each drop. `VERSION = '0.5.13'`.
+- Fixed a Lua forward-reference bug found on the first live run: `GIFT_ALL_COUNT` / `GIFT_ALL_TYPES` / `GIFT_ALL_BATCH` were declared below `giftAllRemaining`, which made the first pump tick error (`giftAll pump failed: attempt to index a nil value`); constants moved above the helper.
+- README / `docs/REFERENCE.md` / AGENTS / TESTING / `docs/index.html` / `release/README-FIRST.txt` updated.
+
+### Verified live (v0.5.13 dev build + DevTest, co-op as GUEST, 2026-12-29 04:27–04:28 local)
+
+- **Lua syntax:** all 18 scripts pass `tools/check_lua.py`; startup `Outlaw Menu v0.5.13 loaded: 14 tabs, ... players ...`.
+- **L_Map_Desert (4 players):** first attempt before the fix logged `giftAll start friends=3 ...` then `giftAll pump failed: attempt to index a nil value` (caught, game stayed alive).
+- **L_Map_Redwood (2 players: host Ces1lly0, local guest 41):** `playerteam:giftAll` → `giftAll start friends=1 each gold=500 souls=500 uranium=500 batch=8/type/tick`; 19.3 s later `giftAll complete spawned=1500 failed=0 elapsed=19.3s Ces1lly0 g=500 s=500 u=500 failed=0`; game stayed alive with no `ERROR` lines. Post-run actor scan: `BP_Pickable_Gold_C matched=537`, `BP_Pickable_Soul_C matched=51`, `BP_Pickable_Fuel_C matched=500` (liveActors=3667) — pickup actors for all three types present (some already collected/moved).
+- **UI:** 2560×1440 screenshot `%TEMP%\ffw-v0513-gift.png` shows `GIFT 500 EACH ALL` fitting in the team grid and the message bar `Gift drop started at 1 friend: 500 Gold, 500 Souls and 500 Uranium each (batched).`
+- **Not live-tested:** 3-friend / 4500-pickup job in one click (same code path per target; 1-friend job verified).
+
 ## 0.5.12 — 2026-12-29
 
 Expands the **PLAYERS** tab with player buffs, more pranks/gifts and more team controls; live-verified as a guest in 4-player co-op sessions. Source on GitHub `main`; packaged as GitHub Release `v0.5.12`.
