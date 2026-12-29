@@ -17,6 +17,7 @@
 | 300-pickup cap | Not reached in these short runs (logic unchanged from v0.5.17; auto-wait log at most every 8 s). |
 | UI | **Pass** — 2560×1440 screenshots `%TEMP%\ffw-v0519-players.png` (KEEP FROZEN/FREEZE ALL/GIFT 20 EACH labels fit) and `%TEMP%\ffw-v0519-combat.png` (10 toggles incl. Weapons & Spells Anywhere: ON). |
 | Not live-tested | 300-pickup cap refusal live; host (non-guest) saloon; friend-side visual confirmation of persistent freeze (verified through replicated BuffList). |
+| GitHub Release `v0.5.19` | **Published** — release id 502345281, tag `v0.5.19` at commit `218e458` (`218e458c83adc7b3defc32d7df1fe340fd70dc2f`), `make_latest=true`; API `/releases/latest` returns `v0.5.19`; assets: `OutlawMenu-v0.5.19-ModOnly.zip` (13,061,875 B, `sha256:b175a6cb…`), `OutlawMenu-v0.5.19-WithUE4SS.zip` (21,802,326 B, `sha256:c8c57ea1…`), `SHA256SUMS.txt` (198 B) — all HTTP 200. Build checks PASS (21 files per zip, no helper/config/log/crash artifacts, docs + docs/REFERENCE.md match). Pages `built` for `218e458`; live site shows `Outlaw Menu v0.5.19` + Weapons & Spells Anywhere; live README Version 0.5.19. Live `OutlawMenu` folder = clean v0.5.19 (18 scripts, no DevTest/test-command; `main.lua`/`Cheats.lua`/`Players.lua`/`Util.lua`/`CanvasView.lua` hashes match workspace; startup `Outlaw Menu v0.5.19 loaded`, `journal: no new UE4SS crash dump`). |
 
 ### Key live log lines (2026-12-29 06:11–06:17 local)
 
