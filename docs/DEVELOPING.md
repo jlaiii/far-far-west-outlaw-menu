@@ -384,6 +384,7 @@ OutlawMenu-vX.Y.Z-WithUE4SS.zip          OutlawMenu-vX.Y.Z-ModOnly.zip
 `OutlawMenu/` in this repo mirrors `ue4ss/Mods/OutlawMenu/`: `enabled.txt`,
 `licenses/` and `Scripts/*.lua`. A release archive must **not** contain
 - `DevTest.lua`, `test-command.txt`, `config.txt`, `*.log` or `crash_*.dmp`.
+- **Menu host lifetime (v0.5.18):** `WidgetBlueprintLibrary.Create(controller, class, controller)` ties the UMG host to the `PlayerController`, which survives level travel. `CanvasView.Renderer:hide(abandon)` must always `SetVisibility(2)` + `RemoveFromParent` a valid host even when abandoning a stale controller/world; `main.lua` `updateVisible` checks `renderer:isCurrent()` and closes + `renderer:discard(true)` on mismatch. Never restore the old `if not abandon` guard around host cleanup.
 - **Crash journal (v0.5.17):** `Util.lua` has `U.setJournal(path)`; once set, every `U.log` line is appended to `actions.log`. `main.lua` rotates it to `actions-prev.log` at startup and uses `io.popen('dir /b /o-d "...\\crash_*.dmp"')` to compare the newest dump name with `last-crash.txt`; a new dump emits `CRASH:` lines with the last 25 journal lines. Do not add these runtime files or `last-crash.txt` to releases or the live clean folder.
 
 To try your own build without packaging, copy `OutlawMenu/` into

@@ -1,5 +1,24 @@
 # Outlaw Menu changelog
 
+## 0.5.18 — 2026-12-29
+
+Fixes the menu staying open / glitching when the host starts a mission.
+
+### Fixed
+
+- **Stuck/duplicated menu overlay across level travel:** the game's `PlayerController` survives a lobby → mission transition, and UMG hosts created with `WidgetBlueprintLibrary.Create(controller, class, controller)` are owned by it. `CanvasView.Renderer:hide(abandon=true)` skipped `SetVisibility(2)`/`RemoveFromParent` when the world/controller changed, leaving the old overlay on screen permanently (closing the menu only hid the new host, and hotkey toggles opened additional hosts while the stale one stayed).
+  - `CanvasView.lua`: `Renderer:hide` now always sets visibility 2 and removes a valid host, even when `abandon` is true (stale controller/world).
+  - `MousePanel.lua`: abandoned hide now also hides every valid button host.
+  - `main.lua`: the 500 ms `updateVisible` loop checks `renderer:isCurrent()`; on a controller/world mismatch it logs `world/controller changed while menu open: menu closed`, clears `S.visible`/capture state, and calls `renderer:discard(true)` (which detaches the old host and releases the shared cursor/UI input lock).
+- `VERSION = '0.5.18'`; docs/site/README-FIRST updated.
+
+### Verified live (v0.5.18 dev build + DevTest, co-op as GUEST, 2026-12-29 05:37–05:39 local)
+
+- **Host mission start with menu open:** log `05:37:56 world/controller changed while menu open: menu closed`; screenshot `%TEMP%\ffw-v0518-transition.png` shows the normal game HUD with no leftover menu overlay; cursor/input usable for gameplay.
+- **Reopen/close after discard:** Insert/F8 opened a fresh menu (`%TEMP%\ffw-v0518-open.png`, PLAYERS tab, 2 players, `41 (you)`) and closed cleanly (`%TEMP%\ffw-v0518-closed.png`).
+- **5 s gift-all cooldown live (from the same session):** `05:38:38` giftAll started/completed (30 pickups at Masimus); `05:38:42` click was rejected by cooldown; `05:38:44` started/completed again. 300-pickup cap was not reached in this short test.
+- **Lua syntax:** all 18 scripts pass `tools/check_lua.py`.
+
 ## 0.5.17 — 2026-12-29
 
 Stability update after the user's 05:12 crash while toggling features and spamming PLAYERS actions.

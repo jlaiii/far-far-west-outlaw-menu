@@ -285,6 +285,14 @@ Select-String -Path $log -Pattern 'OutlawMenu\]|\[Cheats\]|\[Aimbot\]|\[DropLoop
   confirm `actions.log` grows; restart and confirm `actions-prev.log` holds the
   previous session and no false `CRASH:` appears. Release archives must not
   contain `actions.log`, `actions-prev.log` or `last-crash.txt`.
+- **Menu level-change regression (v0.5.18):** open the menu in the saloon
+  (or a mission), have the host start a mission (or trigger any level/world
+  change), and verify `UE4SS.log` shows `world/controller changed while menu
+  open: menu closed`, the old overlay is gone, cursor/input is released, and
+  Insert/F8 opens a fresh menu in the new level and closes cleanly. Root cause:
+  `CanvasView.Renderer:hide(abandon=true)` skipped `SetVisibility(2)` /
+  `RemoveFromParent` on the PlayerController-owned UMG host; old host remained
+  attached across level travel.
 - **Idle loop cost (v0.5.17):** menu refresh 500 ms (was 250 ms), spell/ammo
   fast tick 33 ms (was 16 ms), ESP overlay skips `aimbot.state()` unless ESP
   is on, Drop Loop returns before `context()` when off, Noclip boost probe

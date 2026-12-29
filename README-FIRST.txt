@@ -1,5 +1,5 @@
 ====================================================================
- OUTLAW MENU v0.5.17  -  Far Far West
+ OUTLAW MENU v0.5.18  -  Far Far West
  Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
 ====================================================================
 
@@ -96,8 +96,10 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
     flood the host.
   - STABILITY (v0.5.17): actions.log / actions-prev.log hold a per-session
     action journal; startup reports a newer ue4ss\crash_*.dmp with the last
-    25 journal lines in UE4SS.log. Idle polling was reduced; GIFT 10 EACH ALL
-    has a 5 s cooldown and is blocked at 300+ pickup actors in the world.
+   25 journal lines in UE4SS.log. Idle polling was reduced; GIFT 10 EACH ALL
+   has a 5 s cooldown and is blocked at 300+ pickup actors in the world.
+   v0.5.18: if the host starts a mission (level/world changes) while the menu
+   is open, the menu closes itself and removes the old host widget cleanly.
   - PROPS: 14-prop spawner with navigation, quick spawn and clear.
   - TELEPORT: Teleport to Look (default key J, rebindable), Teleport to
     Objective and Teleport to Boss in missions.

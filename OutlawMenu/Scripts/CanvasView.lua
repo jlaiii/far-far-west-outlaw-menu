@@ -101,7 +101,11 @@ function Renderer:hide(abandon)
         cleanup(self,function() self.mouse:hide(abandon) end)
         self.cleanupError=self.mouse.cleanupError or self.cleanupError
     end
-    if not abandon and valid(self.host) then
+    -- Always detach/hide the existing host when it is still a valid UObject,
+    -- even when the controller/world changed (abandon=true). UUserWidget hosts
+    -- are owned by the PlayerController, which survives level travel, so an
+    -- old world's host otherwise stays on screen after the host starts a mission.
+    if valid(self.host) then
         cleanup(self,function() self.host:SetVisibility(2) end)
         if attached then cleanup(self,function() self.host:RemoveFromParent() end) end
     end

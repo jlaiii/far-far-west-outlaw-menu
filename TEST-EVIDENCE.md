@@ -1,3 +1,34 @@
+# Outlaw Menu v0.5.18 — test evidence
+
+**Date:** 29 December 2026  
+**Mod:** Outlaw Menu v0.5.18 (source on GitHub `main`; GitHub Release v0.5.18)  
+**Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4  
+**Scope:** Menu staying open / glitching when the host starts a mission (PlayerController-owned UMG host left attached across level change).
+
+## Results summary (v0.5.18 dev build)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 18 `OutlawMenu/Scripts/*.lua` pass `tools/check_lua.py`. |
+| Host starts mission with menu open | **Pass** — user reproduced as guest on test build; `UE4SS.log`: `05:37:56 [OutlawMenu] world/controller changed while menu open: menu closed`; screenshot `%TEMP%\ffw-v0518-transition.png` shows no stale menu overlay on the game HUD; no errors. |
+| Reopen/close after discard | **Pass** — Insert/F8 opened a fresh PLAYERS menu and closed cleanly (screenshots `%TEMP%\ffw-v0518-open.png`, `%TEMP%\ffw-v0518-closed.png`). |
+| Gift-all 5 s cooldown (same session) | **Pass** — `05:38:38` start/complete (30 pickups at Masimus); `05:38:42` click rejected (no start); `05:38:44` start/complete. |
+| 300-pickup cap | **Not reached** in this short 1-friend session (code path executed cleanly in solo test v0.5.17; refusal not triggered live yet). |
+| Root cause | `CanvasView.Renderer:hide(abandon=true)` skipped `SetVisibility(2)`/`RemoveFromParent` when the world/controller changed; the UMG host is owned by the persistent `PlayerController`, so it stayed on screen across lobby → mission travel while close hid only the new host. Fixed by always cleaning a valid host + `updateVisible` detecting `renderer:isCurrent()==false` and closing/discarding. |
+
+### Key log lines (2026-12-29 05:37–05:39 local)
+
+```
+05:36:55 [Lua] [OutlawMenu] Outlaw Menu v0.5.18 loaded: 14 tabs, ... players ...
+05:37:56 [Lua] [OutlawMenu] world/controller changed while menu open: menu closed
+05:38:38 [Lua] [OutlawMenu] [Players] giftAll complete spawned=30 failed=0 elapsed=0.4s Masimus g=10 s=10 u=10 failed=0
+05:38:42 [Lua] [OutlawMenu] action playerTeam value=giftAll
+05:38:44 [Lua] [OutlawMenu] [Players] giftAll start friends=1 each gold=10 souls=10 uranium=10 batch=8/type/tick
+05:38:45 [Lua] [OutlawMenu] [Players] giftAll complete spawned=30 failed=0 elapsed=0.3s Masimus g=10 s=10 u=10 failed=0
+```
+
+---
+
 # Outlaw Menu v0.5.17 — test evidence
 
 **Date:** 29 December 2026  

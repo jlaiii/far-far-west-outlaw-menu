@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Client-side cheats for offline play and co-op with friends (host or guest).
 -- Use online only with friends in their lobby. See README.md for details.
-local VERSION = '0.5.17'
+local VERSION = '0.5.18'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -2341,6 +2341,24 @@ local function start()
     end
 
     local function updateVisible()
+        -- The game's PlayerController survives a lobby -> mission transition, so
+        -- UMG hosts owned by it can persist into the new world. When the local
+        -- controller/world no longer matches the attached menu, close the menu
+        -- (releasing cursor/UI input) and discard the old host completely.
+        local curOk, cur = pcall(function() return renderer:isCurrent() end)
+        if not (curOk and cur) then
+            local hadView = S.visible or renderer.attached == true or renderer.host ~= nil
+                or renderer.controller ~= nil or renderer.mouse ~= nil
+            if hadView then
+                if S.visible then log('world/controller changed while menu open: menu closed') end
+                S.visible = false
+                S.captureKey = false
+                S.captureTarget = nil
+                local okDiscard, errDiscard = pcall(function() renderer:discard(true) end)
+                if not okDiscard then reportError('discard', errDiscard) end
+            end
+            return
+        end
         if not S.visible then return end
         refreshEconomy()
         renderMenu()

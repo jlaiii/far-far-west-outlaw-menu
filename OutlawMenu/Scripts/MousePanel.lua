@@ -231,6 +231,7 @@ function Panel:hide(abandon)
             end
             for _,key in ipairs({'owner','controller','cursor','menu','uiMode','lookLock'}) do shared(key,nil,true) end
         end
+        for _,entry in pairs(self.buttons) do if valid(entry.host) then cleanup(self,function() entry.host:SetVisibility(2) end) end end
         return
     end
     if self.active then

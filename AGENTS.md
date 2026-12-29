@@ -24,7 +24,7 @@ debug, extend or fork the mod. Read it first, then the docs it links to.
 | `OutlawMenu/Scripts/Economy.lua`, `Hud.lua` | Gold/Souls inventory rows, game save call, HUD refresh. |
 | `OutlawMenu/Scripts/CheatMenu.lua` | Re-implementations of the game's built-in cheat-menu features (mission controls etc.). |
 | `OutlawMenu/Scripts/SelfRevive.lua` | Self Revive (COMBAT toggle, automatic since v0.5.8): ghost/lethal detection, `F_Revive_Server` revive RPC, health/shield restore, 3 s protection, 0.5 s revive cooldown. No prompt window, no Y/N keys, no time freeze. |
-| `OutlawMenu/Scripts/CanvasView.lua`, `MousePanel.lua`, `Util.lua` | UMG canvas renderer, mouse hit-testing, reflection helpers (`U.valid`, `U.field`, `U.text`, `U.log`, `U.setJournal` for `actions.log`). |
+| `OutlawMenu/Scripts/CanvasView.lua`, `MousePanel.lua`, `Util.lua` | UMG canvas renderer (v0.5.18 always removes valid host on hide/abandon across level changes), mouse hit-testing, reflection helpers (`U.valid`, `U.field`, `U.text`, `U.log`, `U.setJournal` for `actions.log`). |
 | `tools/DevTest.lua` | Development-only command-file test helper and probe console. **Never ship it in a release archive.** |
 | `docs/DEVELOPING.md` | Architecture, module contract, step-by-step "add a feature", conventions and pitfalls. |
 | `docs/TESTING.md` | How to install a dev copy, drive the game with DevTest, read the log, clean up. |
