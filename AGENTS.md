@@ -22,7 +22,7 @@ debug, extend or fork the mod. Read it first, then the docs it links to.
 | `OutlawMenu/Scripts/Jokers.lua`, `JokerData.lua` | 153-Joker catalog and spawner. |
 | `OutlawMenu/Scripts/Economy.lua`, `Hud.lua` | Gold/Souls inventory rows, game save call, HUD refresh. |
 | `OutlawMenu/Scripts/CheatMenu.lua` | Re-implementations of the game's built-in cheat-menu features (mission controls etc.). |
-| `OutlawMenu/Scripts/SelfRevive.lua` | Self Revive (ghost/lethal detection, Y/N prompt, revive RPC). |
+| `OutlawMenu/Scripts/SelfRevive.lua` | Self Revive (COMBAT toggle, automatic since v0.5.8): ghost/lethal detection, `F_Revive_Server` revive RPC, health/shield restore, 3 s protection, 0.5 s revive cooldown. No prompt window, no Y/N keys, no time freeze. |
 | `OutlawMenu/Scripts/CanvasView.lua`, `MousePanel.lua`, `Util.lua` | UMG canvas renderer, mouse hit-testing, reflection helpers (`U.valid`, `U.field`, `U.text`, `U.log`). |
 | `tools/DevTest.lua` | Development-only command-file test helper and probe console. **Never ship it in a release archive.** |
 | `docs/DEVELOPING.md` | Architecture, module contract, step-by-step "add a feature", conventions and pitfalls. |
@@ -34,6 +34,13 @@ debug, extend or fork the mod. Read it first, then the docs it links to.
 
 1. **Offline games or your own hosted session only.** Every change is
    client-side. Do not add anything designed to disrupt other players.
+   Anything that spawns actors or calls Server RPCs must check that the
+   local player is the session host (`BP_PlayerState_C.isHost == true`;
+   see `isHostPlayer` in `DropLoop.lua` / `Cheats.lua`) and refuse with a
+   clear message in someone else's online lobby - a guest using the v0.5.7
+   drop loop in a matchmade lobby was removed from the session by the game,
+   and God Mode as a guest only re-filled local health (the host still
+   applied the lethal damage), so both are host-only since v0.5.8.
 2. **Never fake an unavailable feature.** Stat Points, Joker Slots, Prestige,
    Giant Heads, Bow Homing, End Game LOSE, Reset Save File and Open Shader Map
    had no working game mechanism on the tested build; they show an honest
@@ -63,6 +70,10 @@ debug, extend or fork the mod. Read it first, then the docs it links to.
    `CHANGELOG.md`, `README.md` and a `TEST-EVIDENCE.md` section. The menu
    itself shows only the tested game build (`FAR FAR WEST 0.4.0.2`), not the
    mod version, so tab screenshots stay valid across releases.
+9. **God Mode and the Drop Loop are offline / own hosted session only.**
+   Both refuse guest sessions (`BP_PlayerState_C.isHost == false`) with a
+   clear reason and never send Server RPCs or half-apply local state in
+   someone else's lobby. Self Revive is an automatic COMBAT toggle.
 
 ## Fast path: add or debug a feature
 

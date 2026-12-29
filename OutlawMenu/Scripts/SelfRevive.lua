@@ -1,20 +1,20 @@
--- Outlaw Menu - Self Revive (Nexus mod 151 "Self Revive" feature set).
+-- Outlaw Menu - Self Revive for Far Far West 0.4.0.2.
 --
--- Verified live mechanisms (research/v06-selfrevive-probe.md):
---   * Lethal hits replace the controlled pawn with BP_PlayerGhost_C for a
---     ~5-6 s window before BP_Leaderboard_C / hasFinishedMission=true.
---   * BP_PlayerGhost_C.F_Revive_Server() (0 args) restores a new BP_Player_C,
---     destroys the ghost and continues the mission; it only works before the
---     leaderboard has opened.
---   * GameplayStatics:SetGlobalTimeDilation(ctx, 0.0001) freezes the solo
---     game (movement and ghost timeout) while UE4SS polling/menu keep working.
---   * BP_PlayerState_C.invincible = true blocks lethal hits; use it for a
---     3 second real-time protection window after a self revive.
---   * Solo detection: BP_GameState_C.PlayerArray length == 1 (isHost is true
---     in co-op host too, so it is not a solo test).
--- The module detects the ghost/lethal state each tick, freezes solo time,
--- exposes a YES/NO prompt for the overlay, revives on Y, lets death continue
--- on N, and restores time dilation/health/protection cleanly.
+-- Verified mechanisms (research/v06-selfrevive-probe.md, live co-op log 2026-12-29):
+--   * Lethal hit handling: the game swaps the local pawn to BP_PlayerGhost_C
+--     (or playerHeal/playerMaxHeal reaches 0) before the mission-end
+--     leaderboard opens.
+--   * BP_PlayerGhost_C.F_Revive_Server() (0 args, Server RPC) restores control
+--     to a new BP_Player_C, destroys the ghost, leaves playerHeal=25 of 130.
+--     It works before the leaderboard opens and also as a co-op client
+--     (verified in a matchmade co-op session: the revive RPC kept working).
+--   * After reviving we restore playerHeal to playerMaxHeal and shield to max,
+--     and set BP_PlayerState_C.invincible = true for 3 s real time (unless God
+--     Mode is already on).
+--   * v0.5.0-v0.5.7 showed a YES/NO prompt overlay (Y = revive, N = die) with a
+--     solo time freeze while it was open. v0.5.8 removes the prompt: while the
+--     COMBAT -> Self Revive toggle is ON, the module revives automatically as
+--     soon as a lethal state is seen (no window/popup, no Y/N keys, no freeze).
 local UEHelpers = require('UEHelpers')
 local U = _G.OutlawMenuUtil
 assert(U, 'OutlawMenuUtil was not initialized')
@@ -22,18 +22,17 @@ assert(U, 'OutlawMenuUtil was not initialized')
 local R = {}
 
 local PROTECTION_SECONDS = 3.0
-local FREEZE_DILATION = 0.0001
+local REVIVE_COOLDOWN = 0.5
 
 local enabled = false
-local prompt = nil
 local protection = nil
 local cheatsRef = nil
--- Pawn/ghost whose lethal state was already declined or dismissed (e.g. the
--- player pressed N, disabled Self Revive or reset cheats during the prompt).
--- While the same pawn stays in that lethal state the prompt must not reappear
--- or re-freeze time; it clears when the pawn changes or is no longer lethal
--- (normal death timeout to the leaderboard, revive, next death actor, heal-up).
+-- Lethal pawn whose automatic revive failed; cleared when the state changes
+-- so a failed revive is not retried every tick.
 local ignoredPawn = nil
+local autoRevives = 0
+local lastReviveAt = nil
+local lastError = nil
 
 local function log(message)
     U.log('[SelfRevive] ' .. tostring(message))
@@ -75,6 +74,8 @@ local function isMissionPlayer(pawn)
         and not name:find('BP_PlayerGhost_C', 1, true)
 end
 
+-- The controller's Pawn can lag a tick behind the ghost swap; look for the
+-- live ghost actor when the pawn itself is not one yet.
 local function findGhost(ctx)
     if isGhostPawn(ctx.pawn) then return ctx.pawn end
     local ok, list = pcall(FindAllOf, 'BP_PlayerGhost_C')
@@ -88,55 +89,6 @@ local function findGhost(ctx)
     return nil
 end
 
-local function gameplayStatics()
-    local ok, cls = pcall(function() return StaticFindObject('/Script/Engine.GameplayStatics') end)
-    if ok and U.valid(cls) then
-        local ok2, cdo = pcall(function() return cls:GetCDO() end)
-        if ok2 and U.valid(cdo) then return cdo end
-    end
-    return nil
-end
-
-local function readTimeDilation(contextObject)
-    if not U.valid(contextObject) then return nil end
-    local cdo = gameplayStatics()
-    if not cdo then return nil end
-    local ok, value = pcall(function() return cdo:GetGlobalTimeDilation(contextObject) end)
-    value = tonumber(ok and value or nil)
-    if value and value == value and value > 0 and value < 100 then return value end
-    return nil
-end
-
-local function setTimeDilation(contextObject, value)
-    if not U.valid(contextObject) then return false, 'No world context.' end
-    local cdo = gameplayStatics()
-    if not cdo then return false, 'GameplayStatics is unavailable.' end
-    local ok, err = pcall(function() cdo:SetGlobalTimeDilation(contextObject, value) end)
-    if not ok then return false, err end
-    return true
-end
-
-local function isSolo(gs)
-    if U.valid(gs) then
-        local arr = U.field(gs, 'PlayerArray')
-        if arr ~= nil then
-            local count = 0
-            U.each(arr, function() count = count + 1 end)
-            if count > 0 then return count <= 1 end
-        end
-    end
-    local controllers = 0
-    local ok, list = pcall(FindAllOf, 'BP_PlayerState_C')
-    if ok and type(list) == 'table' then
-        for _, ps in ipairs(list) do
-            if U.valid(ps) and not objectName(ps):find('Default__', 1, true) then
-                controllers = controllers + 1
-            end
-        end
-    end
-    return controllers <= 1
-end
-
 local function godModeActive()
     if cheatsRef and type(cheatsRef.state) == 'function' then
         local ok, st = pcall(cheatsRef.state)
@@ -146,24 +98,6 @@ local function godModeActive()
         end
     end
     return false
-end
-
-local function restorePromptTime(timePrompt, contextObject)
-    if not timePrompt or not timePrompt.frozen then return end
-    timePrompt.frozen = false
-    local target = tonumber(timePrompt.prevTD) or 1.0
-    if target <= 0.001 or target > 4 then target = 1.0 end
-    local obj = contextObject
-    if not U.valid(obj) then
-        local ctx = context()
-        obj = ctx.pawn or ctx.controller
-    end
-    local ok, err = setTimeDilation(obj, target)
-    if ok then
-        log(string.format('time dilation restored to %.2f', target))
-    else
-        log('could not restore time dilation: ' .. tostring(err))
-    end
 end
 
 local function clearProtection(restoreInvincible)
@@ -182,115 +116,14 @@ local function clearProtection(restoreInvincible)
     end
 end
 
-local function closePrompt(reason)
-    local p = prompt
-    prompt = nil
-    if not p then return end
-    if reason then log('prompt closed: ' .. tostring(reason)) end
-end
-
-local function declineInternal(reason)
-    local p = prompt
-    prompt = nil
-    if not p then return false end
-    local ctx = context()
-    restorePromptTime(p, ctx.pawn or ctx.controller)
-    ignoredPawn = ctx.pawn or p.ghost
-    log('self revive declined/closed (' .. tostring(reason or 'declined') .. '); normal death continues')
-    return true
-end
-
-local function triggerPrompt(ctx, ghost)
-    local gs = ctx.gameState
-    local solo = isSolo(gs)
-    local ctxObject = ctx.pawn or ctx.controller
-    local prevTD = readTimeDilation(ctxObject)
-    if not prevTD or prevTD < 0.01 then prevTD = 1.0 end
-    local frozen = false
-    if solo then
-        local ok, err = setTimeDilation(ctxObject, FREEZE_DILATION)
-        if ok then
-            frozen = true
-            log('solo time frozen while prompt is open')
-        else
-            log('time freeze failed: ' .. tostring(err))
-        end
-    end
-    prompt = {
-        ghost = ghost,
-        solo = solo,
-        frozen = frozen,
-        prevTD = prevTD,
-        started = os.clock(),
-        sawGhost = ghost ~= nil,
-    }
-    log(string.format('lethal hit intercepted; prompt shown (solo=%s frozen=%s)', tostring(solo), tostring(frozen)))
-end
-
-local function availability()
-    local ctx = context()
-    if not U.valid(ctx.controller) then return false, 'No local player is ready.' end
-    local name = objectName(ctx.pawn)
-    if not U.valid(ctx.pawn) or name:find('BP_EmptyPawn', 1, true) or name:find('BP_TitleScreen', 1, true) then
-        return false, 'Enter an offline game or host a session first.'
-    end
-    return true, ''
-end
-
-function R.attachCheats(module)
-    if type(module) == 'table' then cheatsRef = module end
-end
-
-function R.setEnabled(on)
-    if on then
-        local available, reason = availability()
-        if not available then return false, reason end
-        enabled = true
-        log('enabled')
-        return true, 'Self Revive: ON. Lethal hits show a YES/NO prompt (Y = revive, N = die).'
-    end
-    enabled = false
-    if prompt then declineInternal('disabled') end
-    if protection then clearProtection(true) end
-    log('disabled')
-    return true, 'Self Revive: OFF.'
-end
-
-function R.toggle()
-    if enabled then return R.setEnabled(false) end
-    return R.setEnabled(true)
-end
-
-function R.hasPrompt()
-    return prompt ~= nil
-end
-
-function R.promptState()
-    if not prompt then return nil end
-    return {
-        active = true,
-        solo = prompt.solo == true,
-        frozen = prompt.frozen == true,
-    }
-end
-
-function R.confirm()
-    local p = prompt
-    if not p then return false, 'No Self Revive prompt is active.' end
-    local ctx = context()
+local function performAutoRevive(ctx, ghost)
     local gs = ctx.gameState
     if U.valid(gs) and U.field(gs, 'hasFinishedMission') == true then
-        prompt = nil
-        restorePromptTime(p, ctx.pawn or ctx.controller)
-        return false, 'Mission already ended; revive is no longer possible.'
-    end
-    local ghost = p.ghost
-    if not U.valid(ghost) or not isGhostPawn(ghost) then
-        ghost = findGhost(ctx)
+        return false
     end
     local revived = false
     local errText = nil
-    if ghost then
+    if U.valid(ghost) and isGhostPawn(ghost) then
         local fn = U.field(ghost, 'F_Revive_Server')
         if fn then
             local ok, err = pcall(fn, ghost)
@@ -306,16 +139,19 @@ function R.confirm()
         -- No ghost yet (lethal health state before the swap): restoring health
         -- and protection on the live character is enough.
         revived = true
+    else
+        errText = 'no ghost available'
     end
     if not revived then
-        log('revive failed: ' .. tostring(errText))
-        prompt = nil
-        restorePromptTime(p, ctx.pawn or ctx.controller)
-        ignoredPawn = ctx.pawn or p.ghost
-        return false, 'Revive failed: ' .. tostring(errText or 'no ghost available.')
+        ignoredPawn = ctx.pawn or ghost
+        lastError = tostring(errText or 'no ghost available')
+        log('auto revive failed: ' .. lastError)
+        return false
     end
-    prompt = nil
     ignoredPawn = nil
+    lastError = nil
+    autoRevives = autoRevives + 1
+    lastReviveAt = os.clock()
     local after = context()
     local ps = after.playerState or ctx.playerState
     if U.valid(ps) then
@@ -349,16 +185,43 @@ function R.confirm()
             wasInvincible = wasInvincible,
         }
     end
-    local restoreObj = after.pawn or after.controller or ctx.controller
-    restorePromptTime(p, restoreObj)
-    log(string.format('revived; health restored; protection=%s', tostring(protection ~= nil and protection.selfApplied)))
-    return true, 'Revived! 3 seconds of protection active.'
+    log(string.format('auto revived #%d; health restored; protection=%s', autoRevives,
+        tostring(protection ~= nil and protection.selfApplied)))
+    return true
 end
 
-function R.decline()
-    if not prompt then return false, 'No Self Revive prompt is active.' end
-    declineInternal('declined')
-    return true, 'Self revive declined.'
+local function availability()
+    local ctx = context()
+    if not U.valid(ctx.controller) then return false, 'No local player is ready.' end
+    local name = objectName(ctx.pawn)
+    if not U.valid(ctx.pawn) or name:find('BP_EmptyPawn', 1, true) or name:find('BP_TitleScreen', 1, true) then
+        return false, 'Enter an offline game or host a session first.'
+    end
+    return true, ''
+end
+
+function R.attachCheats(module)
+    if type(module) == 'table' then cheatsRef = module end
+end
+
+function R.setEnabled(on)
+    if on then
+        local available, reason = availability()
+        if not available then return false, reason end
+        enabled = true
+        ignoredPawn = nil
+        log('enabled (automatic revive)')
+        return true, 'Self Revive: ON. You are revived automatically when you would die (3 seconds protection).'
+    end
+    enabled = false
+    if protection then clearProtection(true) end
+    log('disabled')
+    return true, 'Self Revive: OFF.'
+end
+
+function R.toggle()
+    if enabled then return R.setEnabled(false) end
+    return R.setEnabled(true)
 end
 
 function R.tick()
@@ -374,43 +237,11 @@ function R.tick()
             end
         end
     end
-    if not enabled then
-        if prompt then declineInternal('disabled') end
-        return
-    end
+    if not enabled then return end
     local ctx = context()
-    if not U.valid(ctx.controller) then
-        if prompt then declineInternal('no controller') end
-        return
-    end
+    if not U.valid(ctx.controller) then return end
     local gs = ctx.gameState
     local missionEnded = U.valid(gs) and U.field(gs, 'hasFinishedMission') == true
-    if prompt then
-        if missionEnded then
-            local p = prompt
-            prompt = nil
-            restorePromptTime(p, ctx.pawn or ctx.controller)
-            ignoredPawn = nil
-            log('mission ended while prompt was open; prompt closed')
-            return
-        end
-        local ghost = findGhost(ctx)
-        if ghost then
-            prompt.ghost = ghost
-            prompt.sawGhost = true
-        else
-            local pawnNow = ctx.pawn
-            if prompt.sawGhost and isMissionPlayer(pawnNow) then
-                -- Revived by a teammate/other path while the prompt was open.
-                local p = prompt
-                prompt = nil
-                restorePromptTime(p, pawnNow or ctx.controller)
-                ignoredPawn = nil
-                log('already revived externally; prompt closed')
-            end
-        end
-        return
-    end
     if missionEnded then
         ignoredPawn = nil
         return
@@ -422,8 +253,7 @@ function R.tick()
         lethal = true
     elseif isMissionPlayer(ctx.pawn) then
         -- Fallback: negative health is the loading screen (-1); only a real zero
-        -- health on the mission pawn counts as a lethal state. Avoid scanning
-        -- all ghosts every tick unless the pawn is actually lethal/low.
+        -- health on the mission pawn counts as a lethal state.
         local heal = ctx.playerState and tonumber(U.field(ctx.playerState, 'playerHeal')) or nil
         if heal and heal <= 0.0001 and heal >= -0.001 then
             ghost = findGhost(ctx)
@@ -433,15 +263,18 @@ function R.tick()
     if ignoredPawn ~= nil and (not lethal or ctx.pawn ~= ignoredPawn) then
         ignoredPawn = nil
     end
-    if lethal and ctx.pawn ~= ignoredPawn then
-        triggerPrompt(ctx, ghost)
-    end
+    if not lethal or ctx.pawn == ignoredPawn then return end
+    if lastReviveAt ~= nil and (now - lastReviveAt) < REVIVE_COOLDOWN then return end
+    performAutoRevive(ctx, ghost)
 end
 
 function R.resetAll()
     enabled = false
-    if prompt then declineInternal('reset') end
     if protection then clearProtection(true) end
+    ignoredPawn = nil
+    autoRevives = 0
+    lastReviveAt = nil
+    lastError = nil
     log('reset')
     return true, 'Self Revive reset.'
 end
@@ -463,12 +296,12 @@ function R.state()
         available = available == true,
         reason = reason or '',
         enabled = enabled == true,
-        promptActive = prompt ~= nil,
-        solo = prompt ~= nil and prompt.solo == true or false,
-        frozen = prompt ~= nil and prompt.frozen == true or false,
+        auto = true,
+        revives = autoRevives,
+        lastReviveAt = lastReviveAt,
+        lastError = lastError or '',
         protectionRemaining = remaining,
         inMission = inMission,
-        prompt = R.promptState(),
     }
 end
 

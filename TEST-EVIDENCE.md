@@ -1,3 +1,87 @@
+# Outlaw Menu v0.5.8 — test evidence
+
+**Date:** 29 December 2026  
+**Mod:** Outlaw Menu v0.5.8 (source fix on GitHub `main`, not packaged as a release)  
+**Game:** Far Far West 0.4.0.2 — **CL 5353 — Steam build 27610343**, Unreal Engine 5.8.4  
+**Loader:** UE4SS v3.0.1-1183 with the four 0.4.0.2 signatures and `UE4SS-settings.ini` from halu103's Far Far West modkit v1.2.8  
+**Scope:** (1) Mission Item Drop Loop (`DropLoop.lua`) offline / own hosted session only (`BP_PlayerState_C.isHost == false` blocks it); (2) God Mode offline / own hosted session only (guest "regens my health but I can still be killed" half-application removed); (3) Self Revive converted to an automatic toggle (no YES/NO prompt, no Y/N keys, no solo time freeze).
+
+## Incident analysis (user report: "game crashed while dropping items", 2026-12-29 ~01:16)
+
+| Item | Finding |
+| --- | --- |
+| What happened | **Not a crash.** The game removed the player from an online multiplayer session: `FarFarWest-backup-2026.12.29-07.16.40.log` (session 01:12:13–01:16:40) shows `[MP_Join]` at 07.13.48 with `ConnectString=[EOS:0002fe98e92649dfb7d7a8e40cb3f753]` and `LoadMap: EOS:.../Game/Levels/L_Map_FarWest` — the local player was a **client** of a remote host. At `07.16.22:019` the log has `LogFFWNet: net client kick_received: ST_UI_Menu_KickReason The ban hammer has spoken!`, then `UEngine::BroadcastNetworkFailure: FailureType = ConnectionLost` and maps to `L_OpeningCredits?closed` → `L_Disconnected`. |
+| Not a crash | The same log ends normally: `All Windows Closed` → `RequestExit(0, UGameEngine::Tick.ViewportClosed)` at 07.16.39 → `Log file closed, 12/29/26 01:16:40`. No `Fatal error`/assert line, no `crash_*.dmp` in Win64, no `Saved\Crashes` folder, and the Windows Application event log has no Application Error / WER event for the game in the last 2 hours. |
+| Why the mod is involved | The v0.5.7 drop loop spawns pickups with `BP_PlayerState_C.F_SpawnActor_Server` (a Server RPC). As a guest, those requests go to the other player's host (the game log already shows `No owning connection for actor ... will not be processed` for other RPCs in that session). The host/game removed the guest. The mod is documented as offline games or your own hosted session only. |
+| Why the old UE4SS log is gone | The player relaunched at 01:17:12; UE4SS overwrites `ue4ss\UE4SS.log` on every start, so the 01:12 session's Lua log was replaced (the relaunched session loaded v0.5.7 cleanly: `Outlaw Menu v0.5.7 loaded...`, no DevTest, no `[OutlawMenu] ERROR`). |
+| Second online session | The relaunch at 01:17:14 joined another matchmade lobby as a client (`ConnectString=[EOS:0002f38103fd49f1a27bfd57bd7815ee]`, `LoadMap: EOS:.../L_Map_Area41` at 07.17.58) and disconnected at 07.20.27 (`EOS_Lobby_NotOwner`, `lobbies/session_not_found` — the lobby was gone; no `kick_received` line). |
+| Fix | `DropLoop.lua` host check (`isHostPlayer`, used by `missionReady` which `toggleLoop`, `dropOnce`, `tick` and `state` all go through); guest sessions show `Item drops are offline / own hosted session only - you are a guest in someone else's online session.`, the DROP LOOP button is disabled and no spawn RPC is sent. Details in CHANGELOG 0.5.8. |
+
+## Incident analysis (user reports: God Mode "regents my heath but i can still be killed", Self Revive "should be a toggle not a window popup", 2026-12-29 ~01:31–01:41)
+
+| Item | Finding |
+| --- | --- |
+| Where the reports came in | Queued user messages in the 2026-12-29 Claude session (`44e4ffb2…`): 01:31:10 `"god mod is not working right it regents my heath but i can still be killed"`, 01:41:36 `"Self Revive should be a toggle not a window popup and it should rev if self auto if its on when i tested this and i pressed yes in the window popup it would not work"`. |
+| Session context | `%TEMP%\ffw-user-session-0117-UE4SS.log` (the user's 01:17–01:35 session, clean v0.5.7): God Mode toggled ON at 01:19:31 (`[Cheats] God Mode ON`), then `[Cheats] god: Player state is not ready.` at 01:20:16 / 01:23:45 / 01:25:50 / 01:28:15 / 01:28:41. Self Revive toggled ON at 01:29:54 in a co-op session (`solo=false`), then repeated `lethal hit intercepted; prompt shown (solo=false frozen=false)` / `revived; health restored; protection=false` pairs (01:29:54–01:31+) — the player kept dying and pressing Y to revive. |
+| Why God Mode still let the player die | The same session's game log shows the local player was a **guest** in matchmade EOS lobbies (`[MP_Join] Client shadow session on STEAM`, `ConnectString=[EOS:...]`, e.g. join at 01:17:58 `L_Map_Area41`). God Mode wrote local `invincible = true` and topped `playerHeal` up every tick (the visible "health regen"), but the host applies damage, so a lethal hit still swapped the player to `BP_PlayerGhost_C`. |
+| Why Self Revive was changed | The v0.5.0–v0.5.7 YES/NO overlay required keyboard Y/N (which could collide with game binds) and the user wanted the toggle to auto-revive. The old log shows `F_Revive_Server` itself worked (revives happened) — the friction was the prompt/keys. v0.5.8 removes the prompt and revives automatically while the COMBAT toggle is ON. |
+| No config/provider issue | The 2026-12-29 retrying in Claude Code was a separate DeepSeek `/anthropic` 500/504 issue (see `~/.claude/projects/…ffw-menu-mod/44e4ffb2….jsonl` `system/api_error` records and `~/AppData/Local/Claude-3p/logs/cli-diagnostics.jsonl` `cli_api_retry`); nothing in the mod or these fixes depends on it. |
+
+## Results summary (v0.5.8)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 17 `OutlawMenu/Scripts/*.lua` and `tools/DevTest.lua` passed `tools/check_lua.py` (after the final edits). |
+| God Mode – toggle & fields (offline saloon + Woodlands, `isHost=true`) | **Pass** — `cheat:god` → `DevTest cheat god ok=true message=God Mode: ON.`, `instinfo:BP_PlayerState_C` `invincible=true`, `playerHeal=130/130`; OFF → `invincible=false`, `DevTest cheat god ok=true message=God Mode: OFF.` |
+| God Mode – real enemy damage (offline Woodlands) | **Pass** — `cheatmenu:spawnBoss` activated `BP_BossSpawner_Cryptic_C_1`; with God Mode ON (02:19:47–02:20:34, 47 s) the player stayed `BP_Player_C` with `playerHeal=130.00`, `invincible=true` in every snapshot (`realGod0/5/10/15/20`); immediately after `resetcheats` (God Mode off) the same enemies killed the player within ~13 s (`ctrlPawn=BP_Leaderboard_C`, `playerHeal=0.00`, `invincible=false` at 02:20:48). |
+| God Mode – forced-death RPC caveat | **Observed** — `callfn:BP_Player_C:F_RequestDeath_Client` still swapped to `BP_PlayerGhost_C` with `ps.invincible=true` (raw field, and also with `callfn:BP_PlayerState_C:F_SetGodmode:true`); it is the game's forced-death RPC, not the normal damage path. |
+| God Mode – guest gating | **Code path; not live-reproducible solo** — offline session is `isHost=true`, so the button is enabled. The guest test is the same `isHostPlayer` (`BP_PlayerState_C.isHost`; fallback `PlayerController.NetConnection`) used by DropLoop v0.5.8; the disabled COMBAT button prints the reason under the note (`God Mode is offline / own hosted session only ...`). |
+| Self Revive – automatic revive (offline Woodlands) | **Pass** — `selfrevive` → `DevTest selfrevive ok=true message=Self Revive: ON. You are revived automatically when you would die (3 seconds protection).`, `STATE selfrevive available=true enabled=true auto=true revives=0 inMission=true`; `callfn:BP_Player_C:F_RequestDeath_Client` at 02:18:25 → `[SelfRevive] auto revived #1; health restored; protection=true` 40 ms later; new `BP_Player_C`, `playerHeal=130.00`, `ps.invincible=true`; `[SelfRevive] 3s protection ended` at 3.0 s → `invincible=false`; mission continued. |
+| Self Revive – real enemy death | **Pass** — with a boss and enemies attacking, `[SelfRevive] auto revived #2; health restored; protection=true` at 02:19:16 and protection ended 3.0 s later (state `revives=2`). |
+| Self Revive – reset / cleanup | **Pass** — `resetcheats` → `DevTest resetcheats ok=true message=All cheats and movement values reset.`; state `god:off ... selfrevive enabled=false revives=0`. |
+| Drop Loop host guard (existing v0.5.8 edit) | **Offline state verified** — `v06snap` reports `ps.isHost=true` in the offline mission; the guest block (`isHost=false`) was not re-run live in this round (needs a real matchmade guest session; code is the identical `isHostPlayer` check). |
+| Clean up / restore | **Pass** — live `OutlawMenu` restored from the pre-test backup (20 files, 17 scripts incl. `DropLoop.lua`, no `DevTest.lua`, `test-command.txt` or `config.txt`); saves restored from `%TEMP%\ffw-save-pre-v058` with matching SHA-256 (`.save` `309e9bb3…`, `.save.bak` `0c7204bd…`); game closed. |
+
+### Details from the live dev log (`ue4ss\UE4SS.log`, 2026-12-29 01:54–02:21 local)
+
+```
+01:54:08 [Lua] [OutlawMenu] Outlaw Menu v0.5.8 loaded: 12 tabs, cheats, self revive, progress, jokers, aimbot, world, mission controls, teleport, combat noclip ready.
+01:56:27 [Lua] [OutlawMenu] DevTest auto-opened the menu in BP_Player_Lobby_C ... L_Lobby ...
+01:57:05 STATE cheats available=true reason= toggles{god:off,...} values{runSpeed:1.0,...}
+01:57:05 STATE selfrevive available=true reason= enabled=false auto=true revives=0 inMission=false protectionRemaining=0.00 lastError=
+01:57:07 DIAG instinfo val invincible=false | isHost=true | playerHeal=130.0 | playerMaxHeal=130.0
+01:57:12 [Cheats] God Mode ON
+01:57:12 DevTest cheat god ok=true message=God Mode: ON.
+01:57:14 DIAG instinfo val invincible=true | isHost=true | playerHeal=130.0 | playerMaxHeal=130.0
+01:57:16 DevTest cheat god ok=true message=God Mode: OFF.      -> invincible=false
+02:10:38 DIAG callfn BP_PlayerGhost_C.F_Revive_Server ok=true (ghost timeout had passed; leaderboard)
+02:12:38 DIAG callfn BP_PlayerState_C.F_SetGodmode ok=true args=1
+02:12:40 DIAG instinfo val invincible=true | playerHeal=130.0
+02:12:42 DIAG callfn BP_Player_C.F_RequestDeath_Client ok=true
+02:12:45 DIAG v06snap[...] ctrlPawn=BP_PlayerGhost_C ... ps.invincible=true     (forced RPC bypasses invincible)
+02:16:41 [CheatMenu] boss spawner activated: BP_BossSpawner_Cryptic_C_1
+02:18:21 [SelfRevive] enabled (automatic revive)
+02:18:25 DIAG callfn BP_Player_C.F_RequestDeath_Client ok=true
+02:18:25 [SelfRevive] auto revived #1; health restored; protection=true
+02:18:27 DIAG v06snap[srAfter1] ctrlPawn=BP_Player_C_2147443244 ... ps.playerHeal=130.00 ps.invincible=true
+02:18:28 [SelfRevive] 3s protection ended
+02:18:32 DIAG v06snap[sr4s] ctrlPawn=BP_Player_C_2147443244 ... ps.invincible=false
+02:19:16 [SelfRevive] auto revived #2; health restored; protection=true       (real enemy kill)
+02:19:19 [SelfRevive] 3s protection ended
+02:19:32 DIAG v06snap[now] ... ps.playerHeal=121.39 ps.invincible=false        (enemies actively hitting)
+02:19:47 DevTest cheat god ok=true message=God Mode: ON.
+02:19:49 DIAG v06snap[realGod0]  ctrlPawn=BP_Player_C ... ps.playerHeal=130.00
+02:19:56 DIAG v06snap[realGod5]  ctrlPawn=BP_Player_C ... ps.playerHeal=130.00
+02:20:03 DIAG v06snap[realGod10] ctrlPawn=BP_Player_C ... ps.playerHeal=130.00
+02:20:10 DIAG v06snap[realGod15] ctrlPawn=BP_Player_C ... ps.playerHeal=130.00
+02:20:17 DIAG v06snap[realGod20] ctrlPawn=BP_Player_C ... ps.playerHeal=130.00
+02:20:34 DevTest resetcheats ok=true message=All cheats and movement values reset.
+02:20:36 STATE cheats ... god:off ... ; STATE selfrevive ... enabled=false auto=true revives=0
+02:20:48 DIAG v06snap[afterReset] ctrlPawn=BP_Leaderboard_C ... ps.playerHeal=0.00 ps.invincible=false
+```
+
+_Notes on what was not tested live: the God Mode / Drop Loop guest block requires joining an online session as a client (single offline client available in this round); the Self Revive automatic build was not re-run in a live co-op session (the 2026-12-29 user log proved the same `F_Revive_Server` call works as a client with the old prompt build)._
+
 # Outlaw Menu v0.5.7 — test evidence
 
 **Date:** 29 December 2026  

@@ -21,6 +21,11 @@
 --     collects them; the pickup actors are still real world drops.
 --   * Mission-only: the loop auto-stops if the pawn is no longer a mission
 --     player (saloon / title / mission end).
+--   * Host-only (offline or own hosted session): spawn requests are Server
+--     RPCs, so in someone else's online lobby (BP_PlayerState_C.isHost ==
+--     false) the loop refuses to start and shows why. A guest using the
+--     loop in a matchmade online lobby was removed by the game with the
+--     disconnect message "The ban hammer has spoken!".
 local UEHelpers = require('UEHelpers')
 local U = _G.OutlawMenuUtil
 assert(U, 'OutlawMenuUtil was not initialized')
@@ -91,6 +96,28 @@ local function context()
 end
 
 local MISSION_REASON = 'Enter a mission first (pickups only drop during a mission).'
+-- Dropping spawns real actors through the Server RPC
+-- BP_PlayerState_C.F_SpawnActor_Server. Only the host (offline / own hosted
+-- session) may do that safely: in someone else's online lobby the spawn
+-- requests go to their host and the game can remove the guest from the
+-- session (observed: kicked with "The ban hammer has spoken!" while using
+-- the loop in a matchmade online lobby). Guests get this honest reason.
+local GUEST_REASON = 'Item drops are offline / own hosted session only - you are a guest in someone else\'s online session.'
+
+local function isHostPlayer(c)
+    if U.valid(c.playerState) then
+        local isHost = U.field(c.playerState, 'isHost')
+        if isHost == true or isHost == 1 then return true end
+        if isHost == false or isHost == 0 then return false end
+    end
+    -- isHost unavailable: a client's PlayerController has a NetConnection,
+    -- the host/offline player does not.
+    if U.valid(c.controller) then
+        local connection = U.field(c.controller, 'NetConnection')
+        if connection ~= nil and U.valid(connection) then return false end
+    end
+    return true
+end
 
 local function missionReady(c)
     if not U.valid(c.controller) or not U.valid(c.pawn) or not U.valid(c.playerState) then
@@ -98,6 +125,7 @@ local function missionReady(c)
     end
     local okLocal, isLocal = pcall(function() return c.controller:IsLocalPlayerController() end)
     if not okLocal or isLocal ~= true then return false, MISSION_REASON end
+    if not isHostPlayer(c) then return false, GUEST_REASON end
     local name = U.text(c.pawn:GetFullName())
     if name:find('BP_Player_C', 1, true) and not name:find('BP_Player_Lobby_C', 1, true) then
         return true, ''
@@ -365,7 +393,12 @@ function M.toggleLoop()
     end
     local c = context()
     local ready, reason = missionReady(c)
-    if not ready then return false, reason end
+    if not ready then
+        if reason == GUEST_REASON then
+            log('loop blocked: guest in another host\'s online session (offline / own hosted session only)')
+        end
+        return false, reason
+    end
     local chosen = selectedItems()
     if #chosen == 0 then
         return false, 'Item drop loop: select Gold, Souls or Uranium first.'
@@ -423,6 +456,7 @@ end
 function M.state()
     local c = context()
     local ready, reason = missionReady(c)
+    local host = isHostPlayer(c)
     local items = {}
     for _, item in ipairs(ITEMS) do
         items[#items + 1] = { id = item.id, label = item.label, selected = selected[item.id] == true }
@@ -431,6 +465,9 @@ function M.state()
         available = true,
         inMission = ready == true,
         reason = reason or '',
+        hostOnly = true,
+        isHost = host == true,
+        guestBlocked = U.valid(c.playerState) and host ~= true,
         active = active == true,
         interval = interval,
         amount = amount,

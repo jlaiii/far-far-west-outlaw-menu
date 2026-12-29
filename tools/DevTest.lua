@@ -2339,11 +2339,11 @@ local function stateCommand()
             S.log('STATE selfrevive available=' .. tostring(st.available)
                 .. ' reason=' .. tostring(st.reason)
                 .. ' enabled=' .. tostring(st.enabled == true)
-                .. ' promptActive=' .. tostring(st.promptActive == true)
-                .. ' solo=' .. tostring(st.solo == true)
-                .. ' frozen=' .. tostring(st.frozen == true)
+                .. ' auto=' .. tostring(st.auto == true)
+                .. ' revives=' .. tostring(st.revives or 0)
                 .. ' inMission=' .. tostring(st.inMission == true)
-                .. ' protectionRemaining=' .. string.format('%.2f', tonumber(st.protectionRemaining) or 0))
+                .. ' protectionRemaining=' .. string.format('%.2f', tonumber(st.protectionRemaining) or 0)
+                .. ' lastError=' .. tostring(st.lastError or ''))
         else
             S.log('STATE selfrevive error=' .. tostring(st))
         end
@@ -4444,20 +4444,8 @@ local function runCommand(command)
         runAfterAction('cheatmenu ' .. fn, 'cheatMenu', fn)
     elseif command == 'selfrevive' then
         runAfterAction('selfrevive', 'toggleSelfRevive', nil)
-    elseif command == 'selfreviveyes' then
-        if S.SelfRevive and type(S.SelfRevive.confirm) == 'function' then
-            local ok, res, msg = pcall(S.SelfRevive.confirm)
-            S.log('DevTest selfreviveyes ok=' .. tostring(ok) .. ' result=' .. tostring(res) .. ' message=' .. tostring(msg))
-        else
-            S.log('DevTest selfreviveyes: module unavailable')
-        end
-    elseif command == 'selfreviveno' then
-        if S.SelfRevive and type(S.SelfRevive.decline) == 'function' then
-            local ok, res, msg = pcall(S.SelfRevive.decline)
-            S.log('DevTest selfreviveno ok=' .. tostring(ok) .. ' result=' .. tostring(res) .. ' message=' .. tostring(msg))
-        else
-            S.log('DevTest selfreviveno: module unavailable')
-        end
+    elseif command == 'selfreviveyes' or command == 'selfreviveno' then
+        S.log('DevTest ' .. command .. ': Self Revive is automatic in v0.5.8+ (no prompt window; toggle with selfrevive)')
     elseif command == 'teleportlook' then
         runAfterAction('teleportlook', 'teleportLook', nil)
     elseif command == 'teleportobj' then
@@ -4576,8 +4564,8 @@ local function runCommand(command)
                 local ids = {}
                 for _, it in ipairs(st.items or {}) do ids[#ids + 1] = tostring(it.id) .. '=' .. tostring(it.selected) end
                 local counts = st.counts or {}
-                S.log(string.format('DevTest dropstate active=%s inMission=%s interval=%.2f amount=%d dropped=%d gold=%d souls=%d uranium=%d failed=%d tracked=%d pulled=%d reason=%s items[%s]',
-                    tostring(st.active), tostring(st.inMission), tonumber(st.interval) or 0, tonumber(st.amount) or 0,
+                S.log(string.format('DevTest dropstate active=%s inMission=%s isHost=%s guestBlocked=%s interval=%.2f amount=%d dropped=%d gold=%d souls=%d uranium=%d failed=%d tracked=%d pulled=%d reason=%s items[%s]',
+                    tostring(st.active), tostring(st.inMission), tostring(st.isHost), tostring(st.guestBlocked), tonumber(st.interval) or 0, tonumber(st.amount) or 0,
                     tonumber(st.dropped) or 0, tonumber(counts.gold) or 0, tonumber(counts.souls) or 0,
                     tonumber(counts.uranium) or 0, tonumber(st.failedCalls) or 0,
                     tonumber(st.tracked) or 0, tonumber(st.pulled) or 0,
@@ -4605,6 +4593,20 @@ local function runCommand(command)
         else
             S.log('DevTest dropadjust invalid: ' .. tostring(key) .. ' ' .. tostring(deltaText))
         end
+    elseif command == 'droptoggle' then
+        runAfterAction('droptoggle', 'dropLoopToggle', nil)
+    elseif command:match('^dropitem:([%w_]+)$') then
+        local id = command:match('^dropitem:([%w_]+)$')
+        runAfterAction('dropitem ' .. id, 'dropItemToggle', id)
+    elseif command:match('^dropamount:(%d+)$') then
+        local value = tonumber(command:match('^dropamount:(%d+)$'))
+        runAfterAction('dropamount ' .. tostring(value), 'dropAmountPreset', value)
+    elseif command:match('^dropinterval:([%-%d%.]+)$') then
+        local delta = tonumber(command:match('^dropinterval:([%-%d%.]+)$'))
+        runAfterAction('dropinterval ' .. tostring(delta), 'dropAdjust', { key = 'interval', delta = delta })
+    elseif command:match('^dropamountadj:([%-%d]+)$') then
+        local delta = tonumber(command:match('^dropamountadj:([%-%d]+)$'))
+        runAfterAction('dropamountadj ' .. tostring(delta), 'dropAdjust', { key = 'amount', delta = delta })
     elseif command:match('^noclipspeed:(.+)$') then
         local value = tonumber(command:match('^noclipspeed:(.+)$'))
         if value then

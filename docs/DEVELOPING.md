@@ -106,7 +106,7 @@ running while the menu is closed.
 | Interval | What it drives |
 | --- | --- |
 | 250 ms | `updateVisible` (open/close the renderer as `S.visible` changes, render while visible) |
-| 50 ms | `Noclip.updateBoost` (R speed boost while held), `SelfRevive.tick` + prompt overlay, `Aimbot.tick(menuVisible)`, `DropLoop.tick` |
+| 50 ms | `Noclip.updateBoost` (R speed boost while held), `SelfRevive.tick` (automatic revive since v0.5.8; no prompt overlay), `Aimbot.tick(menuVisible)`, `DropLoop.tick` |
 | 16 ms | `Cheats.fastTick` (values the game resets every frame: FOV, slow-motion dilation, No Spell Cooldown spam, Infinite Ammo pin) and the Combat Noclip fallback when the frame loop is unavailable |
 | per frame | `LoopInGameThreadAfterFrames(1, updateCombatNoclip)` - Combat Noclip flight moves the character once per rendered frame with `GetWorldDeltaSeconds` |
 | 150 ms | `World.tick`, `Cheats.tick` (slower re-apply/refill checks) |
@@ -267,11 +267,22 @@ Example: add a small "MyFeature" panel on an existing tab.
   set. The mod does not hook Blueprint functions to drive gameplay; it polls
   state in loops and performs RPC/function calls directly on reflected
   objects. Do not design a feature around `RegisterHook` on a BP function.
-- **Server RPCs are callable from the local player.** Examples:
-  `BP_PlayerState_C:F_SpawnActor_Server(class, transform, pawn, 0)`,
-  `BP_PlayerGhost_C:F_Revive_Server(...)`, `BP_GameState_C:F_AddUranium(10)`,
-  `BP_PlayerState_C:F_GoToLobby_Server()`. They work in offline/own-hosted
-  sessions.
+- **Server RPCs are callable from the local player - but only safe as the
+  host.** Examples: `BP_PlayerState_C:F_SpawnActor_Server(class, transform,
+  pawn, 0)`, `BP_PlayerGhost_C:F_Revive_Server(...)`,
+  `BP_GameState_C:F_AddUranium(10)`, `BP_PlayerState_C:F_GoToLobby_Server()`.
+  They work in offline/own-hosted sessions. When the player is a **client in
+  someone else's online lobby** (`BP_PlayerState_C.isHost == false`, or the
+  PlayerController has a `NetConnection`), those RPCs go to the other
+  player's host and the game can remove the guest from the session - the
+  v0.5.7 drop loop did exactly that (game log `kick_received: ... The ban
+  hammer has spoken!`). Gate any new spawning/RPC feature on the host check
+  in `DropLoop.isHostPlayer` (same helper in `Cheats.lua` for God Mode; both
+  are host-only since v0.5.8). Self Revive stays usable as a co-op client
+  (its `F_Revive_Server` on the ghost was observed working in a matchmade
+  session) but no longer shows a prompt or freezes time. Built-in mission
+  controls and Joker spawn are still ungated: the mod's rule is offline
+  games or your own hosted session only.
 - **Some values are reset by the game every frame.** The camera eases
   `CineCamera.FieldOfView` back toward 110, and time dilation / No Spell
   Cooldown / Infinite Ammo need constant re-application: that is what
@@ -318,7 +329,8 @@ version. The quick map:
 | World | `World.lua` | `BP_BlendableAtmosphere_*` actor fields + `F_Update`/`F_UpdateFog`; prop classes spawned as actors |
 | Mission controls | `CheatMenu.lua` | `BP_GameState_C` / `BP_PlayerState_C` / `BP_BossSpawner_C` / `BP_TrainExtraction_C` functions |
 | Drop loop | `DropLoop.lua` | `BP_Pickable_Gold_C`, `BP_Pickable_Soul_C`, `BP_Pickable_Fuel_C` (Uranium), `F_SpawnActor_Server` |
-| Self Revive | `SelfRevive.lua` | `BP_PlayerGhost_C.F_Revive_Server`, ghost/lethal detection, solo time dilation freeze |
+| Self Revive | `SelfRevive.lua` | `BP_PlayerGhost_C.F_Revive_Server`, ghost/lethal detection, automatic revive toggle (no prompt/keys/time freeze since v0.5.8), 3 s `invincible` protection, 0.5 s revive cooldown |
+| God Mode | `Cheats.lua` | `BP_PlayerState_C.invincible`, `playerHeal`/`playerMaxHeal`, `AC_PlayerState_Shield`; offline / own hosted session only (`isHostPlayer`) |
 
 When you discover something new about the game build, write it down in the
 README "How each feature works" section for your feature - that is the

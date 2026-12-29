@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Value changes are client-side and intended for offline games or your
 -- own hosted session. See README.md for controls, limitations and credits.
-local VERSION = '0.5.7'
+local VERSION = '0.5.8'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -723,10 +723,15 @@ local function start()
                 std('cheat-action-' .. def.id, def.label, cx + col * (actW + actGap), 336 + row * 38,
                     actW, 34, 'cheatAction', def.id, avail, false, 12, '#44363B')
             end
-            text('Rapid Fire: fire delay 0.07 s - tap or hold shoot. Infinite Ammo: magazine and reserve stay full. No Spell Cooldown keeps cooldowns at 0. Self Revive: lethal hits show YES/NO (Y = revive, N = die).',
+            text('Rapid Fire: fire delay 0.07 s - tap or hold shoot. Infinite Ammo: magazine and reserve stay full. No Spell Cooldown keeps cooldowns at 0. Self Revive: revives you automatically when you would die (3 seconds protection).',
                 cx + 4, 416, cw - 8, 10, '#BCB1A3', { wrap = true, height = 44 })
+            local godEntry = toggles.god
             if not avail then
                 text(m.cheatsReason or 'Cheats are not available right now.', cx + 4, 464, cw - 8, 11,
+                    '#F28B82', { wrap = true, height = 24 })
+            elseif type(godEntry) == 'table' and godEntry.available == false
+                and tostring(godEntry.reason or '') ~= '' then
+                text(tostring(godEntry.reason), cx + 4, 464, cw - 8, 11,
                     '#F28B82', { wrap = true, height = 24 })
             end
 
@@ -1983,88 +1988,6 @@ local function start()
         espShown = true
     end
 
-    -- Self Revive prompt overlay: passive CanvasView above the menu/ESP. It
-    -- shows a centered YES/NO prompt while a lethal hit is intercepted.
-    local function promptLayout(model, vp)
-        local vpW = math.max(1, tonumber(vp and vp.width) or 1920)
-        local vpH = math.max(1, tonumber(vp and vp.height) or 1080)
-        local boxW = math.min(680, math.max(340, vpW - 60))
-        local boxH = 210
-        local x = math.floor((vpW - boxW) / 2)
-        local y = math.floor(vpH * 0.30)
-        local scene = {
-            width = vpW,
-            height = vpH,
-            marginX = 0,
-            marginY = 0,
-            dpiScale = (vp and vp.dpiScale) or 1,
-            commands = {},
-            hits = {},
-        }
-        local c = scene.commands
-        local function bar(bx, by, bw, bh, color)
-            c[#c + 1] = { kind = 'bar', x = bx, y = by, width = bw, height = bh, fraction = 1, color = color }
-        end
-        local function text(value, tx, ty, tw, size, color, justify, wrap)
-            c[#c + 1] = { kind = 'text', text = value, x = tx, y = ty, width = tw, height = size * 1.7,
-                size = size, color = color, justification = justify or 0, wrap = wrap == true }
-        end
-        bar(x - 3, y - 3, boxW + 6, boxH + 6, '#B48B49')
-        bar(x, y, boxW, boxH, '#17141D')
-        bar(x, y, boxW, 3, '#E2B969')
-        bar(x, y + boxH - 3, boxW, 3, '#8C3B32')
-        text('SELF REVIVE', x + 20, y + 18, boxW - 40, 26, '#E2B969', 1)
-        text('YOU WOULD HAVE DIED', x + 20, y + 60, boxW - 40, 16, '#F4E7CA', 1)
-        text('[Y]  YES  -  Revive now (3 seconds protection)', x + 20, y + 96, boxW - 40, 15, '#7BC47F', 1)
-        text('[N]  NO  -  Stay dead', x + 20, y + 124, boxW - 40, 15, '#F28B82', 1)
-        local note
-        if model and model.solo and model.frozen then
-            note = 'Solo: time is frozen while this prompt is open.'
-        elseif model and model.solo then
-            note = 'Solo: press Y or N.'
-        else
-            note = 'Co-op: no time freeze - teammates can also revive you.'
-        end
-        text(note, x + 20, y + 162, boxW - 40, 12, '#BCB1A3', 1, true)
-        return scene
-    end
-
-    local promptRenderer = CanvasView.new({
-        getController = localController,
-        layout = promptLayout,
-        passive = true,
-        zOrder = 9975,
-    })
-    local promptShown = false
-    local function updateSelfRevivePrompt()
-        local mod = S.SelfRevive
-        local active = false
-        local promptState = nil
-        if mod ~= nil and type(mod.promptState) == 'function' then
-            local ok, value = pcall(mod.promptState)
-            if ok and type(value) == 'table' and value.active == true then
-                active = true
-                promptState = value
-            end
-        end
-        if not active then
-            if promptShown or promptRenderer.attached then
-                pcall(function() promptRenderer:render(nil) end)
-            end
-            promptShown = false
-            return
-        end
-        local ok, err = pcall(function() promptRenderer:render(promptState) end)
-        if not ok then
-            reportError('selfrevive-prompt', err)
-            promptShown = false
-            pcall(function() promptRenderer:render(nil) end)
-            return
-        end
-        promptShown = true
-    end
-    S.promptRenderer = promptRenderer
-
     local function updateVisible()
         if not S.visible then return end
         refreshEconomy()
@@ -2291,23 +2214,6 @@ local function start()
             end)
             return
         end
-        local revive = S.SelfRevive
-        if revive ~= nil and type(revive.hasPrompt) == 'function' and revive.hasPrompt() then
-            ExecuteInGameThread(function()
-                if not revive.hasPrompt() then return end
-                local ok, err = false, nil
-                if def.id == 'Y' then
-                    ok, err = pcall(revive.confirm)
-                elseif def.id == 'N' then
-                    ok, err = pcall(revive.decline)
-                else
-                    return
-                end
-                if not ok then reportError('selfrevive-key', err) end
-                if S.visible then renderMenu() end
-            end)
-            return
-        end
         if S.teleportKey and S.teleportKey.id == def.id then
             triggerTeleportHotkey()
             return
@@ -2362,8 +2268,8 @@ local function start()
         local ok, err = pcall(Noclip.updateBoost)
         if not ok then reportError('boost', err) end
     end)
-    -- Self Revive: intercepts lethal/ghost state, freezes solo time while the
-    -- Y/N prompt is open, revives with 3 s protection, and updates the prompt overlay.
+    -- Self Revive (automatic): while the COMBAT toggle is ON, a lethal/ghost
+    -- state is revived immediately with 3 s protection. No prompt window.
     LoopInGameThreadWithDelay(50, function()
         if not S.enabled then return end
         local revive = S.SelfRevive
@@ -2371,8 +2277,6 @@ local function start()
             local ok, err = pcall(revive.tick)
             if not ok then reportError('selfrevive', err) end
         end
-        local okPrompt, promptErr = pcall(updateSelfRevivePrompt)
-        if not okPrompt then reportError('selfrevive-prompt', promptErr) end
     end)
     -- Combat noclip runtime: maintains Flying mode, camera-look flight
     -- (smoothed 3D velocity, W follows look pitch/yaw), speed preset and R boost.

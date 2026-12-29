@@ -55,11 +55,17 @@ a "clean" verification run.
    **Insert** or **F8**. Keyboard and mouse input only reach the game while
    its window is focused.
 5. **To test mission-only features** start a mission from the saloon.
-   `callfn:BP_Player_Lobby_C:F_StartMissionPreparation` (DevTest) opens the
-   mission selection; pick a marker and start the mission (the game loads the
-   map for roughly 30-45 s). `cheatmenu:returnToLobby` goes back to the
-   saloon. Mission-only features include the Drop Loop, the built-in mission
-   controls and Joker spawning; permanent resource edits are saloon-only.
+   - `callfn:BP_Player_Lobby_C:F_StartMissionPreparation` (DevTest) opens the
+     mission selection; pick a marker and start the mission (the game loads the
+     map for roughly 30-45 s). `cheatmenu:returnToLobby` goes back to the
+     saloon. Mission-only features include the Drop Loop, the built-in mission
+     controls and Joker spawning; permanent resource edits are saloon-only.
+   - **Starting the mission without a foreground click:** the game captures the
+     mouse and warps the OS cursor to screen centre, so `ffw-click.ps1
+     -Foreground` on START MISSION can miss. A background click selects the
+     marker (e.g. WOODLANDS at 2560x1440 `(1797, 507)`), then
+     `callfn:UI_StartMission_C:F_ClickStartButton` (0 args) starts the selected
+     mission directly (verified 2026-12-29).
 
 ## 4. Driving DevTest
 
@@ -141,20 +147,28 @@ World, mission, teleport, Jokers, props
 | `cheatmenu:<fn>` | Built-in cheat action: `finishObjective`, `callExtraction`, `spawnBoss`, `spawnModifier`, `addUranium`, `addDisturbance`, `endGameWin`, `returnToLobby`, `startStorm`, `stopStorm`, `revealMap`, `unlockAllChallenges`, `unlockAllDifficulties`. |
 | `teleportlook`, `teleportobj`, `teleportboss`, `rebindteleport`, `rebindnoclip`, `rebindcombat` | Teleport actions and key-rebind UI actions. |
 | `jokerstep:<n>`, `jokermode`, `jokerspawn` | Browse Jokers, cycle DIRECT/GROUND, spawn selected (mission only). |
-| `selfrevive`, `selfreviveyes`, `selfreviveno` | Self Revive toggle and YES/NO on the active prompt. `callfn:BP_Player_C:F_RequestDeath_Client` in a mission triggers the ghost window. |
+| `selfrevive` | Self Revive toggle (automatic since v0.5.8: while ON, every lethal hit/ghost is revived immediately; state logs `enabled=`, `auto=true`, `revives=`, `lastError=`, `protectionRemaining=`). `callfn:BP_Player_C:F_RequestDeath_Client` in a mission triggers the ghost window. `selfreviveyes` / `selfreviveno` are accepted but only log that Self Revive is automatic (no prompt any more). |
+| `state` (relevant fields) | `STATE cheats` lists `god:on/off` and `god(unavailable)` (guest session) with the reason under `STATE cheats unavailable ...`; `STATE selfrevive` lists `enabled`, `auto`, `revives`, `inMission`, `protectionRemaining`, `lastError`. |
 
-Drop loop (v0.5.7)
+Drop loop (v0.5.7+, host check since v0.5.8)
 
 | Command | Effect |
 | --- | --- |
-| `dropstate` | Dump `active`, `inMission`, `interval`, `amount`, `dropped`, per-item counts, `failed`, `tracked`, `pulled`, `reason`, selected items. |
-| `droponce` | Drop one batch now through `DropLoop.dropOnce()`. |
-| `dropadjust:<interval\|amount>:<delta>` | Adjust a setting through `DropLoop.adjust`. |
+| `dropstate` | Dump `active`, `inMission`, `isHost`, `guestBlocked`, `interval`, `amount`, `dropped`, per-item counts, `failed`, `tracked`, `pulled`, `reason`, selected items. |
+| `droponce` | Drop one batch now through `DropLoop.dropOnce()` (also subject to the mission + host checks). |
+| `dropadjust:<interval\|amount>:<delta>` | Adjust a setting through `DropLoop.adjust` directly. |
+| `droptoggle` | Menu action `dropLoopToggle` through the action path (OFF when running; ON only in a mission as host). |
+| `dropitem:<gold\|souls\|uranium>` | Menu action `dropItemToggle`. |
+| `dropamount:<1-10>` | Menu action `dropAmountPreset`. |
+| `dropinterval:<delta>` / `dropamountadj:<delta>` | Menu action `dropAdjust` for interval (seconds, e.g. `0.05`) or amount (e.g. `1`). |
 
-The Drop Loop's menu actions (`dropLoopToggle`, `dropItemToggle`,
-`dropAmountPreset`) are exercised with real foreground clicks on the MISSION
-tab; add `runAfterAction('drop...', 'dropLoopToggle', nil)` branches to
-DevTest if you want scriptable toggles.
+In a guest session (joined online lobby, `isHost=false`) `dropstate` reports
+`guestBlocked=true`, `inMission=false` and `reason=Item drops are offline /
+own hosted session only ...`; `droptoggle` logs `DevTest droptoggle
+ok=false message=...` and `[DropLoop] loop blocked: guest in another host's
+online session ...`, and nothing is sent to the host. To see the guest path
+live you have to join an online session as a client (title screen -> online
+play); everything else can be tested offline.
 
 Generic reflection / probing (no code changes needed)
 
@@ -218,8 +232,15 @@ Select-String -Path $log -Pattern 'OutlawMenu\]|\[Cheats\]|\[Aimbot\]|\[DropLoop
 ## 7. Known testing limits
 
 - Verified mostly in solo Offline/LAN sessions (saloon `L_Lobby` plus
-  Woodlands / Canyon missions). Co-op behaviour (for example the Self Revive
-  no-freeze path) is untested.
+  Woodlands / Canyon missions). Co-op guest behaviour cannot be reproduced
+  with one client: the 2026-12-29 user matchmade co-op log showed old-prompt
+  Self Revive revives working as a client and God Mode/Drop Loop failing or
+  getting kicked as a guest; v0.5.8 therefore gates God Mode and the Drop
+  Loop to host/offline sessions (`isHost=true` offline) and makes Self Revive
+  automatic. See `TEST-EVIDENCE.md` v0.5.8.
+- **Forced death is not a damage test:** `callfn:BP_Player_C:F_RequestDeath_Client`
+  swaps to the ghost even with God Mode's `invincible=true`; to test God Mode
+  use real enemy hits (e.g. `cheatmenu:spawnBoss` and let the boss attack).
 - The Drop Loop was stress-checked at 50 pickups/s (amount 5 x all three at
   0.30 s) and 30/s (amount 1 x all three at 0.10 s); the maximum setting
   (amount 10 x all three at 0.10 s) was not stress-tested.
