@@ -1,5 +1,5 @@
 ====================================================================
- OUTLAW MENU v0.5.19  -  Far Far West
+ OUTLAW MENU v0.5.20  -  Far Far West
  Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
 ====================================================================
 
@@ -106,6 +106,9 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
    is open, the menu closes itself and removes the old host widget cleanly.
    v0.5.19: Weapons & Spells Anywhere ON by default; Keep Frozen / Freeze All
    toggles; Gift 20 Each All toggle (10 -> 20 each).
+   v0.5.20: Drop Loop stops automatically at 300 pickup actors in the world
+   (refuses to restart while at/over the cap); Self Revive pauses runaway
+   revive loops (same ghost 3 attempts / 5 revives in 3 s).
   - PROPS: 14-prop spawner with navigation, quick spawn and clear.
   - TELEPORT: Teleport to Look (default key J, rebindable), Teleport to
     Objective and Teleport to Boss in missions.

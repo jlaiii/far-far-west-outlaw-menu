@@ -1,5 +1,29 @@
 # Outlaw Menu changelog
 
+## 0.5.20 — 2026-12-29
+
+Crash reduction after the 06:23:56 UE4SS crash.
+
+### Crash analysis
+
+- `ue4ss/crash_2026_12_29_06_23_56.1059478.dmp`: access violation `0xc0000005` at `UE4SS.dll+0xc77550` — the **identical Lua table-lookup site** as the 05:12 crash (garbage Lua pointer in Rax/Rbx).
+- Session right before the crash: `giftAll` auto waiting at **506 pickup actors**; Mission Item Drop Loop set to Gold+Souls+Uranium × 10 every 0.30 s spawned **810 pickups in 8 seconds** (`dropped 780` at 06:23:17, loop OFF total=810 at 06:23:18); Self Revive then fired **17 times in ~8 s** on a ghost (#69–#85, every ~0.5 s, `protection=false`); Combat Noclip was toggled on a `BP_PlayerGhost_C`; then 7 `cheatAdjust` clicks on MOVEMENT before the crash at 06:23:56.
+- The v0.5.17 crash journal worked: next launch logged `CRASH: previous session left a UE4SS crash dump: crash_2026_12_29_06_23_56.1059478.dmp` and the last 25 `actions-prev.log` lines in `UE4SS.log`.
+
+### Fixed / hardened
+
+- **DropLoop 300-pickup cap (`DropLoop.lua`):** before each drop counts `BP_Pickable_Gold_C` / `BP_Pickable_Soul_C` / `BP_Pickable_Fuel_C` via `FindAllOf`; at 300+ actors it sets `active=false`, logs `loop auto-stopped: N pickup actors in world (limit 300); collect some before restarting`, and `toggleLoop` refuses to start with `Too many pickups on the ground (N). Collect some before starting the loop.` Because it checks before each drop, the final drop can overshoot by up to selected items × amount.
+- **Self Revive runaway guard (`SelfRevive.lua`):** tracks the same ghost actor name and recent revive timestamps; pauses with `auto revive paused: same ghost still down after 3 attempts` or `auto revive paused: 5 revives in 3.0 s; waiting for pawn change` and sets `ignoredPawn` until the pawn/state changes. `resetAll` clears the streak and timestamps.
+- `main.lua describeActionValue`: logs `cheatAdjust` tables as `key delta` instead of `table`.
+- `VERSION = '0.5.20'`; docs/site/README-FIRST updated.
+
+### Verified live (v0.5.20 dev build + DevTest, `L_Map_Desert`, 2026-12-29 06:25–06:30 local)
+
+- **Startup/crash report:** `Outlaw Menu v0.5.20 loaded`; startup logged the 06:23 crash report with the prior journal tail (25 lines ending in the `cheatAdjust` clicks).
+- **Lua syntax:** all 18 scripts pass `tools/check_lua.py`.
+- **DropLoop cap:** `dropitem:uranium`, `dropitem:souls`, `dropamount:10`, `droptoggle` → `first drop spawned=30`; drops every ~0.6 s (60 pickups): 59 → 119 → 179 → 239 → 299 pickups; then `loop auto-stopped: 321 pickup actors in world (limit 300); collect some before restarting`; a second `droptoggle` returned `DevTest droptoggle ok=false message=Too many pickups on the ground (321). Collect some before starting the loop.` Game stayed alive (process 1, no crash dump). Test pickups removed with `destroyclass:BP_Pickable_Gold_C` / `_Soul_C` / `_Fuel_C` (99 each destroyed).
+- **Not live-tested:** Self Revive pause path with a real ghost loop (code only), host (non-guest) mission, and the exact heavy combo (300+ pickups + ghost loop + Movement sliders) that crashed 06:23.
+
 ## 0.5.19 — 2026-12-29
 
 Adds saloon weapon/spell freedom, persistent freeze toggles and a repeating 20-each gift toggle.

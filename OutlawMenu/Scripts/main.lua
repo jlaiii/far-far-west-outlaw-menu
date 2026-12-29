@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Client-side cheats for offline play and co-op with friends (host or guest).
 -- Use online only with friends in their lobby. See README.md for details.
-local VERSION = '0.5.19'
+local VERSION = '0.5.20'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -1785,11 +1785,17 @@ local function start()
     local function describeActionValue(value)
         if type(value) == 'table' then
             local name = value.action or value.id
-            if name == nil then return 'table' end
-            if value.key ~= nil then
-                return tostring(name) .. ' target=' .. tostring(value.key)
+            if name ~= nil then
+                if value.key ~= nil then
+                    return tostring(name) .. ' target=' .. tostring(value.key)
+                end
+                return tostring(name)
             end
-            return tostring(name)
+            if value.key ~= nil then
+                local delta = value.delta
+                return tostring(value.key) .. (delta ~= nil and (' ' .. tostring(delta)) or '')
+            end
+            return 'table'
         end
         return tostring(value)
     end

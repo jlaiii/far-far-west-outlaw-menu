@@ -33,6 +33,21 @@ local ignoredPawn = nil
 local autoRevives = 0
 local lastReviveAt = nil
 local lastError = nil
+local recentRevives = {}
+local MAX_RECENT_REVIVES = 5
+local RECENT_WINDOW = 3.0
+local lastGhostKey = nil
+local sameGhostAttempts = 0
+local MAX_SAME_GHOST_ATTEMPTS = 3
+
+local function countRecentRevives(now)
+    local kept = {}
+    for _, at in ipairs(recentRevives) do
+        if now - at < RECENT_WINDOW then kept[#kept + 1] = at end
+    end
+    recentRevives = kept
+    return #kept
+end
 
 local function log(message)
     U.log('[SelfRevive] ' .. tostring(message))
@@ -125,6 +140,27 @@ local function performAutoRevive(ctx, ghost)
     if U.valid(gs) and U.field(gs, 'hasFinishedMission') == true then
         return false
     end
+    local now = os.clock()
+    local ghostKey = ghost and objectName(ghost) or nil
+    if ghostKey ~= nil then
+        if ghostKey == lastGhostKey then
+            sameGhostAttempts = sameGhostAttempts + 1
+        else
+            lastGhostKey = ghostKey
+            sameGhostAttempts = 1
+        end
+        if sameGhostAttempts > MAX_SAME_GHOST_ATTEMPTS then
+            ignoredPawn = ghost or ctx.pawn
+            log(string.format('auto revive paused: same ghost still down after %d attempts', MAX_SAME_GHOST_ATTEMPTS))
+            return false
+        end
+    end
+    local recent = countRecentRevives(now)
+    if recent >= MAX_RECENT_REVIVES then
+        ignoredPawn = ghost or ctx.pawn
+        log(string.format('auto revive paused: %d revives in %.1f s; waiting for pawn change', recent, RECENT_WINDOW))
+        return false
+    end
     local revived = false
     local errText = nil
     if U.valid(ghost) and isGhostPawn(ghost) then
@@ -155,7 +191,8 @@ local function performAutoRevive(ctx, ghost)
     ignoredPawn = nil
     lastError = nil
     autoRevives = autoRevives + 1
-    lastReviveAt = os.clock()
+    lastReviveAt = now
+    recentRevives[#recentRevives + 1] = now
     local after = context()
     local ps = after.playerState or ctx.playerState
     if U.valid(ps) then
@@ -270,6 +307,10 @@ function R.tick()
     if ignoredPawn ~= nil and (not lethal or ctx.pawn ~= ignoredPawn) then
         ignoredPawn = nil
     end
+    if not lethal then
+        lastGhostKey = nil
+        sameGhostAttempts = 0
+    end
     if not lethal or ctx.pawn == ignoredPawn then return end
     if lastReviveAt ~= nil and (now - lastReviveAt) < REVIVE_COOLDOWN then return end
     performAutoRevive(ctx, ghost)
@@ -282,6 +323,9 @@ function R.resetAll()
     autoRevives = 0
     lastReviveAt = nil
     lastError = nil
+    recentRevives = {}
+    lastGhostKey = nil
+    sameGhostAttempts = 0
     log('reset')
     return true, 'Self Revive reset.'
 end

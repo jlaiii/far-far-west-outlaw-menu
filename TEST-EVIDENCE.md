@@ -1,3 +1,36 @@
+# Outlaw Menu v0.5.20 — test evidence
+
+**Date:** 29 December 2026  
+**Mod:** Outlaw Menu v0.5.20 (source on GitHub `main`; GitHub Release v0.5.20)  
+**Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4  
+**Scope:** DropLoop 300-pickup safety cap and Self Revive runaway guard after the 06:23 UE4SS crash.
+
+## Results summary (v0.5.20 dev build)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 18 scripts pass `tools/check_lua.py`; startup `Outlaw Menu v0.5.20 loaded`. |
+| Crash report on next launch | **Pass** — `CRASH: previous session left a UE4SS crash dump: crash_2026_12_29_06_23_56.1059478.dmp` + last 25 `actions-prev.log` lines (ending with `tab movement`, 7× `cheatAdjust`) copied into `UE4SS.log`. |
+| DropLoop cap | **Pass (L_Map_Desert)** — 3 items × 10, 0.30 s: drops at 59/119/179/239/299 pickups; `loop auto-stopped: 321 pickup actors in world (limit 300); collect some before restarting`; second `droptoggle` → `Too many pickups on the ground (321). Collect some before starting the loop.` Game stayed alive, no crash. Test pickups destroyed (`destroyclass` 99 each). |
+| Self Revive guard | **Not live-tested** — code path added (`auto revive paused: same ghost still down after 3 attempts` / `5 revives in 3.0 s`); syntax-checked only. |
+| Crash analysis | `crash_2026_12_29_06_23_56.1059478.dmp`: AV `0xc0000005` at `UE4SS.dll+0xc77550`, same Lua table fault as 05:12. Before it: `giftAll auto waiting: 506 pickup actors`; DropLoop spawned 810 pickups in 8 s; Self Revive fired #69–#85 every ~0.5 s on a ghost; Combat Noclip on `BP_PlayerGhost_C`; 7 Movement `cheatAdjust` clicks. |
+| Not live-tested | Exact heavy combo; Self Revive ghost loop; host (non-guest) case. |
+
+### Key live log lines (2026-12-29 06:25–06:30 local)
+
+```
+06:25:34 [OutlawMenu] CRASH: previous session left a UE4SS crash dump: crash_2026_12_29_06_23_56.1059478.dmp
+06:25:34 [OutlawMenu] CRASH: action cheatAdjust value=table   (x7 in previous session tail)
+06:29:30 [DropLoop] loop ON items=Gold, Souls, Uranium every=0.30s amount=10
+06:29:30 [DropLoop] first drop spawned=30 failed=0 items=Gold, Souls, Uranium every=0.30s amount=10
+06:29:33 [DropLoop] dropped 299 pickups so far (gold=119 souls=90 uranium=90 failedCalls=0 tracked=0 pulled=0)
+06:29:34 [DropLoop] loop auto-stopped: 321 pickup actors in world (limit 300); collect some before restarting
+06:29:40 [DropLoop] loop blocked: 321 pickup actors in world (limit 300)
+06:29:40 DevTest droptoggle ok=false message=Too many pickups on the ground (321). Collect some before starting the loop.
+```
+
+---
+
 # Outlaw Menu v0.5.19 — test evidence
 
 **Date:** 29 December 2026  

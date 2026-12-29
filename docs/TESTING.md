@@ -304,6 +304,13 @@ Select-String -Path $log -Pattern 'OutlawMenu\]|\[Cheats\]|\[Aimbot\]|\[DropLoop
   `instinfo:BP_Manager_Buffs_C|BuffList` (`Items=<array n=1>`) after >3 s
   and `n=0` after OFF. `GIFT 20 EACH` toggle drops 20×3 per friend, repeats
   every 5 s, pauses at the 300-pickup cap, and OFF stops future repeats.
+- **DropLoop pickup cap + Self Revive guard (v0.5.20):** in a mission set all three
+  items, amount 10, interval 0.30 s and start the loop; it must auto-stop with
+  `loop auto-stopped: N pickup actors in world (limit 300)` around 300 actors,
+  and restarting must fail with `Too many pickups on the ground (N)` while the
+  game stays alive. Check Self Revive pauses after 3 attempts on the same ghost
+  or 5 revives in 3 s (`auto revive paused: ...`). Destroy test pickups with
+  `destroyclass:BP_Pickable_Gold_C` / `_Soul_C` / `_Fuel_C` (DevTest).
 - **Idle loop cost (v0.5.17):** menu refresh 500 ms (was 250 ms), spell/ammo
   fast tick 33 ms (was 16 ms), ESP overlay skips `aimbot.state()` unless ESP
   is on, Drop Loop returns before `context()` when off, Noclip boost probe

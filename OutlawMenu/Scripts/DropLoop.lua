@@ -52,6 +52,11 @@ local LOG_EVERY_DROPS = 50
 local ASSIST_RANGE = 110
 local ASSIST_SECONDS = 3
 local MAX_TRACKED = 250
+-- Safety cap: together with the gift-all cap this prevents spawning 1000+
+-- pickup actors in one world (the 2026-12-29 06:23 crash followed 810
+-- DropLoop pickups stacked on ~500 existing pickup actors).
+local MAX_WORLD_PICKUPS = 300
+local PICKUP_SHORTS = { 'BP_Pickable_Gold_C', 'BP_Pickable_Soul_C', 'BP_Pickable_Fuel_C' }
 
 local active = false
 local interval = DEFAULT_INTERVAL
@@ -94,6 +99,16 @@ local function context()
     local pawn = controller and U.field(controller, 'Pawn') or nil
     local ps = controller and U.field(controller, 'PlayerState') or nil
     return { controller = controller, pawn = pawn, playerState = ps }
+end
+
+local function worldPickupCount()
+    if type(FindAllOf) ~= 'function' then return 0 end
+    local total = 0
+    for _, short in ipairs(PICKUP_SHORTS) do
+        local ok, list = pcall(FindAllOf, short)
+        if ok and type(list) == 'table' then total = total + #list end
+    end
+    return total
 end
 
 local MISSION_REASON = 'Enter a mission first (pickups only drop during a mission).'
@@ -370,6 +385,14 @@ function M.tick()
     if not lastDropAt then lastDropAt = now end
     local batches = 0
     while active and (now - lastDropAt) >= interval and batches < MAX_CATCHUP_BATCHES do
+        local existing = worldPickupCount()
+        if existing >= MAX_WORLD_PICKUPS then
+            active = false
+            lastError = string.format('pickup safety cap reached (%d actors, limit %d)', existing, MAX_WORLD_PICKUPS)
+            log(string.format('loop auto-stopped: %d pickup actors in world (limit %d); collect some before restarting',
+                existing, MAX_WORLD_PICKUPS))
+            break
+        end
         batches = batches + 1
         lastDropAt = lastDropAt + interval
         local ok, message = dropOnce(c)
@@ -399,6 +422,12 @@ function M.toggleLoop()
     local chosen = selectedItems()
     if #chosen == 0 then
         return false, 'Item drop loop: select Gold, Souls or Uranium first.'
+    end
+    local existing = worldPickupCount()
+    if existing >= MAX_WORLD_PICKUPS then
+        log(string.format('loop blocked: %d pickup actors in world (limit %d)', existing, MAX_WORLD_PICKUPS))
+        return false, string.format('Too many pickups on the ground (%d). Collect some before starting the loop.',
+            existing)
     end
     for _, item in ipairs(chosen) do
         if not resolveClass(item) then
