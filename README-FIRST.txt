@@ -1,5 +1,5 @@
 ====================================================================
- OUTLAW MENU v0.5.30  -  Far Far West
+ OUTLAW MENU v0.5.31  -  Far Far West
  Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
 ====================================================================
 
@@ -28,13 +28,13 @@
      asks to close it.
    - The installer shows numbered steps 1 of 5 through 5 of 5. When it
      finishes it prints in green:
-         SUCCESS! Outlaw Menu v0.5.30 is installed.
+         SUCCESS! Outlaw Menu v0.5.31 is installed.
      Press Enter to launch Far Far West now (or launch it from Steam).
 
  STEP 3 - OPEN THE MENU IN GAME
    1. Launch Far Far West from Steam.
    2. Wait for the bottom-left notice:
-          OUTLAW MENU v0.5.30 LOADED
+          OUTLAW MENU v0.5.31 LOADED
    3. Press F8 or Insert to open the menu.
 
  The installer is automatic and safe:
@@ -74,7 +74,7 @@
     extract the ZIP, and run INSTALL-OUTLAW-MENU.bat.
   - "Illegal characters in path": this was an old installer bug fixed in
     v0.5.23. Make sure you are running the INSTALL-OUTLAW-MENU.bat from
-    this extracted v0.5.30 ZIP.
+    this extracted v0.5.31 ZIP.
   - Game updated past 0.4.0.2 (CL 5353): check for a newer Outlaw Menu release.
   - If the doctor still reports a problem, share the issue-report ZIP it
     creates on your Desktop (or send UE4SS.log from Win64\ue4ss\ and
@@ -184,6 +184,14 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
    detects Steam libraries, folder picker fallback, keeps other UE4SS mods,
    logs to %TEMP%\OutlawMenu-Install.log) and new read-only doctor
    (DIAGNOSE-OUTLAW-MENU.bat -> Desktop\OutlawMenu-Diagnostics.txt).
+   v0.5.31: freeze/stutter fixes — 18 background timers merged into 8
+   per-cadence loops, the per-frame loop skips disabled features, the
+   diagnostics snapshot runs every 10 s with cached states, the open menu
+   redraws only when content changes, the startup crash-dump check no longer
+   blocks load and the action log keeps one handle open. Resource, Progress
+   and Gold/Souls edits write instantly, then the game's own deferred save +
+   one HUD refresh run once per burst and are verified (~0.9 s). Click
+   backlog guards added; Unrestricted Jokers toggles ~12x faster.
    v0.5.30: stability and input fixes — closing Weapon Shop/native screens no
    longer leaves the cursor visible with dead mouse-look; stale UMG widgets
    rebuild safely after transitions; unsafe engine-wide object iteration and

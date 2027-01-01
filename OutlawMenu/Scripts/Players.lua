@@ -553,33 +553,60 @@ local function buildState()
     }
 end
 
-function M.state()
+-- buildState() runs several FindAllOf scans over player classes; the menu
+-- rebuilds twice a second and diagnostics polls it too. Cache briefly;
+-- every menu action invalidates it (handleAction in main.lua).
+local stateCache = { value = nil, at = -100, ttl = 1.25 }
+
+function M.invalidateState()
+    stateCache.value = nil
+    stateCache.at = -100
+end
+
+function M.state(force)
+    local now = os.clock()
+    if not force and stateCache.value ~= nil then
+        local age = now - stateCache.at
+        if age >= 0 and age < stateCache.ttl then return stateCache.value end
+    end
     local ok, result = pcall(buildState)
-    if ok and type(result) == 'table' then return result end
-    log('state failed: ' .. tostring(result))
-    return {
-        available = false,
-        reason = 'Players are not available right now.',
-        players = {},
-        count = 0,
-        others = 0,
-        selectedKey = nil,
-        selectedName = '',
-        isHost = false,
-        hasOtherPlayers = false,
-        inMission = false,
-        autoRevive = team.autoRevive == true,
-        autoHeal = team.autoHeal == true,
-        freezeAll = team.freezeAll == true,
-        giftAll = team.giftAll == true,
-        giftCount = GIFT_ALL_COUNT,
-        revives = team.revives,
-        heals = team.heals,
-        giftAllRemaining = giftAllRemaining(),
-        attachActive = attach.active == true,
-        attachTargetKey = attach.targetKey,
-        attachTargetName = attach.targetName or '',
-    }
+    local state
+    if ok and type(result) == 'table' then
+        state = result
+    else
+        log('state failed: ' .. tostring(result))
+        state = {
+            available = false,
+            reason = 'Players are not available right now.',
+            players = {},
+            count = 0,
+            others = 0,
+            selectedKey = nil,
+            selectedName = '',
+            isHost = false,
+            hasOtherPlayers = false,
+            inMission = false,
+            autoRevive = team.autoRevive == true,
+            autoHeal = team.autoHeal == true,
+            freezeAll = team.freezeAll == true,
+            giftAll = team.giftAll == true,
+            giftCount = GIFT_ALL_COUNT,
+            revives = team.revives,
+            heals = team.heals,
+            giftAllRemaining = giftAllRemaining(),
+            attachActive = attach.active == true,
+            attachTargetKey = attach.targetKey,
+            attachTargetName = attach.targetName or '',
+        }
+    end
+    stateCache.value = state
+    stateCache.at = now
+    return state
+end
+
+function M.invalidateState()
+    stateCache.value = nil
+    stateCache.at = -100
 end
 
 function M.select(key)

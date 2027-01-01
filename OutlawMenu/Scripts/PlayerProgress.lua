@@ -292,11 +292,33 @@ function P.read(contextOverride)
     return state
 end
 
-function P.state()
+-- The menu rebuilds its model twice a second while open and the diagnostics
+-- snapshot asks for this state too; walking every runtime-inventory row each
+-- time is wasted work when nothing changed. Mutations and world transitions
+-- call P.invalidateState() so the UI never shows stale values after an edit.
+local stateCache = { value = nil, at = -100, ttl = 1.25 }
+
+function P.invalidateState()
+    stateCache.value = nil
+    stateCache.at = -100
+end
+
+function P.state(force)
+    local now = os.clock()
+    if not force and stateCache.value ~= nil then
+        local age = now - stateCache.at
+        if age >= 0 and age < stateCache.ttl then return stateCache.value end
+    end
     local ok, result = pcall(P.read)
-    if ok and type(result) == 'table' then return result end
-    local state = newState()
-    state.error = tostring(result)
+    local state
+    if ok and type(result) == 'table' then
+        state = result
+    else
+        state = newState()
+        state.error = tostring(result)
+    end
+    stateCache.value = state
+    stateCache.at = now
     return state
 end
 
@@ -411,7 +433,7 @@ local function buildReplacement(rows, additions)
     return replacement
 end
 
-local function applyRaw(key, rawAfter, label, kind)
+local function applyRaw(key, rawAfter, label, kind, opts)
     if not U.integer(rawAfter) then return false, 'The requested value is not valid.' end
     if kind == 'resource' and (rawAfter < 0 or rawAfter > MAX_RESOURCE) then
         return false, 'Enter a number from 0 to ' .. U.formatNumber(MAX_RESOURCE) .. '.'
@@ -470,6 +492,22 @@ local function applyRaw(key, rawAfter, label, kind)
             if not okLevel then error(levelErr) end
         end
 
+        local summary = label .. ': ' .. describe(before) .. ' -> ' .. describe(rawAfter)
+        P.invalidateState()
+        if opts and opts.deferSave then
+            -- The caller coalesces the save and refreshes the game HUD from
+            -- its scheduler tick; never block the click handler on a save.
+            return {
+                changed = true,
+                pendingSave = true,
+                before = before,
+                after = rawAfter,
+                key = key,
+                summary = summary,
+                message = summary .. '; saving...',
+            }
+        end
+
         local saveOk, saveErr = pcall(function() gi:F_ForceSave() end)
         if not saveOk then
             return {
@@ -506,13 +544,15 @@ local function applyRaw(key, rawAfter, label, kind)
             saved = true,
             before = before,
             after = rawAfter,
-            message = label .. ': ' .. describe(before) .. ' -> ' .. describe(rawAfter) .. '; saved.',
+            key = key,
+            summary = summary,
+            message = summary .. '; saved.',
         }
     end)
     if not ok then
         return false, label .. ' could not be updated: ' .. tostring(result)
     end
-    if result.changed and result.saved then return true, result.message, result end
+    if result.changed and (result.saved or result.pendingSave) then return true, result.message, result end
     if result.unchanged then return true, result.message, result end
     return false, result.message or (label .. ' could not be saved.'), result
 end
@@ -536,7 +576,7 @@ local function resolveTarget(target, c, progress, index)
     return nil, 'Unknown level target: ' .. raw
 end
 
-local function applyBatchLevels(keys, group, level)
+local function applyBatchLevels(keys, group, level, opts)
     local rawTarget = P.xpForLevel(level)
     if not rawTarget then
         return false, 'Level must be a whole number from 1 to ' .. MAX_LEVEL .. '.'
@@ -586,6 +626,18 @@ local function applyBatchLevels(keys, group, level)
             local okLevel, levelErr = verifyNativeLevel(functionLib, gi, actual, level)
             if not okLevel then error(levelErr) end
         end
+        P.invalidateState()
+        if opts and opts.deferSave then
+            local summary = 'All ' .. #keys .. ' ' .. label:lower() .. ' levels set to ' .. level
+            return {
+                changed = true,
+                pendingSave = true,
+                keys = keys,
+                after = rawTarget,
+                summary = summary,
+                message = summary .. '; saving...',
+            }
+        end
         local saveOk, saveErr = pcall(function() gi:F_ForceSave() end)
         if not saveOk then
             return {
@@ -612,28 +664,32 @@ local function applyBatchLevels(keys, group, level)
             }
         end
         return {
+            changed = true,
             saved = true,
+            keys = keys,
+            after = rawTarget,
+            summary = 'All ' .. #keys .. ' ' .. label:lower() .. ' levels set to ' .. level,
             message = 'All ' .. #keys .. ' ' .. label:lower() .. ' levels set to ' .. level .. '; saved.',
         }
     end)
     if not ok then
         return false, 'Could not update ' .. label:lower() .. ' levels: ' .. tostring(result)
     end
-    if result.unchanged or result.saved then return true, result.message, result end
+    if result.unchanged or result.saved or result.pendingSave then return true, result.message, result end
     return false, result.message or ('Could not save the ' .. label:lower() .. ' level changes.'), result
 end
 
-function P.setResource(id, value)
+function P.setResource(id, value, opts)
     local def = RESOURCE_BY_ID[id]
     if not def then return false, 'Unknown resource.' end
     value = tonumber(value)
     if not U.integer(value) or value < 0 or value > MAX_RESOURCE then
         return false, 'Enter a number from 0 to ' .. U.formatNumber(MAX_RESOURCE) .. '.'
     end
-    return applyRaw(def.key, value, def.label, 'resource')
+    return applyRaw(def.key, value, def.label, 'resource', opts)
 end
 
-function P.addResource(id, amount)
+function P.addResource(id, amount, opts)
     local def = RESOURCE_BY_ID[id]
     if not def then return false, 'Unknown resource.' end
     amount = tonumber(amount)
@@ -651,10 +707,10 @@ function P.addResource(id, amount)
     if target < 0 or target > MAX_RESOURCE then
         return false, def.label .. ' must stay between 0 and ' .. U.formatNumber(MAX_RESOURCE) .. '.'
     end
-    return applyRaw(def.key, target, def.label, 'resource')
+    return applyRaw(def.key, target, def.label, 'resource', opts)
 end
 
-function P.setLevel(target, level)
+function P.setLevel(target, level, opts)
     level = tonumber(level)
     if not U.integer(level) or level < 1 or level > MAX_LEVEL then
         return false, 'Level must be a whole number from 1 to ' .. MAX_LEVEL .. '.'
@@ -670,7 +726,7 @@ function P.setLevel(target, level)
     if not ok then return false, 'Could not read the progress inventory: ' .. tostring(resolved) end
     if not resolved then return false, resolveErr or 'Unknown level target.' end
     if resolved.mode == 'group' then
-        return applyBatchLevels(resolved.keys, resolved.group, level)
+        return applyBatchLevels(resolved.keys, resolved.group, level, opts)
     end
     local key = resolved.keys[1]
     local info = LEVEL_INFO[key:lower()]
@@ -678,17 +734,17 @@ function P.setLevel(target, level)
     if not rawAfter then
         return false, 'Level must be a whole number from 1 to ' .. MAX_LEVEL .. '.'
     end
-    return applyRaw(key, rawAfter, info and info.label or key, 'level')
+    return applyRaw(key, rawAfter, info and info.label or key, 'level', opts)
 end
 
-function P.maxLevel(target)
+function P.maxLevel(target, opts)
     if type(target) == 'string' and target:lower():find('prestige', 1, true) then
         return false, PRESTIGE_UNAVAILABLE
     end
-    return P.setLevel(target, MAX_LEVEL)
+    return P.setLevel(target, MAX_LEVEL, opts)
 end
 
-function P.maxAllLevels(group)
+function P.maxAllLevels(group, opts)
     local name = type(group) == 'string' and group:lower() or ''
     local keys
     if name == 'weapon' then
@@ -698,10 +754,10 @@ function P.maxAllLevels(group)
     else
         return false, 'Unknown level group. Use weapon or magic.'
     end
-    return applyBatchLevels(keys, name, MAX_LEVEL)
+    return applyBatchLevels(keys, name, MAX_LEVEL, opts)
 end
 
-function P.addWeaponXp(amount)
+function P.addWeaponXp(amount, opts)
     amount = tonumber(amount)
     if not U.integer(amount) or amount <= 0 then
         return false, 'Enter a positive whole number of XP.'
@@ -723,7 +779,7 @@ function P.addWeaponXp(amount)
         return true, label .. ' is already at maximum level ' .. MAX_LEVEL
             .. ' (' .. U.formatNumber(data.before) .. ' XP).'
     end
-    return applyRaw(data.key, target, label, 'xp')
+    return applyRaw(data.key, target, label, 'xp', opts)
 end
 
 function P.addStatPoints(amount)

@@ -67,7 +67,7 @@ function E.read()
     return data, err
 end
 
-local function setValue(kind, value)
+local function setValue(kind, value, opts)
     local definition = E.KEYS[kind]
     if not definition then return false, 'Unknown value.' end
     value = tonumber(value)
@@ -101,6 +101,23 @@ local function setValue(kind, value)
         if not after then error('read-back failed: ' .. tostring(afterError)) end
         if after.values[definition.key] ~= value then
             error('read-back returned ' .. tostring(after.values[definition.key]))
+        end
+
+        local summary = definition.label .. ' set to ' .. U.formatNumber(value)
+        if opts and opts.deferSave then
+            -- The caller coalesces the game save and HUD refresh onto its
+            -- scheduler tick so the click handler never blocks on disk I/O.
+            return {
+                success = true,
+                changed = true,
+                pendingSave = true,
+                before = before,
+                value = value,
+                key = definition.key,
+                saved = false,
+                summary = summary,
+                message = summary .. '; saving...',
+            }
         end
 
         local saveOk, saveErr = pcall(function()
@@ -155,8 +172,8 @@ function E.apply(kind, text)
     return setValue(kind, value)
 end
 
-function E.setValue(kind, value)
-    return setValue(kind, value)
+function E.setValue(kind, value, opts)
+    return setValue(kind, value, opts)
 end
 
 return E

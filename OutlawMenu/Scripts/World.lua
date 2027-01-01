@@ -450,6 +450,8 @@ local function resolveAtmosphere(c)
         atmoCache.key = nil
         atmoCache.worldKey = nil
         atmoCache.fullName = nil
+        atmoCache.missWorldKey = nil
+        atmoCache.missAt = nil
         return nil, nil, nil
     end
     local cached = atmoCache.actor
@@ -458,18 +460,29 @@ local function resolveAtmosphere(c)
             return cached, atmoCache.key, worldKey
         end
     end
+    -- Remember a failed lookup for a world for a few seconds: without this
+    -- every menu render and diagnostics snapshot rescanned every actor on maps
+    -- that have no BP_BlendableAtmosphere actor.
+    if atmoCache.missWorldKey == worldKey and atmoCache.missAt ~= nil then
+        local age = os.clock() - atmoCache.missAt
+        if age >= 0 and age < 8.0 then return nil, nil, worldKey end
+    end
     local actor, full = findAtmosphere(worldKey)
     if actor then
         atmoCache.actor = actor
         atmoCache.worldKey = worldKey
         atmoCache.fullName = full
         atmoCache.key = identityOf(actor) or full
+        atmoCache.missWorldKey = nil
+        atmoCache.missAt = nil
         return actor, atmoCache.key, worldKey
     end
     atmoCache.actor = nil
     atmoCache.key = nil
     atmoCache.worldKey = nil
     atmoCache.fullName = nil
+    atmoCache.missWorldKey = worldKey
+    atmoCache.missAt = os.clock()
     return nil, nil, worldKey
 end
 
@@ -1359,33 +1372,52 @@ local function buildState()
     }
 end
 
-function W.state()
+local worldStateCache = { value = nil, at = -100, ttl = 1.25 }
+
+function W.invalidateState()
+    worldStateCache.value = nil
+    worldStateCache.at = -100
+end
+
+function W.state(force)
+    local now = os.clock()
+    if not force and worldStateCache.value ~= nil then
+        local age = now - worldStateCache.at
+        if age >= 0 and age < worldStateCache.ttl then return worldStateCache.value end
+    end
     local ok, result = pcall(buildState)
-    if ok and type(result) == 'table' then return result end
-    logThrottled('state-error', 'state failed: ' .. tostring(result), 5)
-    local index = clampIndex()
-    local trailAvailable = rainbow.available == true
-    return {
-        available = false,
-        reason = ATMO_REASON,
-        weather = weather,
-        timeOfDay = timeOfDay,
-        toggles = {
-            giantHeads = { label = 'Giant Heads', on = false, available = false, reason = GIANT_HEADS_REASON },
-            rainbowTrail = {
-                label = 'Rainbow Trail',
-                on = rainbow.on == true,
-                available = trailAvailable,
-                reason = trailAvailable and '' or tostring(rainbow.reason or 'Rainbow Trail is not available.'),
+    local state
+    if ok and type(result) == 'table' then
+        state = result
+    else
+        logThrottled('state-error', 'state failed: ' .. tostring(result), 5)
+        local index = clampIndex()
+        local trailAvailable = rainbow.available == true
+        state = {
+            available = false,
+            reason = ATMO_REASON,
+            weather = weather,
+            timeOfDay = timeOfDay,
+            toggles = {
+                giantHeads = { label = 'Giant Heads', on = false, available = false, reason = GIANT_HEADS_REASON },
+                rainbowTrail = {
+                    label = 'Rainbow Trail',
+                    on = rainbow.on == true,
+                    available = trailAvailable,
+                    reason = trailAvailable and '' or tostring(rainbow.reason or 'Rainbow Trail is not available.'),
+                },
             },
-        },
-        props = {
-            items = PROP_CATALOG,
-            index = index,
-            selected = PROP_CATALOG[index],
-            spawnedCount = #tracked,
-        },
-    }
+            props = {
+                items = PROP_CATALOG,
+                index = index,
+                selected = PROP_CATALOG[index],
+                spawnedCount = #tracked,
+            },
+        }
+    end
+    worldStateCache.value = state
+    worldStateCache.at = now
+    return state
 end
 
 -- ---------------------------------------------------------------------------

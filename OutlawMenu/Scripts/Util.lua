@@ -144,23 +144,84 @@ function U.distance(a, b)
 end
 
 local journalPath = nil
+local journalFile = nil
+local journalDirty = false
+local journalImportant = {
+    '^action ', '^CRASH', '^ERROR', '^session ', '^menu ',
+    '^DevTest command', '^profile save', '^Outlaw Menu v',
+}
 
-function U.setJournal(path)
-    journalPath = type(path) == 'string' and path or nil
+local function openJournal()
+    if journalFile or not journalPath then return journalFile end
+    if type(io) ~= 'table' or type(io.open) ~= 'function' then return nil end
+    local ok, file = pcall(io.open, journalPath, 'a')
+    if ok and file then journalFile = file end
+    return journalFile
 end
 
+function U.setJournal(path)
+    if journalFile then pcall(function() journalFile:close() end) end
+    journalFile = nil
+    journalDirty = false
+    journalPath = type(path) == 'string' and path or nil
+    if journalPath then pcall(openJournal) end
+end
+
+local function journalNeedsFlush(text)
+    for _, pattern in ipairs(journalImportant) do
+        if text:find(pattern) then return true end
+    end
+    return false
+end
+
+-- Append to actions.log through one persistent handle instead of opening and
+-- closing the file for every line (antivirus/cloud-sync hooks make repeated
+-- open/close pairs stall the game thread). Important lines flush at once;
+-- the rest are flushed by U.flushLog() from the 100 ms scheduler tick.
 function U.log(message)
     local text = tostring(message)
     print('[OutlawMenu] ' .. text .. '\n')
-    if journalPath and type(io) == 'table' and type(io.open) == 'function' then
-        local ok, file = pcall(io.open, journalPath, 'a')
-        if ok and file then
-            pcall(function()
-                file:write(text, '\n')
-                file:close()
-            end)
+    if not journalPath then return end
+    local file = openJournal()
+    if file then
+        local wrote = pcall(function() file:write(text, '\n') end)
+        if wrote then
+            journalDirty = true
+            if journalNeedsFlush(text) then
+                pcall(function() file:flush() end)
+                journalDirty = false
+            end
+            return
         end
+        pcall(function() file:close() end)
+        journalFile = nil
+        journalDirty = false
     end
+    local ok, handle = pcall(io.open, journalPath, 'a')
+    if ok and handle then
+        pcall(function()
+            handle:write(text, '\n')
+            handle:close()
+        end)
+    end
+end
+
+function U.flushLog()
+    if journalFile and journalDirty then
+        journalDirty = false
+        pcall(function() journalFile:flush() end)
+    end
+end
+
+function U.closeJournal()
+    if journalFile then
+        pcall(function()
+            journalFile:flush()
+            journalFile:close()
+        end)
+        journalFile = nil
+    end
+    journalDirty = false
 end
 
 return U

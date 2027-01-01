@@ -391,18 +391,36 @@ local function isPlayerPawn(pawn)
     return name:find('BP_Player', 1, true) ~= nil
 end
 
+-- On the title screen / during loads the controller does not possess a player
+-- pawn, so the 150 ms tick used to run two FindAllOf scans every tick. Cache
+-- the miss for half a second and reuse a valid hit.
+local pawnFallbackCache = { value = nil, at = -100 }
+
 local function findLocalPlayerPawn()
+    local now = os.clock()
+    local cached = pawnFallbackCache.value
+    if cached ~= nil and U.valid(cached) then return cached end
+    if pawnFallbackCache.at >= 0 and (now - pawnFallbackCache.at) >= 0 and (now - pawnFallbackCache.at) < 0.5 then
+        return nil
+    end
     for _, className in ipairs({ 'BP_Player_C', 'BP_Player_Lobby_C' }) do
         local ok, list = pcall(FindAllOf, className)
         if ok and type(list) == 'table' then
             for _, candidate in ipairs(list) do
                 if isPlayerPawn(candidate) and not isDefaultObject(candidate) then
                     local okLocal, isLocal = pcall(function() return candidate:IsLocallyControlled() end)
-                    if okLocal and isLocal then return candidate end
+                    if okLocal and isLocal then
+                        pawnFallbackCache.value = candidate
+                        pawnFallbackCache.at = now
+                        return candidate
+                    end
                 end
             end
         end
     end
+    pawnFallbackCache.value = nil
+    pawnFallbackCache.at = now
+    return nil
 end
 
 -- Local player context shared by state() and every action. Cheap and safe on

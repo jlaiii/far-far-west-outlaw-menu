@@ -1,4 +1,58 @@
-# Outlaw Menu v0.5.30 — test evidence
+# Outlaw Menu v0.5.31 — test evidence
+
+**Date:** 1 January 2027  
+**Mod:** Outlaw Menu v0.5.31 (freeze / stutter / resource-edit stability pass after a user report)  
+**Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4  
+**User report (source):** Nexus Mods page 153 posts — Pear2Rahna, 01 Jan 2027 10:41 (viewed in the logged-in Firefox window): *"Game would randomly freeze after installation and after changing the value in resources"*. No GitHub issues (`/issues` empty) and no further detail in the thread.  
+**Scope:** background/idle work and resource-edit stalls; no new features, tabs, actions or button IDs; 31 scripts; 14 tabs.
+
+## What was found (code audit + live profiling)
+
+- `main.lua` registered 18 independent `LoopInGameThreadWithDelay` chains plus a per-frame `LoopInGameThreadAfterFrames` loop that called diagnostics-wrapped `Jetpack.update` / `AutoBhop.update` every frame even when off and allocated a closure each frame.
+- `Diagnostics.tick` (5 s) built a snapshot by calling every module's `state()` on the game thread (inventory `ForEach` walks in `PlayerProgress.state`, `FindAllOf` scans in `Players.state` / `World.state`, `FindFirstOf` lookups), plus a file write.
+- While the menu was open, `updateVisible` rebuilt every module's state and re-rendered all UMG widgets twice a second (`updateVisible` → `renderMenu` → `buildModel`; CanvasView's `model == lastModel` check could never match a fresh table).
+- `Util.log` opened, appended and closed `actions.log` for every line; startup ran `io.popen('dir ... crash_*.dmp')` (spawns `cmd.exe`) synchronously during mod load.
+- Resource / Progress / Gold / Souls edits synchronously ran (inside the click): multiple inventory `ForEach` walks, native `F_GetAmountFromInventory` verifications, `gi:F_ForceSave()`, `Hud.refresh` (full HUD widget-tree walk + 11 reflected update calls) **and** `Hud.refreshProgress` (another tree walk + 8 calls), then a full menu rebuild — guaranteed multi-frame hitches, worse on slower disks/CPUs, and repeated on every rapid click.
+- `DataTweaks` re-resolved every row field name with `ForEachProperty` per row/field on Unrestricted Jokers toggle (~220 ms).
+- Rejected as causes for this report: no `ForEachUObject` / `NotifyOnNewObject` / delayed-callback storms in shipped scripts; all `while` loops are bounded; `MousePanel` F_ChildClick hook is inactive (`externalClicks = true`).
+
+## Fix summary
+
+- 18 timers → 8 per-cadence schedulers (33/50/100/150/200/300/500/1000 ms), each task still pcall-isolated; per-frame loop skips disabled features (`Jetpack.isEnabled`, `AutoBhop.isEnabled`, active checks) and allocates nothing.
+- Diagnostics: 10 s interval, precomputed wrapper labels, new `Frame hitches (>=50 ms)` line; state caches (`PlayerProgress.state`, `Players.state`, `World.state` 1.25 s; World atmosphere miss cache 8 s; Cheats pawn-fallback miss cache 0.5 s; SelfRevive game-state cache 1 s; HUD stats-widget cache 1 s validated).
+- `renderMenu` deep-compares the built model with the last rendered one and skips the UMG render when unchanged; actions/open force a redraw; `openMenu` no longer refreshes the game HUD.
+- Resource/Progress/Gold/Souls edits: `{ deferSave = true }` writes the runtime row only; profile pipeline (100 ms tick) debounces 0.30 s → calls game's `F_ForceSaveSmallDelay()` (non-blocking; fallback `F_ForceSave`) → one `Hud.refreshAll` pass → message `...; saved.` → save-object verification at +0.9 s (forced-save fallback). Flush immediately on menu close / world change. Bursts coalesce into one save + one HUD refresh.
+- Click backlog guards: `clickPending` on left mouse; `scheduledActionPending` in `scheduleAction`.
+- `Util.log` persistent append handle + `U.flushLog()` from the 100 ms tick (important lines flush immediately); startup crash-dump `dir` moved to the first scheduler tick.
+- `DataTweaks.findProp` per-operation cache (~220 ms → ~17–19 ms).
+- `VERSION = '0.5.31'`, `enabled.txt` = `OutlawMenu v0.5.31`.
+
+## Results summary (v0.5.31, 2027-01-01 13:57–14:30 local, 2560×1440, 75 FPS cap)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — `tools/check_lua.py OutlawMenu tools` clean for all 31 scripts + DevTest (note: a temporary Lua 200-local limit error in `start()` during development was fixed by scoping the scheduler block and removing two dead helpers). |
+| Baseline benchmarks (saloon, menu open) | **Pass** — v0.5.30 → v0.5.31: `renderMenu` 10.67 ms → 3.00 ms (unchanged-model skip), `Diagnostics.text()` 9.00 ms → 2.50 ms, `PlayerProgress.state` 6.67 ms → 0.00 ms (cached), `Players.state` 0.67 ms → 0.00 ms, `Hud.refreshProgress` 5.33 ms → 0.00 ms. `FindAllOf('Actor')` ~1.5–2 ms, `FindFirstOf` ~0 ms on this PC. |
+| Mission idle (menu closed, Woodlands, 60 s) | **Pass** — FPS 75.0, avg 13.33 ms, max 16 ms, frame hitches ≥50 ms: 0, errors 0, slow ticks 0. |
+| Mission menu open (30 s) | **Pass** — FPS 75.0, avg 13.33 ms, max 25 ms (open tick), hitches 0, errors 0, slow ticks 0. |
+| Deferred save pipeline — single edit | **Pass** — `resource:xpTickets:add:100` → message `XP Tickets: 101600 -> 101700; saving...` → `profile save requested (deferred): moneyTicket=101700` → `profile save confirmed`. |
+| Deferred save pipeline — burst | **Pass** — 5 edits in quick succession (XP Tickets +100 ×2, Fishcoins +100, Jingle Bells +100, Gold preset 100,800) produced **one** save request `moneyFishCoin=5800, moneyJingleBell=3811, moneyTicket=101800, moneygold=100800` → confirmed; footer shows `Gold set to 100,800; saved.` |
+| Persistence across restart | **Pass** — restarted game: XP Tickets 103,400, Fishcoins 5,800, Jingle Bells 3,811, Gold 100,800; magic levels 99,000 (`maxAllMagic` batch save, one request with 6 keys → confirmed). |
+| Close flush / UI triggers | **Pass** — edit then immediate `close` → `profile save requested (deferred, menu-close): moneyTicket=103400` → confirmed; 6 rapid `trigger:res-xpTickets-1` → six actions (+600), one save request `moneyTicket=102400` → confirmed. |
+| Real mouse click (RESOURCES → XP Tickets +1K at 1326,707) | **Pass** — `action resourcePreset value=xpTickets`; value 104,400 → 105,400; footer `XP Tickets: 104400 -> 105400; saved.`; in-game top HUD refreshed to `105,400 XP TICKETS`, `10,300 SOULS`, `102,800 GOLD`, `3,811 JINGLE BELLS` (screenshots `%TEMP%\ffw31-menu.png`, `%TEMP%\ffw31-after-click.png`). 10 rapid foreground clicks (60–70 ms apart) → 5 accepted by the 0.20 s debounce (105,400 → 110,400) → one deferred save `moneyTicket=110400` → confirmed; F8 close → `menuUi=false lookIgnored=false moveIgnored=false`, mouse inactive; diagnostics FPS 75.7, avg 13.21 ms, max 31 ms, hitches 0, errors 0, slow ticks 0. |
+| Mission edits | **Pass** — `presetGold:101000` in mission → deferred save confirmed; `resource:xpTickets:add:100` in mission refused (`Return to the saloon to edit permanent progress.`) with no HUD refresh or hitch. |
+| Stress (mission, 3 rounds, 310 bridge commands + real F8/WASD/Space/clicks) | **Pass** — game alive, 0 failed commands, 0 new crash dumps, 0 `ERROR` lines; post-stress `mouseinfo`: buttons 43, active=false, hook=none; `diagnose`: `menuUi=false menuOpened=false special=false chatOpen=false lookIgnored=false moveIgnored=false shopOpen=false`. Hitches during stress came from explicit heavy toggles (see per-action profile); none from idle/resource paths. |
+| Per-action hitch profile (mission, fresh session) | **Pass (with notes)** — open menu 14 ms / max frame 22 ms; all 14 tabs 10–18 ms / max frame 16–31 ms / 0 hitches; aimbot/ESP/magic/jetpack/autobhop/speedometer/autograb/weaponshop/aimfov/god/noReload/infiniteAmmo/freezeAi/world time/weather/noclipspeed/Gold presets ≤ 30 ms max frame, 0 hitches; `moreenemies:2` 80 ms (one-off, 87 ms hitch); `enemyIgnore` ON 89 ms (first-time field discovery); `unrestrictedjokers` improved 227/219 ms → 17/19 ms after the DataTweaks cache (188 rows; restore 1,316 fields). First-time ESP/Jetpack hook installs cost ~200 ms once per session (stress round 1). |
+| Sustained feature-ON profiles | **Pass** — More Enemies x2 (16 s), Auto Grabber, Aimbot+ESP, No Friendly Fire, Self Revive, God Mode, Freeze AI, Enemies Ignore You, Speedometer, Jetpack, Auto Bhop, ADS FOV, Drop Loop, More Players 8, Weapon Shop (8–15 s each): max frame 14–21 ms, hitches 0, errors 0, slow ticks 0. |
+| Diagnostics snapshot cadence | **Pass** — `diagnostics-last.txt` written every 10 s (`Frame hitches` line present); no slow ticks or hitches during 60 s idle despite 6 snapshots. |
+| Save restore | **Pass** — pre-test save backup restored (`%TEMP%\ffw-save-backup-20270101-1400`): Gold 9,999,999, Souls 10,000, XP Tickets 101,100, Fishcoins 5,500, Jingle Bells 3,511; Blueprints/Quest Tokens 9,999,999; game files and game-generated backup saves untouched. |
+| Clean install + clean launch | **Pass** — final package built with `tools\build-release.ps1` into a temp release dir, installed from `release\build-full` with `install-outlaw-menu.ps1 -SkipLaunch -NoPause`; clean launch via Steam: `session start v0.5.31`, `journal: crash detection active (no crash_*.dmp found in ue4ss folder)`, `[Diagnostics] installed: tracking 22 module tick(s)`, `Outlaw Menu v0.5.31 loaded`, startup toast shown → hidden after 15 s, `diagnostics-last.txt` 0 errors / 0 slow ticks / 0 frame hitches; no DevTest/config/test files in the live folder; real F8 open/close at the title screen verified cursor/mouse-look clean. |
+| Publication | **Pass** — GitHub `main` (jlaiii/far-far-west-outlaw-menu) updated, tag/release `v0.5.31` with both ZIPs + `SHA256SUMS.txt`, Pages built; Nexus Mods page 153 updated to v0.5.31 with both files and changelog (hashes/verification in `nexus-upload/UPLOAD-CHECKLIST.md`). |
+| Known untested | Online friends co-op / second client (single-client solo + lobby only, same as v0.5.30); original 4-player lobby crash trigger; post-mission cheat map-board buttons (unchanged from v0.5.30). |
+
+---
+
+# Previous release — v0.5.30 test evidence
 
 **Date:** 1 January 2027  
 **Mod:** Outlaw Menu v0.5.30 (crash-stability + input hardening patch after v0.5.29 publish)  

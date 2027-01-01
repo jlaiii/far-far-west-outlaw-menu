@@ -17,7 +17,7 @@ local snapshotPath = pluginDir .. '/diagnostics-last.txt'
 
 local startedWall = os.time()
 local startedClock = os.clock()
-local writeInterval = 5.0
+local writeInterval = 10.0
 local lastWriteAt = 0
 local lastWriteOk = true
 local lastReason = ''
@@ -25,6 +25,7 @@ local installed = false
 local wrappedCount = 0
 local modulesRef = nil
 local slowMs = 50
+local hitchMs = 50
 
 local stats = {}
 local recentErrors = {}
@@ -39,6 +40,8 @@ local frame = {
     avgMs = 0,
     maxMs = 0,
     totalFrames = 0,
+    hitches = 0,
+    recentHitches = {},
 }
 
 local MODULE_NAMES = {
@@ -118,6 +121,12 @@ function M.noteFrame()
             frame.frames = frame.frames + 1
             frame.windowMs = frame.windowMs + ms
             if ms > frame.maxMs then frame.maxMs = ms end
+            if ms >= hitchMs then
+                frame.hitches = frame.hitches + 1
+                local list = frame.recentHitches
+                list[#list + 1] = string.format('%.0fms@%.1fs', ms, now - startedClock)
+                if #list > 8 then table.remove(list, 1) end
+            end
         end
     end
     frame.last = now
@@ -138,10 +147,11 @@ local function wrapFunction(module, label, field)
     local marker = '__diag_' .. tostring(field)
     if module[marker] then return false end
     module[marker] = original
+    local fullName = label .. '.' .. field
     module[field] = function(...)
         local t0 = os.clock()
         local ok, a, b, c = pcall(original, ...)
-        M.noteTick(label .. '.' .. field, os.clock() - t0, ok, (not ok) and a or nil)
+        M.noteTick(fullName, os.clock() - t0, ok, (not ok) and a or nil)
         if not ok then error(a, 0) end
         return a, b, c
     end
@@ -217,6 +227,9 @@ function M.text()
     lines[#lines + 1] = string.format('FPS (1 s window): %.1f', tonumber(frame.fps) or 0)
     lines[#lines + 1] = string.format('Frame time: avg %.2f ms, max %.2f ms, frames %d',
         tonumber(frame.avgMs) or 0, tonumber(frame.maxMs) or 0, tonumber(frame.totalFrames) or 0)
+    lines[#lines + 1] = string.format('Frame hitches (>=%d ms): %d%s',
+        hitchMs, frame.hitches,
+        #frame.recentHitches > 0 and (' [' .. table.concat(frame.recentHitches, ', ') .. ']') or '')
     local memOk, memKb = pcall(collectgarbage, 'count')
     if memOk and type(memKb) == 'number' then
         lines[#lines + 1] = string.format('Lua memory: %.1f KB', memKb)
@@ -352,6 +365,8 @@ function M.reset()
     frame.avgMs = 0
     frame.maxMs = 0
     frame.totalFrames = 0
+    frame.hitches = 0
+    frame.recentHitches = {}
     lastWriteAt = 0
     return true, 'Diagnostics counters reset.'
 end

@@ -176,6 +176,10 @@ function M.tick()
     if not enabled then return end
 end
 
+function M.isEnabled()
+    return enabled == true
+end
+
 function M.exportSettings()
     return { enabled = enabled, interval = interval }
 end

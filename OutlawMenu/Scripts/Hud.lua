@@ -185,11 +185,42 @@ local function findStatsWidgets()
     return results, ui
 end
 
-function H.refresh(gold, souls)
+-- The lookup walks the HUD widget tree (and can fall back to FindAllOf); it
+-- was repeated for every refresh and twice per resource click. Keep the last
+-- valid widget list for a short time and revalidate it before use.
+local statsCache = { widgets = {}, at = -100, ui = nil, ttl = 1.0 }
+
+function H.invalidateCache()
+    statsCache.widgets = {}
+    statsCache.ui = nil
+    statsCache.at = -100
+end
+
+local function statsWidgets(force)
+    local now = os.clock()
+    if not force and statsCache.at >= 0 then
+        local age = now - statsCache.at
+        if age >= 0 and age < statsCache.ttl then
+            local validAll = true
+            for _, widget in ipairs(statsCache.widgets) do
+                if not U.valid(widget) then validAll = false; break end
+            end
+            if validAll then return statsCache.widgets, statsCache.ui end
+        end
+    end
+    local widgets, ui = findStatsWidgets()
+    statsCache.widgets, statsCache.ui, statsCache.at = widgets, ui, now
+    return widgets, ui
+end
+
+-- One widget lookup, one inventory-cache refresh and one update pass for gold,
+-- souls and every progress field (REFRESH_FUNCTIONS already contains every
+-- PROGRESS_FUNCTIONS entry). Returns the same info shape as H.refresh.
+function H.refreshAll(gold, souls)
     if not U.integer(gold) or not U.integer(souls) then
         return false, 'no valid values to display'
     end
-    local widgets, ui = findStatsWidgets()
+    local widgets, ui = statsWidgets(false)
     if #widgets == 0 then
         return false, 'HUD stats widget was not found'
     end
@@ -235,11 +266,15 @@ function H.refresh(gold, souls)
     }
 end
 
+function H.refresh(gold, souls)
+    return H.refreshAll(gold, souls)
+end
+
 -- Refresh the progress-driven HUD fields (level, XP tickets, blueprints, quest
 -- tokens, event currency, fishcoins, prestige) via the widget's own functions.
 -- values is the PlayerProgress.state() snapshot, used only for result info.
 function H.refreshProgress(values)
-    local widgets, ui = findStatsWidgets()
+    local widgets, ui = statsWidgets(false)
     if #widgets == 0 then
         return false, 'HUD stats widget was not found'
     end

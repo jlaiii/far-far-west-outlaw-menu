@@ -419,6 +419,10 @@ function M.update()
     end
 end
 
+function M.isEnabled()
+    return enabled == true
+end
+
 function M.exportSettings()
     return {
         enabled = enabled,

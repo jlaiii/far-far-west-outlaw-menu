@@ -63,14 +63,23 @@ local function controllerNow()
     return nil
 end
 
+local gameStateCache = { value = nil, at = -100 }
+
 local function context()
     local controller = controllerNow()
     local pawn = controller and U.field(controller, 'Pawn') or nil
     local ps = controller and U.field(controller, 'PlayerState') or nil
-    local gs = nil
-    local ok, found = pcall(function() return FindFirstOf('BP_GameState_C') end)
-    if ok and U.valid(found) and not U.text(found:GetFullName()):find('Default__', 1, true) then
-        gs = found
+    local now = os.clock()
+    local gs = gameStateCache.value
+    if not (U.valid(gs) and gameStateCache.at >= 0 and (now - gameStateCache.at) >= 0
+        and (now - gameStateCache.at) < 1.0) then
+        gs = nil
+        local ok, found = pcall(function() return FindFirstOf('BP_GameState_C') end)
+        if ok and U.valid(found) and not U.text(found:GetFullName()):find('Default__', 1, true) then
+            gs = found
+        end
+        gameStateCache.value = gs
+        gameStateCache.at = now
     end
     return { controller = controller, pawn = pawn, playerState = ps, gameState = gs }
 end

@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Client-side mod options for offline play and co-op with friends (host or guest).
 -- Use online only with friends in their lobby. See README.md for details.
-local VERSION = '0.5.30'
+local VERSION = '0.5.31'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -177,30 +177,36 @@ local function start()
     U.setJournal(journalPath)
     local dateOk, dateText = pcall(os.date, '%Y-%m-%d %H:%M:%S')
     U.log('session start v' .. VERSION .. ' ' .. (dateOk and tostring(dateText) or tostring(os.time())))
-    local latestCrash = latestCrashDump()
-    local previousCrash = readSmall(lastCrashFile)
-    if latestCrash ~= nil and latestCrash ~= previousCrash then
-        U.log('CRASH: previous session left a UE4SS crash dump: ' .. latestCrash)
-        local history = readTail(previousJournalPath, maxJournal)
-        if #history > 0 then
-            U.log('CRASH: last Outlaw Menu activity before crash (' .. #history .. ' lines):')
-            for _, line in ipairs(history) do U.log('CRASH: ' .. line) end
+    -- Listing crash_*.dmp runs `dir` through io.popen (cmd.exe). It used to run
+    -- synchronously during mod load, which could stall startup on machines with
+    -- slow/antivirus-scanning shells; run it on the first scheduler tick instead.
+    local function reportPreviousCrash()
+        local latestCrash = latestCrashDump()
+        local previousCrash = readSmall(lastCrashFile)
+        if latestCrash ~= nil and latestCrash ~= previousCrash then
+            U.log('CRASH: previous session left a UE4SS crash dump: ' .. latestCrash)
+            local history = readTail(previousJournalPath, maxJournal)
+            if #history > 0 then
+                U.log('CRASH: last Outlaw Menu activity before crash (' .. #history .. ' lines):')
+                for _, line in ipairs(history) do U.log('CRASH: ' .. line) end
+            else
+                U.log('CRASH: no previous Outlaw Menu action journal was available')
+            end
+            local diagHistory = readTail(diagnosticsPrevPath, 40)
+            if #diagHistory > 0 then
+                U.log('CRASH: diagnostics snapshot before crash (last ' .. #diagHistory .. ' lines):')
+                for _, line in ipairs(diagHistory) do U.log('CRASH: DIAG ' .. line) end
+            else
+                U.log('CRASH: no previous diagnostics snapshot was available')
+            end
+            writeSmall(lastCrashFile, latestCrash)
+        elseif latestCrash ~= nil then
+            U.log('journal: no new UE4SS crash dump since previous launch (latest ' .. latestCrash .. ')')
         else
-            U.log('CRASH: no previous Outlaw Menu action journal was available')
+            U.log('journal: crash detection active (no crash_*.dmp found in ue4ss folder)')
         end
-        local diagHistory = readTail(diagnosticsPrevPath, 40)
-        if #diagHistory > 0 then
-            U.log('CRASH: diagnostics snapshot before crash (last ' .. #diagHistory .. ' lines):')
-            for _, line in ipairs(diagHistory) do U.log('CRASH: DIAG ' .. line) end
-        else
-            U.log('CRASH: no previous diagnostics snapshot was available')
-        end
-        writeSmall(lastCrashFile, latestCrash)
-    elseif latestCrash ~= nil then
-        U.log('journal: no new UE4SS crash dump since previous launch (latest ' .. latestCrash .. ')')
-    else
-        U.log('journal: crash detection active (no crash_*.dmp found in ue4ss folder)')
     end
+    local startupDeferredDone = false
     local log = U.log
 
     -- New feature modules are authored separately. Load them defensively so a
@@ -386,31 +392,197 @@ local function start()
         end
     end
 
-    local function refreshHud()
-        if not S.economyData then return end
-        local ok, hudOk, hudError = pcall(Hud.refresh, S.values.gold, S.values.souls)
-        if not ok then
-            log('HUD refresh error: ' .. tostring(hudOk))
-        elseif not hudOk then
-            log('HUD refresh skipped: ' .. tostring(hudError))
+    -- ------------------------------------------------------------------
+    -- Coalesced profile save + HUD refresh (v0.5.31)
+    -- Resource / Gold / Souls edits used to run a synchronous game save, a HUD
+    -- widget walk + update calls and up to two menu rebuilds inside the click
+    -- handler. On slower disks or CPUs that could stall the game on every
+    -- click, and rapid clicks repeated it. Mutations now only touch the
+    -- runtime inventory row; the scheduler requests the game's own deferred
+    -- save once the user pauses clicking, refreshes the HUD once, and verifies
+    -- the save object shortly after.
+    -- ------------------------------------------------------------------
+    local requestMenuRender -- assigned near renderMenu below
+    local menuModel = nil
+    local profileSaveAt = nil
+    local profileSavePending = nil
+    local profileSaveVerifyAt = nil
+    local profileSaveVerify = nil
+    local SAVE_DEBOUNCE_SECONDS = 0.30
+    local SAVE_VERIFY_SECONDS = 0.9
+
+    local function invalidateStateCaches(forceRedraw)
+        if forceRedraw then menuModel = nil end
+        local P = S.PlayerProgress
+        if P ~= nil and type(P.invalidateState) == 'function' then pcall(P.invalidateState) end
+        local mods = { S.Players, S.World, S.Noclip }
+        for _, m in ipairs(mods) do
+            if m ~= nil and type(m.invalidateState) == 'function' then pcall(m.invalidateState) end
+        end
+        if S.Hud ~= nil and type(S.Hud.invalidateCache) == 'function' then pcall(S.Hud.invalidateCache) end
+    end
+
+    local function profileExpectFor(result)
+        local expect = {}
+        if type(result.keys) == 'table' and result.after ~= nil then
+            for _, key in ipairs(result.keys) do expect[tostring(key)] = result.after end
+        elseif result.key ~= nil and result.after ~= nil then
+            expect[tostring(result.key)] = result.after
+        elseif result.key ~= nil and result.value ~= nil then
+            expect[tostring(result.key)] = result.value
+        end
+        return expect
+    end
+
+    local function noteProfileChange(result, shownMessage)
+        if type(result) ~= 'table' or result.changed ~= true then return end
+        local now = os.clock()
+        local expect = profileExpectFor(result)
+        local pending = profileSavePending
+        if not pending then
+            pending = { expect = {}, summary = '', message = shownMessage }
+            profileSavePending = pending
+        end
+        for key, value in pairs(expect) do pending.expect[key] = value end
+        pending.summary = tostring(result.summary or shownMessage or '')
+        pending.message = shownMessage
+        profileSaveAt = now + SAVE_DEBOUNCE_SECONDS
+        if S.PlayerProgress ~= nil and type(S.PlayerProgress.invalidateState) == 'function' then
+            pcall(S.PlayerProgress.invalidateState)
         end
     end
 
-    local function refreshHudProgress()
-        local hudProgress = S.Hud and S.Hud.refreshProgress
-        if type(hudProgress) ~= 'function' then return end
-        local ok, hudOk, hudError = pcall(function()
-            local state
-            if S.PlayerProgress and type(S.PlayerProgress.state) == 'function' then
-                state = S.PlayerProgress.state()
-            end
-            return hudProgress(state)
+    local function readInventoryValue(gi, key)
+        local P = S.PlayerProgress
+        local fields = P ~= nil and P.fields or nil
+        if type(fields) ~= 'table' then return nil end
+        local save = U.field(gi, 'SG_PlayerProgress')
+        local progress = U.field(save, 'playerProgress')
+        local inventory = U.field(progress, fields.inventory)
+        if not U.usable(inventory) then return nil end
+        local lower = tostring(key):lower()
+        local found = nil
+        local ok = pcall(function()
+            U.each(inventory, function(row)
+                local name = U.text(U.field(row, fields.name)):lower()
+                if name == lower then found = U.field(row, fields.amount) end
+            end)
         end)
-        if not ok then
-            reportError('hud-progress', hudOk)
-        elseif not hudOk then
-            log('HUD progress refresh skipped: ' .. tostring(hudError))
+        if ok then return found end
+        return nil
+    end
+
+    local function flushProfileSave(force, reason)
+        if not profileSaveAt then return false end
+        local now = os.clock()
+        if not force and now < profileSaveAt then return false end
+        profileSaveAt = nil
+        local gi = UEHelpers.GetGameInstance()
+        local saved, via = false, 'unavailable'
+        if U.valid(gi) then
+            -- Prefer the game's own deferred save (non-blocking; its timer
+            -- commits within a few hundred ms). Fall back to the synchronous
+            -- call only when that function is missing or errors.
+            local hasDeferred = U.field(gi, 'F_ForceSaveSmallDelay') ~= nil
+            if hasDeferred then
+                local okDeferred = pcall(function() gi:F_ForceSaveSmallDelay() end)
+                if okDeferred then saved, via = true, 'deferred' end
+            end
+            if not saved then
+                local okSync = pcall(function() gi:F_ForceSave() end)
+                if okSync then saved, via = true, 'sync' end
+            end
         end
+        local pending = profileSavePending
+        if saved then
+            profileSaveVerify = pending
+            profileSaveVerifyAt = now + SAVE_VERIFY_SECONDS
+            if pending ~= nil then
+                if S.message == pending.message then
+                    S.message = pending.summary ~= '' and (pending.summary .. '; saved.') or 'Saved.'
+                    S.messageIsError = false
+                end
+                profileSavePending = nil
+                local parts = {}
+                for key, value in pairs(pending.expect or {}) do
+                    parts[#parts + 1] = tostring(key) .. '=' .. tostring(value)
+                end
+                table.sort(parts)
+                local detail = #parts > 0 and (': ' .. table.concat(parts, ', ')) or ''
+                log('profile save requested (' .. via .. (reason and (', ' .. tostring(reason)) or '') .. ')' .. detail)
+            end
+        else
+            log('profile save request failed')
+            if pending ~= nil and S.message == pending.message then
+                S.message = 'Value changed, but the game save request failed.'
+                S.messageIsError = true
+            end
+            profileSavePending = nil
+        end
+        -- Refresh the game HUD once for the whole burst of edits.
+        refreshEconomy()
+        if S.economyData ~= nil and Hud ~= nil then
+            local refreshFn = Hud.refreshAll or Hud.refresh
+            if type(refreshFn) == 'function' then
+                local okHud, hudInfo = pcall(refreshFn, S.values.gold, S.values.souls)
+                if not okHud then
+                    log('HUD refresh error: ' .. tostring(hudInfo))
+                end
+            end
+            if S.PlayerProgress ~= nil and type(S.PlayerProgress.invalidateState) == 'function' then
+                pcall(S.PlayerProgress.invalidateState)
+            end
+        end
+        if type(requestMenuRender) == 'function' then requestMenuRender() end
+        return true
+    end
+
+    local function verifyProfileSave(now)
+        if not profileSaveVerifyAt or now < profileSaveVerifyAt then return end
+        profileSaveVerifyAt = nil
+        local pending = profileSaveVerify
+        profileSaveVerify = nil
+        if pending == nil or type(pending.expect) ~= 'table' then return end
+        local gi = UEHelpers.GetGameInstance()
+        if not U.valid(gi) then return end
+        local mismatches = {}
+        for key, value in pairs(pending.expect) do
+            local storedValue = readInventoryValue(gi, key)
+            if storedValue ~= value then
+                mismatches[#mismatches + 1] = tostring(key) .. ' expected ' .. tostring(value)
+                    .. ' got ' .. tostring(storedValue)
+            end
+        end
+        if #mismatches == 0 then
+            log('profile save confirmed: ' .. tostring(pending.summary or 'values saved'))
+            return
+        end
+        -- The deferred save did not reach the save object in time; request one
+        -- synchronous save as a safety net and report the outcome.
+        log('profile save not confirmed after ' .. tostring(SAVE_VERIFY_SECONDS)
+            .. ' s (' .. table.concat(mismatches, '; ') .. '); forcing save')
+        local okSync = pcall(function() gi:F_ForceSave() end)
+        local still = {}
+        if okSync then
+            for key, value in pairs(pending.expect) do
+                if readInventoryValue(gi, key) ~= value then still[#still + 1] = tostring(key) end
+            end
+        end
+        if okSync and #still == 0 then
+            log('profile save confirmed after forced save: ' .. tostring(pending.summary or 'values saved'))
+        else
+            log('profile save verification failed: ' .. table.concat(still, ', '))
+            S.message = 'Value changed, but the save could not be confirmed.'
+            S.messageIsError = true
+            if type(requestMenuRender) == 'function' then requestMenuRender() end
+        end
+    end
+
+    local function flushPendingProfileWork()
+        local now = os.clock()
+        if profileSaveAt then flushProfileSave(false, nil) end
+        verifyProfileSave(now)
+        if type(U.flushLog) == 'function' then U.flushLog() end
     end
 
     -- Safe accessor for the optional feature modules. state() is expected to be a
@@ -2104,14 +2276,35 @@ local function start()
 
     local menuDirty = false
     local renderingMenu = false
-    local function renderMenu()
+    local function deepModelEqual(a, b, depth)
+        if a == b then return true end
+        if type(a) ~= type(b) or type(a) ~= 'table' then return false end
+        if depth <= 0 then return false end
+        for k, v in pairs(a) do
+            if not deepModelEqual(v, b[k], depth - 1) then return false end
+        end
+        for k in pairs(b) do
+            if a[k] == nil then return false end
+        end
+        return true
+    end
+    local function renderMenu(force)
         if not S.visible then return end
         menuDirty = false
         if renderingMenu then return end
         renderingMenu = true
-        local ok, err = pcall(function() renderer:render(buildModel()) end)
+        local ok, err = pcall(function()
+            local model = buildModel()
+            if not force and menuModel ~= nil then
+                local sameOk, same = pcall(deepModelEqual, model, menuModel, 8)
+                if sameOk and same == true then return end
+            end
+            menuModel = model
+            renderer:render(model)
+        end)
         renderingMenu = false
         if not ok then
+            menuModel = nil
             reportError('render', err)
             S.visible = false
             pcall(function() renderer:render(nil) end)
@@ -2121,7 +2314,7 @@ local function start()
     -- Queue one render for the next 33 ms tick instead of rebuilding the whole
     -- menu synchronously inside every click callback. Rapid clicks cannot pile
     -- up multiple overlapping full rebuilds in one frame.
-    local function requestMenuRender()
+    requestMenuRender = function()
         if S.visible then menuDirty = true end
     end
 
@@ -2206,6 +2399,7 @@ local function start()
     end
 
     local function openMenu()
+        invalidateStateCaches(true)
         refreshEconomy()
         S.captureKey = false
         S.captureTarget = nil
@@ -2216,17 +2410,21 @@ local function start()
         inputRecoveryWaitingNative = false
         lastNativeOpen = nil
         lastNativeProbeAt = 0
-        renderMenu()
+        menuModel = nil
+        renderMenu(true)
         log('menu opened')
-        refreshHud()
     end
 
     local function closeMenu()
         if not S.visible then return end
+        -- Flush any pending profile save now instead of leaving it for the
+        -- debounce timer after the menu is gone.
+        if profileSaveAt then flushProfileSave(true, 'menu-close') end
         S.captureKey = false
         S.captureTarget = nil
         S.visible = false
         menuDirty = false
+        menuModel = nil
         local ok, err = pcall(function() renderer:render(nil) end)
         if not ok then reportError('close', err) end
         releaseGameplayInput('menu-close')
@@ -2252,13 +2450,13 @@ local function start()
         local okLookup, value = pcall(function() return module[functionName] end)
         if okLookup then fn = value end
         if type(fn) ~= 'function' then return false, 'Not available.' end
-        local ok, first, second = pcall(fn, ...)
+        local ok, first, second, third = pcall(fn, ...)
         if not ok then return false, 'Action failed: ' .. tostring(first) end
-        if first == false then return false, tostring(second or 'Action failed.') end
+        if first == false then return false, tostring(second or 'Action failed.'), third end
         local message = second
         if message == nil and type(first) == 'string' then message = first end
         if message == nil then message = 'Done.' end
-        return true, tostring(message)
+        return true, tostring(message), third
     end
 
     local writeNoclipConfig
@@ -2310,11 +2508,14 @@ local function start()
         end
         if action == 'presetGold' or action == 'presetSouls' then
             local kind = action == 'presetGold' and 'gold' or 'souls'
-            local ok, message, result = Economy.setValue(kind, value)
+            local ok, message, result = Economy.setValue(kind, value, { deferSave = true })
             S.message = tostring(message or '')
             S.messageIsError = not ok
-            refreshEconomy()
-            if ok then refreshHud() end
+            if ok then
+                refreshEconomy()
+                noteProfileChange(result, S.message)
+                requestMenuRender()
+            end
             return
         end
         if action == 'toggleNoclip' then
@@ -2524,11 +2725,14 @@ local function start()
                 return
             end
             local fnName = spec.mode == 'set' and 'setResource' or 'addResource'
-            local ok, message = moduleCall(S.PlayerProgress, 'Player Progress', fnName, spec.id, amount)
+            local ok, message, result = moduleCall(S.PlayerProgress, 'Player Progress', fnName, spec.id, amount,
+                { deferSave = true })
             setResult(ok, message)
-            refreshEconomy()
-            refreshHud()
-            if ok then refreshHudProgress() end
+            if ok then
+                refreshEconomy()
+                noteProfileChange(result, S.message)
+                requestMenuRender()
+            end
             return
         end
         if action == 'progressAction' then
@@ -2539,45 +2743,46 @@ local function start()
                 return
             end
             local function has(name) return type(mod[name]) == 'function' end
-            local ok, message
+            local ok, message, result
+            local defer = { deferSave = true }
             if id == 'maxHero' then
-                if has('maxLevel') then ok, message = moduleCall(mod, 'Player Progress', 'maxLevel', 'hero')
-                elseif has('setLevel') then ok, message = moduleCall(mod, 'Player Progress', 'setLevel', 'hero', 999)
+                if has('maxLevel') then ok, message, result = moduleCall(mod, 'Player Progress', 'maxLevel', 'hero', defer)
+                elseif has('setLevel') then ok, message, result = moduleCall(mod, 'Player Progress', 'setLevel', 'hero', 999, defer)
                 else ok, message = false, 'Not available.' end
             elseif id == 'maxHeroPrestige' then
-                if has('maxLevel') then ok, message = moduleCall(mod, 'Player Progress', 'maxLevel', 'heroPrestige')
-                elseif has('setLevel') then ok, message = moduleCall(mod, 'Player Progress', 'setLevel', 'heroPrestige', 999)
+                if has('maxLevel') then ok, message, result = moduleCall(mod, 'Player Progress', 'maxLevel', 'heroPrestige', defer)
+                elseif has('setLevel') then ok, message, result = moduleCall(mod, 'Player Progress', 'setLevel', 'heroPrestige', 999, defer)
                 else ok, message = false, 'Not available.' end
             elseif id == 'maxWeapon' then
-                if has('maxLevel') then ok, message = moduleCall(mod, 'Player Progress', 'maxLevel', 'equippedWeapon')
-                elseif has('setLevel') then ok, message = moduleCall(mod, 'Player Progress', 'setLevel', 'equippedWeapon', 999)
+                if has('maxLevel') then ok, message, result = moduleCall(mod, 'Player Progress', 'maxLevel', 'equippedWeapon', defer)
+                elseif has('setLevel') then ok, message, result = moduleCall(mod, 'Player Progress', 'setLevel', 'equippedWeapon', 999, defer)
                 else ok, message = false, 'Not available.' end
             elseif id == 'weaponPrestigeMax' then
-                ok, message = moduleCall(mod, 'Player Progress', 'setPrestige', 'equippedWeapon')
+                ok, message, result = moduleCall(mod, 'Player Progress', 'setPrestige', 'equippedWeapon', defer)
             elseif id == 'maxAllWeapons' then
-                ok, message = moduleCall(mod, 'Player Progress', 'maxAllLevels', 'weapon')
+                ok, message, result = moduleCall(mod, 'Player Progress', 'maxAllLevels', 'weapon', defer)
             elseif id == 'maxAllMagic' then
-                ok, message = moduleCall(mod, 'Player Progress', 'maxAllLevels', 'magic')
+                ok, message, result = moduleCall(mod, 'Player Progress', 'maxAllLevels', 'magic', defer)
             elseif id == 'weaponXp1000' then
-                ok, message = moduleCall(mod, 'Player Progress', 'addWeaponXp', 1000)
+                ok, message, result = moduleCall(mod, 'Player Progress', 'addWeaponXp', 1000, defer)
             elseif id == 'weaponXp10000' then
-                ok, message = moduleCall(mod, 'Player Progress', 'addWeaponXp', 10000)
+                ok, message, result = moduleCall(mod, 'Player Progress', 'addWeaponXp', 10000, defer)
             elseif id == 'statPoints1' then
-                ok, message = moduleCall(mod, 'Player Progress', 'addStatPoints', 1)
+                ok, message, result = moduleCall(mod, 'Player Progress', 'addStatPoints', 1, defer)
             elseif id == 'statPoints10' then
-                ok, message = moduleCall(mod, 'Player Progress', 'addStatPoints', 10)
+                ok, message, result = moduleCall(mod, 'Player Progress', 'addStatPoints', 10, defer)
             elseif id == 'jokerSlots1' then
-                ok, message = moduleCall(mod, 'Player Progress', 'addJokerSlots', 1)
+                ok, message, result = moduleCall(mod, 'Player Progress', 'addJokerSlots', 1, defer)
             elseif id == 'jokerSlotsMax' then
-                ok, message = moduleCall(mod, 'Player Progress', 'setJokerSlotsMax')
+                ok, message, result = moduleCall(mod, 'Player Progress', 'setJokerSlotsMax', defer)
             else
                 ok, message = false, 'Not available.'
             end
             setResult(ok, message)
             if ok then
                 refreshEconomy()
-                refreshHud()
-                refreshHudProgress()
+                noteProfileChange(result, S.message)
+                requestMenuRender()
             end
             return
         end
@@ -2798,16 +3003,26 @@ local function start()
         actionBusy = true
         local ok, err = pcall(handleActionInner, action, value)
         actionBusy = false
+        -- Force the next menu render to rebuild module snapshots and redraw.
+        pcall(invalidateStateCaches, true)
         if not ok then error(err, 0) end
     end
 
     local lastScheduledActionAt = -100
+    local scheduledActionPending = false
+    local scheduledActionPendingAt = -100
     local function scheduleAction(action, value)
         local now = os.clock()
+        -- Drop clicks while a queued action from the same burst has not run
+        -- yet, so a slow frame cannot build up a backlog of game-thread work.
+        if scheduledActionPending and (now - scheduledActionPendingAt) < 1.0 then return end
         if now - lastScheduledActionAt < 0.10 then return end
         lastScheduledActionAt = now
+        scheduledActionPending = true
+        scheduledActionPendingAt = now
         local scheduled, scheduleError = pcall(function()
             ExecuteInGameThread(function()
+                scheduledActionPending = false
                 local ok, err = pcall(function()
                     handleAction(action, value)
                     requestMenuRender()
@@ -2820,7 +3035,10 @@ local function start()
                 end
             end)
         end)
-        if not scheduled then reportError('schedule ' .. tostring(action), scheduleError) end
+        if not scheduled then
+            scheduledActionPending = false
+            reportError('schedule ' .. tostring(action), scheduleError)
+        end
     end
 
     -- Slate mouse hit-testing on this UE 5.8 build does not deliver clicks to
@@ -3225,9 +3443,11 @@ local function start()
                 or renderer.controller ~= nil or renderer.mouse ~= nil
             if hadView then
                 if S.visible then log('world/controller changed while menu open: menu closed') end
+                if profileSaveAt then flushProfileSave(true, 'world-change') end
                 S.visible = false
                 S.captureKey = false
                 S.captureTarget = nil
+                invalidateStateCaches(true)
                 local okDiscard, errDiscard = pcall(function() renderer:discard(true) end)
                 if not okDiscard then reportError('discard', errDiscard) end
                 releaseGameplayInput('world-change')
@@ -3738,16 +3958,21 @@ local function start()
 
     bindMenuKey(0x2D, 'Insert')
     bindMenuKey(0x77, 'F8')
+    local clickPending = false
     do
         local ok, result = pcall(RegisterKeyBind, Key.LEFT_MOUSE_BUTTON, function()
             local okClick, errClick = pcall(function()
                 -- Do not queue a game-thread callback for every gameplay click or
                 -- gunshot while the menu is closed; only menu clicks need routing.
                 -- Consume the debounce here, before queuing, so a rapid click burst
-                -- cannot build up pending game-thread callbacks.
+                -- cannot build up pending game-thread callbacks. clickPending also
+                -- drops clicks that arrive while a queued click has not run yet.
                 if not S.visible then return end
+                if clickPending then return end
                 if not clickAllowed(os.clock()) then return end
+                clickPending = true
                 ExecuteInGameThread(function()
+                    clickPending = false
                     local clicked, err = pcall(handleMouseClick)
                     if not clicked then reportError('click', err) end
                 end)
@@ -3762,59 +3987,56 @@ local function start()
     end
     log(string.format('menu input guard: %.2f s click debounce, coalesced render', CLICK_GUARD_SECONDS))
 
-    LoopInGameThreadWithDelay(500, function()
+    -- ------------------------------------------------------------------
+    -- Background schedulers (v0.5.31)
+    -- Previously 18 independent LoopInGameThreadWithDelay chains crossed into
+    -- Lua on every tick (plus the per-frame combat loop). Tasks are now grouped
+    -- into one loop per cadence, and every task stays isolated with pcall +
+    -- reportError so one failure cannot stop the others or freeze the queue.
+    -- ------------------------------------------------------------------
+    do
+    local function runTask(label, fn, ...)
+        local ok, err = pcall(fn, ...)
+        if not ok then reportError(label, err) end
+    end
+
+    -- Per-frame combat noclip runtime: maintains Flying mode, camera-look
+    -- flight (smoothed 3D velocity, W follows look pitch/yaw), speed preset and
+    -- R boost. Driven once per rendered frame so the real character moves every
+    -- frame. Disabled features are skipped before calling into their
+    -- (diagnostics-wrapped) update functions, so an idle frame does almost no
+    -- Lua work beyond the FPS sample.
+    local function combatFrameStep()
+        local diagFrame = S.Diagnostics
+        if diagFrame ~= nil and type(diagFrame.noteFrame) == 'function' then diagFrame.noteFrame() end
         if not S.enabled then return end
-        local ok, err = pcall(updateVisible)
-        if not ok then reportError('update', err) end
-    end)
-    LoopInGameThreadWithDelay(50, function()
-        if not S.enabled then return end
-        local ok, err = pcall(Noclip.updateBoost)
-        if not ok then reportError('boost', err) end
-    end)
-    -- Self Revive (automatic): while the COMBAT toggle is ON, a lethal/ghost
-    -- state is revived immediately with 3 s protection. No prompt window.
-    LoopInGameThreadWithDelay(50, function()
-        if not S.enabled then return end
-        local revive = S.SelfRevive
-        if revive ~= nil and type(revive.tick) == 'function' then
-            local ok, err = pcall(revive.tick)
-            if not ok then reportError('selfrevive', err) end
+        local noclipActive = true
+        if type(Noclip.isCombatActive) == 'function' then noclipActive = Noclip.isCombatActive() == true end
+        if noclipActive then
+            local ok, err = pcall(Noclip.updateCombat)
+            if not ok then reportError('combat-noclip', err) end
         end
-    end)
-    -- Combat noclip runtime: maintains Flying mode, camera-look flight
-    -- (smoothed 3D velocity, W follows look pitch/yaw), speed preset and R boost.
-    -- Driven once per rendered frame via the engine-tick frame loop so the real
-    -- character moves every frame, the same cadence as free-camera Noclip; the
-    -- old 16 ms wall-clock timer skipped frames above ~62 FPS and snapped the
-    -- character forward in bursts. Falls back to the 16 ms loop when this UE4SS
-    -- build has no frame-based delayed actions.
+        local players = S.Players
+        if players ~= nil and type(players.attachTick) == 'function'
+            and (type(players.isAttached) ~= 'function' or players.isAttached()) then
+            local okAttach, errAttach = pcall(players.attachTick)
+            if not okAttach then reportError('players-attach', errAttach) end
+        end
+        local jetpack = S.Jetpack
+        if jetpack ~= nil and type(jetpack.update) == 'function'
+            and (type(jetpack.isEnabled) ~= 'function' or jetpack.isEnabled()) then
+            local okJet, errJet = pcall(jetpack.update)
+            if not okJet then reportError('jetpack-update', errJet) end
+        end
+        local bhop = S.AutoBhop
+        if bhop ~= nil and type(bhop.update) == 'function'
+            and (type(bhop.isEnabled) ~= 'function' or bhop.isEnabled()) then
+            local okBhop, errBhop = pcall(bhop.update)
+            if not okBhop then reportError('autobhop-update', errBhop) end
+        end
+    end
     local function updateCombatNoclip()
-        local okFrame, errFrame = pcall(function()
-            local diagFrame = S.Diagnostics
-            if diagFrame ~= nil and type(diagFrame.noteFrame) == 'function' then diagFrame.noteFrame() end
-            if not S.enabled then return end
-            if type(Noclip.isCombatActive) ~= 'function' or Noclip.isCombatActive() then
-                local ok, err = pcall(Noclip.updateCombat)
-                if not ok then reportError('combat-noclip', err) end
-            end
-            local players = S.Players
-            if players ~= nil and type(players.attachTick) == 'function'
-                and (type(players.isAttached) ~= 'function' or players.isAttached()) then
-                local okAttach, errAttach = pcall(players.attachTick)
-                if not okAttach then reportError('players-attach', errAttach) end
-            end
-            local jetpack = S.Jetpack
-            if jetpack ~= nil and type(jetpack.update) == 'function' then
-                local okJet, errJet = pcall(jetpack.update)
-                if not okJet then reportError('jetpack-update', errJet) end
-            end
-            local bhop = S.AutoBhop
-            if bhop ~= nil and type(bhop.update) == 'function' then
-                local okBhop, errBhop = pcall(bhop.update)
-                if not okBhop then reportError('autobhop-update', errBhop) end
-            end
-        end)
+        local okFrame, errFrame = pcall(combatFrameStep)
         if not okFrame then reportError('combat-frame', errFrame) end
     end
     local combatFrameLoop = false
@@ -3834,11 +4056,12 @@ local function start()
         LoopInGameThreadWithDelay(16, updateCombatNoclip)
         log('combat noclip driver: 16 ms fallback loop')
     end
-    -- Fast re-apply for values the game resets every frame (FOV / player time
-    -- dilation). The game eases CineCamera.FieldOfView ~20% back toward 110
-    -- every tick, so re-apply close to frame rate while FOV/slow-motion is active.
-    LoopInGameThreadWithDelay(33, function()
-        local okLoop, errLoop = pcall(function()
+
+    -- 33 ms: coalesced menu redraw, native-UI input recovery probe, and the
+    -- fast re-apply for values the game resets every frame (FOV / slow-motion).
+    -- The game eases CineCamera.FieldOfView ~20% back toward 110 every tick, so
+    -- re-apply close to frame rate while FOV/slow-motion is active.
+    local function fastMenuLoop()
         if not S.enabled then return end
         if menuDirty then
             menuDirty = false
@@ -3914,132 +4137,64 @@ local function start()
         if cheats == nil or type(cheats.fastTick) ~= 'function' then return end
         local ok, err = pcall(cheats.fastTick)
         if not ok then reportError('cheats-fast-tick', err) end
-        end)
-        if not okLoop then reportError('menu-loop', errLoop) end
-    end)
-    LoopInGameThreadWithDelay(150, function()
+    end
+    LoopInGameThreadWithDelay(33, function() runTask('menu-loop', fastMenuLoop) end)
+
+    -- 50 ms group: Noclip boost probe, Self Revive, Aimbot, Drop Loop, Hats.
+    local function tick50ms()
         if not S.enabled then return end
-        local world = S.World
-        if world == nil or type(world.tick) ~= 'function' then return end
-        local ok, err = pcall(world.tick)
-        if not ok then reportError('world-tick', err) end
-    end)
-    -- Feature runtime loops run while the menu is closed as well. Each one is
-    -- pcall-guarded and reports errors through the throttled reportError.
-    LoopInGameThreadWithDelay(150, function()
-        if not S.enabled then return end
-        local cheats = S.Cheats
-        if cheats == nil or type(cheats.tick) ~= 'function' then return end
-        local ok, err = pcall(cheats.tick)
-        if not ok then reportError('cheats-tick', err) end
-    end)
-    LoopInGameThreadWithDelay(50, function()
-        if not S.enabled then return end
+        runTask('boost', Noclip.updateBoost)
+        local revive = S.SelfRevive
+        if revive ~= nil and type(revive.tick) == 'function' then runTask('selfrevive', revive.tick) end
         local aimbot = S.Aimbot
-        if aimbot == nil or type(aimbot.tick) ~= 'function' then return end
-        local ok, err = pcall(aimbot.tick, S.visible == true or S.captureKey == true)
-        if not ok then reportError('aimbot-tick', err) end
-    end)
-    -- Mission Item Drop Loop: drops Gold / Souls / Uranium pickups around the
-    -- player at the configured interval while active (mission only).
-    LoopInGameThreadWithDelay(50, function()
-        if not S.enabled then return end
+        if aimbot ~= nil and type(aimbot.tick) == 'function' then
+            runTask('aimbot-tick', aimbot.tick, S.visible == true or S.captureKey == true)
+        end
         local drops = S.DropLoop
-        if drops == nil or type(drops.tick) ~= 'function' then return end
-        local ok, err = pcall(drops.tick)
-        if not ok then reportError('drop-loop', err) end
-    end)
-    -- Co-op players tab: verifies revive requests and runs the AUTO REVIVE /
-    -- AUTO HEAL team toggles (cheap when both are OFF and nothing is pending).
-    LoopInGameThreadWithDelay(300, function()
-        if not S.enabled then return end
-        local players = S.Players
-        if players == nil or type(players.tick) ~= 'function' then return end
-        local ok, err = pcall(players.tick)
-        if not ok then reportError('players-tick', err) end
-    end)
-    -- Imported mod 131: Exploding Hats watcher (cheap when OFF).
-    LoopInGameThreadWithDelay(50, function()
-        if not S.enabled then return end
+        if drops ~= nil and type(drops.tick) == 'function' then runTask('drop-loop', drops.tick) end
         local hat = S.ExplodingHat
-        if hat == nil or type(hat.tick) ~= 'function' then return end
-        local ok, err = pcall(hat.tick)
-        if not ok then reportError('exploding-hat-tick', err) end
-    end)
-    -- Imported mod 118: No Friendly Fire host-side health protection poll.
-    LoopInGameThreadWithDelay(100, function()
-        if not S.enabled then return end
-        local nff = S.NoFriendlyFire
-        if nff == nil or type(nff.tick) ~= 'function' then return end
-        local ok, err = pcall(nff.tick)
-        if not ok then reportError('no-friendly-fire-tick', err) end
-    end)
-    -- Speedometer HUD (100 ms): updates speed samples and draws the passive
-    -- bottom-right overlay while enabled.
-    LoopInGameThreadWithDelay(100, function()
+        if hat ~= nil and type(hat.tick) == 'function' then runTask('exploding-hat-tick', hat.tick) end
+    end
+    LoopInGameThreadWithDelay(50, function() runTask('tick-50ms', tick50ms) end)
+
+    -- 100 ms group: log flush + deferred profile save/HUD refresh verification,
+    -- No Friendly Fire protection poll, Speedometer and ESP overlays.
+    local function tick100ms()
+        if not startupDeferredDone then
+            startupDeferredDone = true
+            runTask('startup-journal', reportPreviousCrash)
+        end
+        runTask('scheduler', flushPendingProfileWork)
         if not S.enabled then
             hideSpeedOverlay()
-            return
-        end
-        local okLoop, errLoop = pcall(updateSpeedOverlay)
-        if not okLoop then reportError('speedometer-loop', errLoop) end
-    end)
-    -- Auto Grabber (200 ms; module also throttles to 2 interactions per tick).
-    LoopInGameThreadWithDelay(200, function()
-        if not S.enabled then return end
-        local grab = S.AutoGrab
-        if grab == nil or type(grab.tick) ~= 'function' then return end
-        local ok, err = pcall(grab.tick)
-        if not ok then reportError('autograb-tick', err) end
-    end)
-    -- ADS FOV Boost + Weapon Shop state machine (150 ms).
-    LoopInGameThreadWithDelay(150, function()
-        if not S.enabled then return end
-        local aimFov = S.AimFov
-        if aimFov ~= nil and type(aimFov.tick) == 'function' then
-            local ok, err = pcall(aimFov.tick)
-            if not ok then reportError('aimfov-tick', err) end
-        end
-        local shop = S.WeaponShop
-        if shop ~= nil and type(shop.tick) == 'function' then
-            local ok, err = pcall(shop.tick)
-            if not ok then reportError('weaponshop-tick', err) end
-        end
-    end)
-    -- Low-frequency feature ticks (500 ms): Auto Bhop hook retry, More Enemies
-    -- blueprint scan, More Players cap re-apply, DataTweaks retry.
-    LoopInGameThreadWithDelay(500, function()
-        if not S.enabled then return end
-        for _, pair in ipairs({
-            { 'AutoBhop', S.AutoBhop }, { 'MoreEnemies', S.MoreEnemies },
-            { 'MorePlayers', S.MorePlayers }, { 'DataTweaks', S.DataTweaks },
-        }) do
-            local module = pair[2]
-            if module ~= nil and type(module.tick) == 'function' then
-                local ok, err = pcall(module.tick)
-                if not ok then reportError(pair[1] .. '-tick', err) end
-            end
-        end
-    end)
-    -- Diagnostics: FPS/frame timing, per-module tick stats, error counts and
-    -- a diagnostics-last.txt crash snapshot refreshed every 5 seconds.
-    LoopInGameThreadWithDelay(1000, function()
-        if not S.enabled then return end
-        local diag = S.Diagnostics
-        if diag ~= nil and type(diag.tick) == 'function' then
-            local ok, err = pcall(diag.tick)
-            if not ok then reportError('diagnostics-tick', err) end
-        end
-    end)
-    LoopInGameThreadWithDelay(100, function()
-        if not S.enabled then
             hideEspOverlay()
             return
         end
-        local okLoop, errLoop = pcall(updateEspOverlay)
-        if not okLoop then reportError('esp-loop', errLoop) end
-    end)
-    LoopInGameThreadWithDelay(200, function()
+        local nff = S.NoFriendlyFire
+        if nff ~= nil and type(nff.tick) == 'function' then runTask('no-friendly-fire-tick', nff.tick) end
+        runTask('speedometer-loop', updateSpeedOverlay)
+        runTask('esp-loop', updateEspOverlay)
+    end
+    LoopInGameThreadWithDelay(100, function() runTask('tick-100ms', tick100ms) end)
+
+    -- 150 ms group: World, mod-option re-apply, ADS FOV Boost, Weapon Shop.
+    -- Feature runtimes run while the menu is closed as well.
+    local function tick150ms()
+        if not S.enabled then return end
+        local world = S.World
+        if world ~= nil and type(world.tick) == 'function' then runTask('world-tick', world.tick) end
+        local cheats = S.Cheats
+        if cheats ~= nil and type(cheats.tick) == 'function' then runTask('cheats-tick', cheats.tick) end
+        local aimFov = S.AimFov
+        if aimFov ~= nil and type(aimFov.tick) == 'function' then runTask('aimfov-tick', aimFov.tick) end
+        local shop = S.WeaponShop
+        if shop ~= nil and type(shop.tick) == 'function' then runTask('weaponshop-tick', shop.tick) end
+    end
+    LoopInGameThreadWithDelay(150, function() runTask('tick-150ms', tick150ms) end)
+
+    -- 200 ms group: Auto Grabber (module throttles to 2 interactions per tick)
+    -- and the startup toast.
+    local function tick200ms()
         if not S.enabled then
             if not toastDone then
                 hideStartupToast()
@@ -4047,9 +4202,47 @@ local function start()
             end
             return
         end
-        local ok, err = pcall(updateStartupToast)
-        if not ok then reportError('toast', err) end
-    end)
+        local grab = S.AutoGrab
+        if grab ~= nil and type(grab.tick) == 'function' then runTask('autograb-tick', grab.tick) end
+        runTask('toast', updateStartupToast)
+    end
+    LoopInGameThreadWithDelay(200, function() runTask('tick-200ms', tick200ms) end)
+
+    -- 300 ms group: co-op PLAYERS tab (revive/heal verification + team toggles).
+    local function tick300ms()
+        if not S.enabled then return end
+        local players = S.Players
+        if players ~= nil and type(players.tick) == 'function' then runTask('players-tick', players.tick) end
+    end
+    LoopInGameThreadWithDelay(300, function() runTask('tick-300ms', tick300ms) end)
+
+    -- 500 ms group: menu visibility/refresh + low-frequency module ticks
+    -- (Auto Bhop hook retry, More Enemies scan, More Players cap, DataTweaks).
+    local tick500Modules = {
+        { 'AutoBhop', S.AutoBhop }, { 'MoreEnemies', S.MoreEnemies },
+        { 'MorePlayers', S.MorePlayers }, { 'DataTweaks', S.DataTweaks },
+    }
+    local function tick500ms()
+        if not S.enabled then return end
+        runTask('update', updateVisible)
+        for _, pair in ipairs(tick500Modules) do
+            local module = pair[2]
+            if module ~= nil and type(module.tick) == 'function' then
+                runTask(pair[1] .. '-tick', module.tick)
+            end
+        end
+    end
+    LoopInGameThreadWithDelay(500, function() runTask('tick-500ms', tick500ms) end)
+
+    -- 1000 ms group: diagnostics snapshot (FPS, tick stats, crash snapshot;
+    -- written to diagnostics-last.txt every 10 s).
+    local function tick1000ms()
+        if not S.enabled then return end
+        local diag = S.Diagnostics
+        if diag ~= nil and type(diag.tick) == 'function' then runTask('diagnostics-tick', diag.tick) end
+    end
+    LoopInGameThreadWithDelay(1000, function() runTask('tick-1000ms', tick1000ms) end)
+    end -- scheduler locals are scoped to keep start() under Lua's local limit
 
     S.toggle = toggleMenu
     S.openMenu = openMenu

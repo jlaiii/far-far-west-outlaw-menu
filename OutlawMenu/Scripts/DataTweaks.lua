@@ -73,8 +73,16 @@ local function shortName(fullName)
     return last
 end
 
-local function findProp(row, prefix)
+-- Every row of a DataTable shares the same row struct, so each field name is
+-- resolved once per table operation and reused for the remaining rows.
+-- Previously ForEachProperty ran for every field of every row (~30k reflection
+-- callbacks per toggle, ~220 ms hitch on Unrestricted Jokers).
+local function findProp(row, prefix, cache)
     local lower = tostring(prefix):lower()
+    if cache ~= nil then
+        local cached = cache[lower]
+        if cached ~= nil then return cached ~= false and cached or nil end
+    end
     local found = nil
     pcall(function()
         row:ForEachProperty(function(prop)
@@ -88,6 +96,7 @@ local function findProp(row, prefix)
             end
         end)
     end)
+    if cache ~= nil then cache[lower] = found or false end
     return found
 end
 
@@ -116,11 +125,12 @@ end
 local function restoreTable(dt, originals)
     local restored = 0
     if not U.valid(dt) then return restored end
+    local findCache = {}
     for name, fields in pairs(originals) do
         local row = getRow(dt, name)
         if row then
             for fieldPrefix, saved in pairs(fields) do
-                local propName = findProp(row, fieldPrefix)
+                local propName = findProp(row, fieldPrefix, findCache)
                 if propName and saved ~= nil then
                     local ok = pcall(function() row[propName] = saved end)
                     if ok then restored = restored + 1 end
@@ -136,6 +146,7 @@ local function applyTitles()
     if not dt then lastError = 'Title data table is not loaded yet.'; return false end
     local names = rowNames(dt)
     local changed = 0
+    local findCache = {}
     for _, name in ipairs(names) do
         local row = getRow(dt, name)
         if row then
@@ -147,7 +158,7 @@ local function applyTitles()
                 hiddenIfNotOwned = { kind = 'bool', value = false },
             }
             for prefix, target in pairs(fields) do
-                local propName = findProp(row, prefix)
+                local propName = findProp(row, prefix, findCache)
                 if propName then
                     local original = readProp(row, propName)
                     if saved[prefix] == nil and original ~= nil then saved[prefix] = original end
@@ -164,7 +175,7 @@ local function applyTitles()
                     end
                 end
             end
-            local challengeProp = findProp(row, 'requiredChallenge')
+            local challengeProp = findProp(row, 'requiredChallenge', findCache)
             if challengeProp then
                 local okRaw, raw = pcall(function() return row[challengeProp] end)
                 if okRaw and raw ~= nil then
@@ -192,13 +203,14 @@ local function applyJokers()
     if not dt then lastError = 'Joker data table is not loaded yet.'; return false end
     local names = rowNames(dt)
     local changed = 0
+    local findCache = {}
     for _, name in ipairs(names) do
         local row = getRow(dt, name)
         if row then
             local saved = jokerOriginals[name] or {}
             jokerOriginals[name] = saved
             for _, prefix in ipairs(JOKER_FIELDS) do
-                local propName = findProp(row, prefix)
+                local propName = findProp(row, prefix, findCache)
                 if propName then
                     local original = readProp(row, propName)
                     if saved[prefix] == nil and type(original) == 'boolean' then saved[prefix] = original end
@@ -208,7 +220,7 @@ local function applyJokers()
                     end
                 end
             end
-            local challengeProp = findProp(row, 'associatedChallenge')
+            local challengeProp = findProp(row, 'associatedChallenge', findCache)
             if challengeProp then
                 local okRaw, raw = pcall(function() return row[challengeProp] end)
                 if okRaw and raw ~= nil then

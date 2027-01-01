@@ -6140,6 +6140,114 @@ local function runCommand(command)
         runAfterAction('unrestrictedjokers', 'toggleUnrestrictedJokers')
     elseif command == 'debugreport' then
         runAfterAction('debugreport', 'captureDebugReport')
+    elseif command == 'bench' then
+        -- Dev-only micro-benchmarks on the game thread (not shipped).
+        local function benchOne(label, fn, reps)
+            reps = reps or 3
+            local best, worst, total, okAll, last = nil, 0, 0, true, nil
+            for _ = 1, reps do
+                local t0 = os.clock()
+                local ok, res = pcall(fn)
+                local ms = (os.clock() - t0) * 1000
+                if not ok then okAll = false; last = tostring(res) end
+                if not best or ms < best then best = ms end
+                if ms > worst then worst = ms end
+                total = total + ms
+            end
+            S.log(string.format('BENCH %-36s avg=%.2fms min=%.2fms max=%.2fms ok=%s%s',
+                label, total / reps, best, worst, tostring(okAll), (not okAll) and (' err=' .. tostring(last)) or ''))
+        end
+        local function stateBench(name)
+            local m = S[name]
+            if type(m) == 'table' and type(m.state) == 'function' then
+                benchOne(name .. '.state', function() return m.state() end)
+            end
+        end
+        local benchWorld = ''
+        if S.Noclip ~= nil and type(S.Noclip.state) == 'function' then
+            local okB, stB = pcall(S.Noclip.state)
+            if okB and type(stB) == 'table' and U.valid(stB.pawn) then
+                local okW, wB = pcall(function() return stB.pawn:GetWorld() end)
+                if okW and U.valid(wB) then benchWorld = U.text(wB:GetFullName()) end
+            end
+        end
+        S.log('BENCH begin world=' .. tostring(benchWorld) .. ' menu=' .. tostring(S.visible == true))
+        benchOne("FindAllOf('Actor')", function() return FindAllOf('Actor') end, 2)
+        benchOne("FindAllOf('BP_PlayerState_C')", function() return FindAllOf('BP_PlayerState_C') end)
+        benchOne("FindAllOf('BP_Player_C')", function() return FindAllOf('BP_Player_C') end)
+        benchOne("FindAllOf('BP_Player_Lobby_C')", function() return FindAllOf('BP_Player_Lobby_C') end)
+        benchOne("FindAllOf('BP_Enemy_C')", function() return FindAllOf('BP_Enemy_C') end)
+        benchOne("FindAllOf('UI_Equipment_PlayerStats_C')", function() return FindAllOf('UI_Equipment_PlayerStats_C') end)
+        benchOne("FindAllOf('Class')", function() return FindAllOf('Class') end)
+        benchOne("FindFirstOf('BP_Freecam_C')", function() return FindFirstOf('BP_Freecam_C') end)
+        benchOne("FindFirstOf('BP_GameState_C')", function() return FindFirstOf('BP_GameState_C') end)
+        benchOne("FindFirstOf('BP_Manager_Menu_C')", function() return FindFirstOf('BP_Manager_Menu_C') end)
+        benchOne("FindFirstOf('BP_PlayerController_C')", function() return FindFirstOf('BP_PlayerController_C') end)
+        for _, name in ipairs({ 'Aimbot', 'Players', 'World', 'PlayerProgress', 'Noclip', 'Teleport',
+            'Cheats', 'SelfRevive', 'CheatMenu', 'MorePlayers', 'Jokers', 'DataTweaks', 'MoreEnemies',
+            'AutoGrab', 'ExplodingHat', 'NoFriendlyFire', 'Jetpack', 'Speedometer', 'AutoBhop', 'AimFov',
+            'WeaponShop', 'DropLoop', 'DebugReport' }) do
+            stateBench(name)
+        end
+        if S.Diagnostics ~= nil and type(S.Diagnostics.text) == 'function' then
+            benchOne('Diagnostics.text()', function() return S.Diagnostics.text() end, 2)
+        end
+        if type(S.refreshEconomy) == 'function' then
+            benchOne('refreshEconomy', function() return S.refreshEconomy() end)
+        end
+        if S.Economy ~= nil and type(S.Economy.read) == 'function' then
+            local data = S.Economy.read()
+            if data and S.Hud ~= nil and type(S.Hud.refresh) == 'function' then
+                benchOne('Hud.refresh', function() return S.Hud.refresh(data.gold, data.souls) end)
+            end
+            if S.PlayerProgress ~= nil and S.Hud ~= nil and type(S.Hud.refreshProgress) == 'function' then
+                benchOne('Hud.refreshProgress', function() return S.Hud.refreshProgress(S.PlayerProgress.state()) end)
+            end
+        end
+        if S.visible and type(S.renderMenu) == 'function' then
+            benchOne('renderMenu (buildModel+render)', function() return S.renderMenu() end, 3)
+        end
+        S.log('BENCH end')
+    elseif command == 'savetest' then
+        local gi = getGameInstance()
+        local data = U.valid(gi) and S.Economy.read() or nil
+        if not data then
+            S.log('DevTest savetest: economy/game instance unavailable')
+        else
+            local F = S.Economy.FIELDS
+            local entry = data.rows.moneygold
+            local before = entry.amount
+            local function savedGold()
+                local sg = U.field(gi, 'SG_PlayerProgress')
+                local prog = U.field(sg, 'playerProgress')
+                local inv = U.field(prog, F.inventory)
+                local found = nil
+                if U.usable(inv) then
+                    U.each(inv, function(r)
+                        if U.text(U.field(r, F.name)):lower() == 'moneygold' then found = U.field(r, F.amount) end
+                    end)
+                end
+                return found
+            end
+            local okW, errW = pcall(function() entry.row[F.amount] = before + 1 end)
+            S.log('DevTest savetest write=' .. tostring(okW) .. ' err=' .. tostring(errW)
+                .. ' before=' .. tostring(before) .. ' runtimeAfter=' .. tostring(U.field(entry.row, F.amount))
+                .. ' savedBefore=' .. tostring(savedGold()))
+            local t0 = os.clock()
+            local okS, errS = pcall(function() gi:F_ForceSaveSmallDelay() end)
+            S.log(string.format('DevTest savetest F_ForceSaveSmallDelay ok=%s ms=%.1f err=%s savedImmediate=%s',
+                tostring(okS), (os.clock() - t0) * 1000, tostring(errS), tostring(savedGold())))
+            LoopInGameThreadWithDelay(600, function()
+                S.log('DevTest savetest +0.6s saved=' .. tostring(savedGold()))
+            end)
+            LoopInGameThreadWithDelay(1800, function()
+                S.log('DevTest savetest +1.8s saved=' .. tostring(savedGold()))
+                local t1 = os.clock()
+                local okF, errF = pcall(function() gi:F_ForceSave() end)
+                S.log(string.format('DevTest savetest F_ForceSave ok=%s ms=%.1f err=%s savedNow=%s',
+                    tostring(okF), (os.clock() - t1) * 1000, tostring(errF), tostring(savedGold())))
+            end)
+        end
     elseif command == 'diag' or command == 'diagwrite' then
         local d = S.Diagnostics
         if d == nil then
