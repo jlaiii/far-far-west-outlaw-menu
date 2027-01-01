@@ -1,7 +1,7 @@
 # Outlaw Menu v0.5.29 — test evidence
 
 **Date:** 1 January 2027  
-**Mod:** Outlaw Menu v0.5.29 (local candidate; not yet pushed or uploaded)  
+**Mod:** Outlaw Menu v0.5.29 (published 2027-01-01 — GitHub commit `859acf8bd0b81710aec0930f85a4f80ad46dcf9c`, Release `v0.5.29`; Nexus Mods page 153 v0.5.29)  
 **Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4  
 **Scope:** UI readability pass — global scaling for larger text/controls, header/footer cleanup, trimmed wording across all 14 tabs, larger PLAYERS buttons. No features, tabs, actions or button IDs changed; v0.5.28 behavior unchanged.
 
@@ -17,7 +17,8 @@
 | Clean launch | **Pass** — `session start v0.5.29 2027-01-01 06:13:30`; `journal: crash detection active (no crash_*.dmp found in ue4ss folder)`; `[Diagnostics] installed: tracking 22 module tick(s)`; `Outlaw Menu v0.5.29 loaded`; `startup toast shown: Outlaw Menu v0.5.29 loaded (bottom-left, 15 s)` at 06:13:31 and `startup toast hidden after 15 s` at 06:13:46. `diagnostics-last.txt`: `Errors since start: 0`, `Slow module ticks (>=50 ms): 0`, 22 tracked tick functions, FPS 75.0, process alive/responding; no `crash_*.dmp`, no `ERROR`/`CRASH` lines after session start. |
 | Clean real input | **Pass** — clean title screen at 2560×1440 after the final install: real F8 open → click COMBAT tab (966,323) → `action tab value=combat`; F8 close → `[MousePanel] hide done sameMenu=true keepUi=true otherUi=true cursor=true menuUi=true lookIgnored=false err=nil`, `menu input release (menu-close): native UI open, leaving UI input`, `menu closed`. Title native UI keeps its cursor by design. Earlier clean-build run also verified ABOUT tab click and Close-button click; screenshot `%TEMP%\ffw-v0529-clean-combat.png` shows the clean v0.5.29 menu. |
 | Not live-tested | Viewports below 1920×1080 (`uiScale < 1.35`, floor 0.5) and extreme aspect ratios; co-op guest behavior unchanged from v0.5.28. |
-| Local state | **Prepared, not published** — no GitHub push/release or Nexus upload; last published stays v0.5.23. v0.5.28 archives moved to `nexus-upload/archive-v0.5.28/`; live install is clean v0.5.29 left running at the title screen with the menu closed and no crash dump. |
+| Publication | **Pass** — GitHub `main` pushed `859acf8bd0b81710aec0930f85a4f80ad46dcf9c`; GitHub Release `v0.5.29` created with both ZIPs + `SHA256SUMS.txt` (asset sizes and SHA-256 digests match local files: ModOnly 13,191,724 B `0f144a58…`, WithUE4SS 21,932,175 B `d326c812…`); `/releases/latest` = `v0.5.29`; GitHub Pages build `built` for `859acf8`; live site shows `Outlaw Menu v0.5.29`, 3-step install, `INSTALL-OUTLAW-MENU.bat`, `START-HERE.txt`. Nexus Mods page 153: Version **0.5.29**, FILES **2** (`Outlaw Menu v0.5.29 - With UE4SS (Recommended)` 20.9MB and `Outlaw Menu v0.5.29 - ModOnly (For Existing UE4SS)` 12.6MB), description leads with `INSTALL IN 3 EASY STEPS (START HERE)`, file descriptions updated (no old v0.5.23 text); ModOnly download available, WithUE4SS virus scan was still in progress at verification time (Nexus clears it automatically). |
+| Local state | **Published** — v0.5.28 archives remain in `nexus-upload/archive-v0.5.28/`; live install is clean v0.5.29 left running at the title screen with the menu closed and no crash dump. |
 
 ### Key live log lines (2027-01-01 06:07 local, clean v0.5.29)
 

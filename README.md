@@ -6,7 +6,7 @@ An in-game **14-tab mod menu** for **Far Far West 0.4.0.2** — resources, progr
 
 **Website:** [jlaiii.github.io/far-far-west-outlaw-menu](https://jlaiii.github.io/far-far-west-outlaw-menu/) · **Download:** [GitHub Releases](https://github.com/jlaiii/far-far-west-outlaw-menu/releases) · [Nexus Mods](https://www.nexusmods.com/farfarwest/mods/153)
 
-- **Version:** 0.5.29 (prepared locally for GitHub Release + Nexus Mods page 153; last published: v0.5.23)
+- **Version:** 0.5.29 (published 2027-01-01: [GitHub Release v0.5.29](https://github.com/jlaiii/far-far-west-outlaw-menu/releases/tag/v0.5.29) + [Nexus Mods page 153](https://www.nexusmods.com/farfarwest/mods/153))
 - **Game:** Far Far West 0.4.0.2 — CL 5353, Steam build 27610343 (UE 5.8.4)
 - **Type:** UE4SS Lua mod (loader: UE4SS v3.0.1-1183 with the 0.4.0.2 signatures)
 - **Made with AI:** fully built with **DeepSeek** (DeepSeek Harness, DeepSeek V4.1-Flash) and the **OMP** coding agent — a test and fun project.
