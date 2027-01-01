@@ -71,6 +71,7 @@ local TOGGLE_LABELS = {
     noSpellCd = 'No Spell CD',
     weaponsAnywhere = 'Weapons & Spells Anywhere',
     freezeAi = 'Freeze AI',
+    enemyIgnore = 'Enemies Ignore You',
     thirdPerson = '3rd Person',
     stats60 = 'Stats Cap +60',
     lowGravity = 'Low Gravity',
@@ -78,7 +79,7 @@ local TOGGLE_LABELS = {
 }
 local TOGGLE_ORDER = {
     'god', 'infiniteDash', 'noReload', 'infiniteAmmo', 'noRecoil', 'rapidFire', 'noSpellCd',
-    'weaponsAnywhere', 'freezeAi', 'thirdPerson', 'stats60', 'lowGravity', 'youNormalSpeed',
+    'weaponsAnywhere', 'freezeAi', 'enemyIgnore', 'thirdPerson', 'stats60', 'lowGravity', 'youNormalSpeed',
 }
 local toggleState = {}
 -- Weapons & Spells Anywhere is ON by default so gun/spells work in the saloon
@@ -113,6 +114,7 @@ local saved = {
     jump = {},
     scale = {},
     frozen = {},
+    ignored = {},
     slowMotion = { worldKey = nil, world = nil, original = nil, applied = nil },
     upgrades = {},
     -- v0.3 saved originals keyed by object identity.
@@ -133,6 +135,7 @@ local statsLabelLogged = false
 local slowMotionFault = nil
 local lastStatsPatchCount = 0
 local freezeCount = 0
+local ignoreCount = 0
 local lastLog = {}
 
 local function log(message)
@@ -572,6 +575,10 @@ local function toggleAvailability(id, ctx)
         end
     elseif id == 'freezeAi' then
         -- BP_Enemy_C and BP_Enemy_TrainingTarget_C are verified on 0.4.0.2.
+    elseif id == 'enemyIgnore' then
+        -- BP_Enemy_C enemies expose detectRadius/detectRadiusCached,
+        -- attackTarget and attackTargetTypes; applied live while ON and
+        -- restored from saved originals.
     elseif id == 'thirdPerson' then
         if not hasFunction(pawn, 'F_SetThirdPersonMode') and not hasBoolField(pawn, 'isTpsMode') then
             return { available = false, reason = 'No third-person API found on this game build.' }
@@ -1007,6 +1014,316 @@ local function applyFreezeAi(on, ctx)
         end
     end
     freezeCount = applied
+    return true
+end
+
+-- Enemies Ignore You (own toggle): while ON, every enemy in the local world
+-- gets detectRadius and detectRadiusCached set to 0, attackTarget/attackTargetTypes
+-- and subclass player-target fields cleared, its actor tick paused, and the
+-- local player held invincible. Special Cryptic bosses use timed Blueprint
+-- attacks and spawned hazard actors that ignore target fields and time
+-- dilation; pausing the enemy tick stops direct attack chains and invincibility
+-- covers leftover hazards/projectiles. All originals are saved/restored on OFF,
+-- RESET ALL, or when the actor leaves the world.
+local function enemyTargetCleared(actor)
+    if not U.valid(actor) then return true end
+    local target = U.field(actor, 'attackTarget')
+    return not U.valid(target)
+end
+
+local function clearEnemyTarget(actor)
+    if enemyTargetCleared(actor) then return true end
+    local ok = pcall(function() actor.attackTarget = nil end)
+    if ok and enemyTargetCleared(actor) then return true end
+    -- Prefer the game's own setter when direct property clearing is ignored.
+    local fn = U.field(actor, 'F_SetAttackTarget')
+    if isCallable(fn) then
+        pcall(fn, actor, nil)
+        if enemyTargetCleared(actor) then return true end
+    end
+    return false
+end
+
+local function restoreEnemyTarget(actor, original)
+    if not U.valid(actor) then return false end
+    if original == nil then return clearEnemyTarget(actor) end
+    local ok = pcall(function() actor.attackTarget = original end)
+    if ok then
+        local back = U.field(actor, 'attackTarget')
+        if U.valid(back) and U.text(back) == U.text(original) then return true end
+    end
+    local fn = U.field(actor, 'F_SetAttackTarget')
+    if isCallable(fn) then
+        local okFn = pcall(fn, actor, original)
+        if okFn then return true end
+    end
+    return false
+end
+
+local function saveTargetTypes(actor)
+    local array = U.field(actor, 'attackTargetTypes')
+    if array == nil then return nil end
+    local values = {}
+    local ok = pcall(function()
+        U.each(array, function(value) values[#values + 1] = value end)
+    end)
+    if not ok or #values == 0 then return nil end
+    return values
+end
+
+local function clearTargetTypes(actor, original)
+    if original == nil then return end
+    local array = U.field(actor, 'attackTargetTypes')
+    if array == nil then return end
+    local count = 0
+    pcall(function()
+        U.each(array, function() count = count + 1 end)
+    end)
+    if count == 0 then return end
+    local ok, err = pcall(function() actor.attackTargetTypes = {} end)
+    if not ok then
+        logOnce('ignoreTypes', 'Could not clear enemy attackTargetTypes: ' .. tostring(err), 5)
+    end
+end
+
+local function restoreTargetTypes(actor, original)
+    if original == nil then return end
+    pcall(function() actor.attackTargetTypes = original end)
+end
+
+local function playerRefFieldNames(actor)
+    local classObject = nil
+    pcall(function() classObject = actor:GetClass() end)
+    if not U.valid(classObject) then return {} end
+    local names, seen = {}, {}
+    local current, guard = classObject, 0
+    while current ~= nil and guard < 16 do
+        guard = guard + 1
+        pcall(function()
+            current:ForEachProperty(function(prop)
+                local okName, fullName = pcall(function() return prop:GetFullName() end)
+                if not okName or type(fullName) ~= 'string' then return end
+                local short = fullName:match('([^%.:]+)$') or fullName
+                local lower = short:lower()
+                if short == '' or seen[short] then return end
+                if lower == 'attacktarget' or lower == 'attacktargettypes' or lower == 'playerstate'
+                    or lower == 'gamestate' or lower == 'controller' or lower == 'owner'
+                    or lower == 'instigator' or lower == 'parentcomponent' or lower == 'rootcomponent' then
+                    return
+                end
+                if lower:find('target', 1, true) or lower:find('player', 1, true)
+                    or lower:find('aggro', 1, true) or lower:find('chase', 1, true) then
+                    seen[short] = true
+                    names[#names + 1] = short
+                end
+            end)
+        end)
+        local nextClass = nil
+        for _, method in ipairs({ 'GetSuperStruct', 'GetSuperClass' }) do
+            local ok, result = pcall(function()
+                local fn = current[method]
+                if fn ~= nil then return fn(current) end
+            end)
+            if ok and result ~= nil then
+                nextClass = U.unwrap(result)
+                if nextClass ~= nil then break end
+            end
+        end
+        if nextClass == nil then
+            local ok, result = pcall(function() return current.SuperStruct end)
+            if ok and result ~= nil then nextClass = U.unwrap(result) end
+        end
+        if nextClass ~= nil and U.valid(nextClass) then current = nextClass else current = nil end
+    end
+    return names
+end
+
+local function collectPlayerRefFields(actor, pawn)
+    local fields = {}
+    local pawnName = U.valid(pawn) and U.text(pawn:GetFullName()) or ''
+    for _, name in ipairs(playerRefFieldNames(actor)) do
+        local ok, value = pcall(function() return actor[name] end)
+        if ok then
+            local object = U.unwrap(value)
+            if U.valid(object) then
+                local objectName = U.text(object:GetFullName())
+                if objectName == pawnName or objectName:find('BP_Player', 1, true)
+                    or objectName:find('BP_PlayerState', 1, true)
+                    or objectName:find('BP_PlayerController', 1, true) then
+                    fields[#fields + 1] = { name = name, value = object }
+                end
+            end
+        end
+    end
+    return fields
+end
+
+local function clearPlayerRefFields(actor, fields)
+    if fields == nil then return end
+    for _, field in ipairs(fields) do
+        local current = U.field(actor, field.name)
+        if U.valid(current) then
+            local objectName = U.text(current:GetFullName())
+            if objectName:find('BP_Player', 1, true) or objectName:find('PlayerState', 1, true)
+                or objectName:find('PlayerController', 1, true) then
+                pcall(function() actor[field.name] = nil end)
+            end
+        end
+    end
+end
+
+local function restorePlayerRefFields(actor, fields)
+    if fields == nil then return end
+    for _, field in ipairs(fields) do
+        if U.valid(field.value) then
+            pcall(function() actor[field.name] = field.value end)
+        end
+    end
+end
+
+local function restoreEnemyTick(actor, record)
+    if record.tickOriginal == nil then return end
+    pcall(function() actor:SetActorTickEnabled(record.tickOriginal == true) end)
+    record.tickOriginal = nil
+end
+
+local function restoreIgnoredAll()
+    local restored = 0
+    for key, record in pairs(saved.ignored) do
+        saved.ignored[key] = nil
+        local actor = record.actor
+        if U.valid(actor) then
+            if record.detectRadius ~= nil then
+                writeNumber(actor, 'detectRadius', record.detectRadius)
+            end
+            if record.detectRadiusCached ~= nil then
+                writeNumber(actor, 'detectRadiusCached', record.detectRadiusCached)
+            end
+            restoreTargetTypes(actor, record.attackTargetTypes)
+            restorePlayerRefFields(actor, record.playerFields)
+            restoreEnemyTick(actor, record)
+            restoreEnemyTarget(actor, record.attackTarget)
+            restored = restored + 1
+        end
+    end
+    ignoreCount = 0
+    return restored
+end
+
+local ignoreInvincibleOwned = false
+
+-- Special Cryptic bosses run timed Blueprint attack chains that do not read
+-- attackTarget/attackTargetTypes, ignore actor time dilation and keep damaging
+-- with spawned hazard actors. While Enemies Ignore You is ON we therefore also
+-- pause each enemy's actor tick and hold the local player invincible. Both are
+-- restored on OFF; God Mode keeps ownership when both toggles are ON.
+local function setIgnoreInvincibility(on, ctx)
+    local ps = ctx and ctx.playerState
+    if not U.valid(ps) or not hasBoolField(ps, 'invincible') then return end
+    if on then
+        if U.field(ps, 'invincible') ~= true then
+            if writeBool(ps, 'invincible', true) then ignoreInvincibleOwned = true end
+        end
+    else
+        if ignoreInvincibleOwned and not (toggleState.god and toggleState.god.on)
+            and U.field(ps, 'invincible') == true then
+            writeBool(ps, 'invincible', false)
+        end
+        ignoreInvincibleOwned = false
+    end
+end
+
+local function pauseEnemyTick(actor, record)
+    if record.tickOriginal == nil then
+        local ok, enabled = pcall(function() return actor:IsActorTickEnabled() end)
+        if ok and type(enabled) == 'boolean' then record.tickOriginal = enabled end
+    end
+    if record.tickOriginal == true then
+        local ok, err = pcall(function() actor:SetActorTickEnabled(false) end)
+        if not ok then logOnce('ignoreTick', 'Could not pause enemy tick: ' .. tostring(err), 5) end
+    end
+end
+
+local function applyEnemyIgnore(on, ctx)
+    local pawn = ctx.pawn
+    if not on then
+        setIgnoreInvincibility(false, ctx)
+        local restored = restoreIgnoredAll()
+        if restored > 0 then log('enemies ignore restored ' .. tostring(restored) .. ' actors') end
+        return true
+    end
+    if not U.valid(pawn) then return false, 'No local player is ready.' end
+    setIgnoreInvincibility(true, ctx)
+    local seen = {}
+    local applied = 0
+    for _, className in ipairs(ENEMY_CLASSES) do
+        local okList, list = pcall(FindAllOf, className)
+        if okList and type(list) == 'table' then
+            for _, actor in ipairs(list) do
+                if U.valid(actor) then
+                    local key = objectKey(actor)
+                    if key and not seen[key] and not isDefaultObject(actor) and sameWorld(actor, pawn) then
+                        seen[key] = true
+                        local record = saved.ignored[key]
+                        if not record then
+                            local radius = U.field(actor, 'detectRadius')
+                            local cached = U.field(actor, 'detectRadiusCached')
+                            local target = U.field(actor, 'attackTarget')
+                            record = {
+                                actor = actor,
+                                detectRadius = type(radius) == 'number' and radius or nil,
+                                detectRadiusCached = type(cached) == 'number' and cached or nil,
+                                attackTarget = U.valid(target) and target or nil,
+                                attackTargetTypes = saveTargetTypes(actor),
+                                playerFields = collectPlayerRefFields(actor, pawn),
+                            }
+                            saved.ignored[key] = record
+                        end
+                        if record.detectRadius ~= nil then
+                            if not writeNumber(actor, 'detectRadius', 0.0) then
+                                logOnce('ignoreRadius', 'Could not write enemy detectRadius.', 5)
+                            end
+                        end
+                        if record.detectRadiusCached ~= nil then
+                            if not writeNumber(actor, 'detectRadiusCached', 0.0) then
+                                logOnce('ignoreRadiusCached', 'Could not write enemy detectRadiusCached.', 5)
+                            end
+                        end
+                        if not clearEnemyTarget(actor) then
+                            logOnce('ignoreTarget', 'Could not clear enemy attackTarget.', 5)
+                        end
+                        clearTargetTypes(actor, record.attackTargetTypes)
+                        clearPlayerRefFields(actor, record.playerFields)
+                        pauseEnemyTick(actor, record)
+                        applied = applied + 1
+                    end
+                end
+            end
+        end
+    end
+    -- Clean up actors that left the world/died; restore if they still exist.
+    for key, record in pairs(saved.ignored) do
+        local actor = record.actor
+        if not U.valid(actor) then
+            saved.ignored[key] = nil
+        elseif not sameWorld(actor, pawn) then
+            if record.detectRadius ~= nil then writeNumber(actor, 'detectRadius', record.detectRadius) end
+            if record.detectRadiusCached ~= nil then writeNumber(actor, 'detectRadiusCached', record.detectRadiusCached) end
+            restoreTargetTypes(actor, record.attackTargetTypes)
+            restorePlayerRefFields(actor, record.playerFields)
+            restoreEnemyTick(actor, record)
+            restoreEnemyTarget(actor, record.attackTarget)
+            saved.ignored[key] = nil
+        else
+            if record.detectRadius ~= nil then writeNumber(actor, 'detectRadius', 0.0) end
+            if record.detectRadiusCached ~= nil then writeNumber(actor, 'detectRadiusCached', 0.0) end
+            clearEnemyTarget(actor)
+            clearTargetTypes(actor, record.attackTargetTypes)
+            clearPlayerRefFields(actor, record.playerFields)
+            pauseEnemyTick(actor, record)
+        end
+    end
+    ignoreCount = applied
     return true
 end
 
@@ -1970,6 +2287,11 @@ local function applyToggleOn(id, ctx)
         if not ok then return false, msg end
         local note = freezeCount > 0 and (' (' .. tostring(freezeCount) .. ' frozen)') or ' (no enemies yet)'
         return true, 'Freeze AI: ON' .. note .. '.'
+    elseif id == 'enemyIgnore' then
+        local ok, msg = applyEnemyIgnore(true, ctx)
+        if not ok then return false, msg end
+        local note = ignoreCount > 0 and (' (' .. tostring(ignoreCount) .. ' enemies)') or ' (no enemies yet)'
+        return true, 'Enemies Ignore You: ON' .. note .. '.'
     elseif id == 'thirdPerson' then
         local ok, msg = applyThirdPerson(true, ctx)
         if not ok then return false, msg end
@@ -2030,6 +2352,10 @@ local function applyToggleOff(id, ctx)
         local ok, msg = applyFreezeAi(false, ctx)
         if not ok then return false, msg end
         return true, 'Freeze AI: OFF.'
+    elseif id == 'enemyIgnore' then
+        local ok, msg = applyEnemyIgnore(false, ctx)
+        if not ok then return false, msg end
+        return true, 'Enemies Ignore You: OFF.'
     elseif id == 'thirdPerson' then
         local ok, msg = applyThirdPerson(false, ctx)
         if not ok then return false, msg end
@@ -2512,6 +2838,8 @@ function C.resetAll()
         restoreRapidAll()
         restoreDashAll()
         restoreFrozenAll()
+        restoreIgnoredAll()
+        if ignoreInvincibleOwned then setIgnoreInvincibility(false, ctx) end
         restoreYouNormalAll()
         restoreThirdPersonDistanceAll()
         restoreFovAll()
@@ -2535,6 +2863,7 @@ function C.resetAll()
         slowMotionFault = nil
         lastStatsPatchCount = 0
         freezeCount = 0
+        ignoreCount = 0
         log('all mod options reset')
     end)
     if not ok then
@@ -2560,6 +2889,7 @@ local function tickInternal()
         or VALUES.fov.value ~= FOV_BASELINE
     local hasSaved = saved.slowMotion.worldKey ~= nil
         or next(saved.frozen) ~= nil
+        or next(saved.ignored) ~= nil
         or next(saved.upgrades) ~= nil
         or next(saved.moveSpeed) ~= nil
         or next(saved.gravity) ~= nil
@@ -2619,6 +2949,12 @@ local function tickInternal()
     if toggleState.freezeAi.on then
         local ok, message = applyFreezeAi(true, ctx)
         if not ok then logOnce('freezeAi', 'freezeAi: ' .. tostring(message), 5) end
+    end
+    if toggleState.enemyIgnore.on then
+        local ok, message = applyEnemyIgnore(true, ctx)
+        if not ok then logOnce('enemyIgnore', 'enemyIgnore: ' .. tostring(message), 5) end
+    elseif next(saved.ignored) ~= nil then
+        restoreIgnoredAll()
     end
     if toggleState.rapidFire.on then
         local ok, message = applyRapidFire(true, ctx)
@@ -2820,6 +3156,7 @@ function C.statsState()
         hook = statsHook ~= nil,
         slowMotionFault = slowMotionFault,
         freezeCount = freezeCount,
+        ignoreCount = ignoreCount,
     }
 end
 

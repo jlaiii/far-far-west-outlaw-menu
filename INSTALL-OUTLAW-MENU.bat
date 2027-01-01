@@ -14,12 +14,14 @@ if not exist "%OM_DIR%install-outlaw-menu.ps1" (
   exit /b 1
 )
 echo Starting Outlaw Menu one-click installer...
+echo If Windows asks for administrator permission, click Yes.
+echo Follow the installer window - it tells you when the mod is installed.
 echo.
 powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%OM_DIR%install-outlaw-menu.ps1" -SourceDir "%OM_DIR%." %*
 set "RC=%ERRORLEVEL%"
-echo.
 if not "%RC%"=="0" (
-  echo Installation did not finish successfully. See the messages above.
+  echo.
+  echo Installation did not finish successfully. See the installer window or the log:
+  echo   %TEMP%\OutlawMenu-Install.log
 )
-pause
 exit /b %RC%

@@ -11,9 +11,8 @@ if not exist "%OM_DIR%install-outlaw-menu.ps1" (
   exit /b 1
 )
 echo Running Outlaw Menu doctor (read-only checks)...
+echo It also builds Desktop\OutlawMenu-Issue-Report-*.zip with logs/config for sharing.
 echo.
 powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%OM_DIR%install-outlaw-menu.ps1" -SourceDir "%OM_DIR%." -Diagnose %*
 set "RC=%ERRORLEVEL%"
-echo.
-pause
 exit /b %RC%

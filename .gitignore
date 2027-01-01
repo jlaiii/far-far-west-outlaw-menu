@@ -9,3 +9,4 @@ tools/*
 *.dmp
 config.txt
 test-command.txt
+!tools/devctl.py

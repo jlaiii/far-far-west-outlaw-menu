@@ -69,9 +69,9 @@
         <li><b>RESOURCES</b> Gold and Souls presets (10K–999M), Blueprints, Quest Tokens, XP Tickets, Fishcoins, Jingle Bells.</li>
         <li><b>PROGRESS</b> Hero, weapon and magic levels, Stat Points, Save Unlocks, Stats Cap +60.</li>
         <li><b>JOKERS</b> 153-Joker catalog with browser and spawner (direct or ground pickup).</li>
-        <li><b>COMBAT</b> Weapons &amp; Spells Anywhere (ON by default — gun and spells usable in the saloon/anywhere), God Mode, Infinite Dash, No Reload, Infinite Ammo, Rapid Fire, No Recoil, No Spell Cooldown, Freeze Enemies, automatic Self Revive.</li>
-        <li><b>AIM &amp; ESP</b> Aim assist, All Crits, Ricochet Auto-Aim, target filters, passive ESP overlay.</li>
-        <li><b>MOVEMENT</b> Noclip, Combat Noclip 3D flight, speed presets, jump height, low gravity, slow motion.</li>
+        <li><b>COMBAT</b> Weapons &amp; Spells Anywhere (ON by default — gun and spells usable in the saloon/anywhere), God Mode, Infinite Dash, No Reload, Infinite Ammo, Rapid Fire, No Recoil, No Spell Cooldown, Freeze Enemies, <b>Enemies Ignore You</b> (clears enemy targets/detection types and detection radii so enemies stop detecting, chasing and attacking you; OFF restores them; offline/session host), automatic Self Revive, <b>No Friendly Fire</b> (host-side player-vs-player damage guard), <b>Exploding Hat</b> (OFF / SMALL ripple / NUKE on Battlecry hat throw).</li>
+        <li><b>AIM &amp; ESP</b> Aim assist, <b>Magic Bullet</b> (silent fired-shot redirection to the nearest enemy inside the Aim FOV without moving your crosshair), All Crits, Ricochet Auto-Aim, target filters, passive ESP overlay.</li>
+        <li><b>MOVEMENT</b> Noclip, Combat Noclip 3D flight, speed presets, jump height, low gravity, slow motion, <b>Jetpack Deluxe</b> (infinite fuel, momentum kept, 4-way WASD air control, cruise speed 500–3000 adjustable).</li>
         <li><b>CHARACTER</b> Third Person, FOV, damage multiplier, player size, giant heads, rainbow trail.</li>
         <li><b>WORLD</b> Time of day, weather, restore sky, reveal map, storm event.</li>
         <li><b>MISSION</b> Finish Objective, Call Extraction, Spawn Boss, End Mission, Uranium, Return to Saloon, Mission Item Drop Loop.</li>
@@ -81,12 +81,18 @@
         <li><b>v0.5.19</b>: Weapons &amp; Spells Anywhere (ON by default — gun/spells in the saloon), Keep Frozen + Freeze All persistent toggles, Gift 20 Each to All auto-repeat toggle (10 → 20 each).</li>
         <li><b>v0.5.20</b>: Mission Item Drop Loop 300-pickup world cap (auto-stops; blocks restart at cap) and Self Revive rapid-loop guard after the 06:23 UE4SS crash.</li>
         <li><b>v0.5.21</b>: Mod-menu theming (MOD MENU header, mod-option wording), SAVE MOD SETTINGS saved profile (Combat/Aim/Self Revive/World/Drop Loop/PLAYERS team toggles + KEEP FROZEN names + noclip speed + hotkeys in config.txt; loads on restart and re-applies when joining games), CLEAR ALL HOTKEYS, RESET ALL MOD OPTIONS saves the cleared profile.</li>
-        <li><b>v0.5.22</b>: bottom-left startup toast for 15 seconds (<code>OUTLAW MENU v0.5.22 LOADED - Mod menu ready - press INSERT or F8 to open</code>) so you know the mod loaded at boot, and the current mod version shown in ABOUT.</li>
+        <li><b>v0.5.24</b>: imported mod features integrated into existing tabs — <b>Magic Bullet</b> (AIM &amp; ESP; silent shot redirection), <b>No Friendly Fire</b> (COMBAT; host-side player damage guard), <b>Exploding Hat</b> (COMBAT; OFF / SMALL 18-blast ripple / NUKE on Battlecry hat throw), <b>Jetpack Deluxe</b> (MOVEMENT; infinite fuel, momentum, 4-way air control, cruise speed). All four save in the mod profile. Credits: 1Stalk, RRaccoonO, BattleBradley, Hahagaming.</li>
         <li><b>v0.5.23</b>: click-spam protection (0.20 s debounce, no re-entrant actions, coalesced redraws) so rapid menu clicking cannot crash the game; rewritten one-click installer that fixes the <code>Illegal characters in path</code> UAC error and handles special-character folders, Steam libraries, config + other UE4SS mod preservation and an install log; new <code>DIAGNOSE-OUTLAW-MENU.bat</code> doctor writes <code>OutlawMenu-Diagnostics.txt</code> to the Desktop.</li>
+        <li><b>v0.5.22</b>: bottom-left startup toast for 15 seconds (<code>OUTLAW MENU v0.5.22 LOADED - Mod menu ready - press INSERT or F8 to open</code>) so you know the mod loaded at boot, and the current mod version shown in ABOUT.</li>
         <li><b>PROPS</b> 14-prop spawner with quick spawn and Clear.</li>
         <li><b>TELEPORT</b> Teleport to look (J), objective and boss with safe landing.</li>
         <li><b>SETTINGS</b> Save mod profile (toggles, values, aim, world, drop loop, team toggles, hotkeys — loaded on restart and in new games), clear all hotkeys, rebind Noclip / Combat Noclip / Teleport, reset all mod options, co-op note.</li>
         <li><b>ABOUT</b> Links, author jlaiii, made-with-AI note.</li>
+        <li><b>v0.5.29</b>: UI readability pass — the whole menu scales uniformly up to 1.35× for your display (1323×999 with body text ~17.5 px and tabs ~15 px at 1440p/1080p); hit boxes scale with the visuals; long notes on all 14 tabs were shortened, header/footer cleaned up, and PLAYERS buttons enlarged. No features, actions or button IDs changed.</li>
+        <li><b>v0.5.28</b>: fixes from user report — <b>Enemies Ignore You</b> now also pauses enemy actor ticks and holds the player invincible while ON (OFF/RESET restores ticks/targets/types/radii and releases invincibility, God Mode stays intact), stopping special Cryptic boss attacks; menu close now always restores mouse-look/cursor (viewport focus + GameOnly + release watchdog).</li>
+        <li><b>v0.5.27</b>: COMBAT <b>Enemies Ignore You</b> toggle — clears enemy attack target/target types and zeroes detection radii while ON; OFF, RESET ALL or leaving the world restores saved originals, and newly spawned enemies are picked up automatically. Offline/session-host option; works alongside Freeze Enemies.</li>
+        <li><b>v0.5.26</b>: runtime diagnostics (FPS/frame time, per-module tick timings and errors, Lua memory, module states) in <code>OutlawMenu\diagnostics-last.txt</code>; crash dumps log the previous snapshot as <code>CRASH: DIAG ...</code>; debug reports and the doctor issue ZIP include diagnostics; dev-only fast tools in <code>tools/</code> (not shipped).</li>
+        <li><b>v0.5.25</b>: nine more mods integrated in existing tabs — <b>Weapon Shop</b> (F2) and <b>Basically Free Titles</b> (PROGRESS), <b>Unrestricted Jokers</b> (JOKERS), <b>ADS FOV Boost</b> (AIM &amp; ESP), <b>Auto Bhop Dash</b> (MOVEMENT), <b>Speedometer HUD</b> (CHARACTER), <b>Auto Grabber</b> and <b>More Enemies</b> (WORLD), <b>More Players (Host)</b> lobby cap 4/6/8 plus in-game <b>Debug &amp; Issue Capture</b> (SETTINGS), and the doctor's ready-to-share <code>OutlawMenu-Issue-Report-&lt;stamp&gt;.zip</code>. All new settings save with SAVE MOD SETTINGS and reset with RESET ALL. More Players is a Lua lobby-cap option only (not a port of Nexus 63's native 5+ fixes/scaling).</li>
       </ul>
     </section>
 
@@ -101,13 +107,15 @@
     </section>
 
     <section id="install">
-      <h2>Install</h2>
+      <h2>Install (3 easy steps)</h2>
+      <p class="note"><strong>New to modding?</strong> Download <strong>OutlawMenu-v0.5.29-WithUE4SS.zip</strong> — it includes everything. Choose <strong>ModOnly</strong> only if UE4SS is already installed in your game folder. On Nexus Mods use <strong>Manual Download</strong>, not Vortex.</p>
       <ol>
-        <li>Download <strong>WithUE4SS (Recommended)</strong> from GitHub Releases or Nexus Mods — on Nexus use <strong>Manual Download</strong>, not Vortex. Use <strong>ModOnly</strong> only if UE4SS is already installed in the game folder.</li>
-        <li><strong>Extract the whole ZIP first</strong>, open the extracted folder, and double-click <code>INSTALL-OUTLAW-MENU.bat</code>. Approve the Windows administrator prompt — it finds the game, backs up existing files, keeps your settings and other UE4SS mods, verifies the install and logs to <code>%TEMP%\OutlawMenu-Install.log</code>.</li>
-        <li>Launch Far Far West, wait for the bottom-left <code>OUTLAW MENU v0.5.23 LOADED</code> notice, and press <kbd>Insert</kbd> or <kbd>F8</kbd>.</li>
-        <li>Not seeing the menu? Run <code>DIAGNOSE-OUTLAW-MENU.bat</code> — it checks everything read-only and writes <code>OutlawMenu-Diagnostics.txt</code> to your Desktop; run the installer again to repair automatically.</li>
+        <li><strong>Extract the whole ZIP first.</strong> Right-click the downloaded ZIP → <strong>Extract All...</strong> → extract to a normal folder such as <code>Downloads\OutlawMenu</code>. Do not run anything from inside the ZIP preview or from the game folder.</li>
+        <li><strong>Double-click <code>INSTALL-OUTLAW-MENU.bat</code></strong> in the extracted folder (or read <code>START-HERE.txt</code> first). Click <strong>Yes</strong> on the Windows administrator prompt. If Windows shows a blue <em>"Windows protected your PC"</em> notice, click <strong>More info → Run anyway</strong>. The installer finds Far Far West automatically, asks before closing it if open, backs up existing files, keeps your settings and other UE4SS mods, verifies the install and asks whether to launch the game.</li>
+        <li><strong>Open the menu in game.</strong> Launch Far Far West, wait for the bottom-left <code>OUTLAW MENU v0.5.29 LOADED</code> notice, and press <kbd>Insert</kbd> or <kbd>F8</kbd>.</li>
       </ol>
+      <p>Nothing is copied by hand and you do <strong>not</strong> need Vortex. The installer prints <strong><code>SUCCESS! Outlaw Menu v0.5.29 is installed.</code></strong> when done.</p>
+      <p>Not seeing the menu? Run <code>DIAGNOSE-OUTLAW-MENU.bat</code> — it checks everything read-only, writes <code>OutlawMenu-Diagnostics.txt</code> and a ready-to-share <code>OutlawMenu-Issue-Report-&lt;stamp&gt;.zip</code> to your Desktop; run the installer again to repair automatically. In-game, SETTINGS → CAPTURE DEBUG REPORT (.ZIP) saves a report under <code>OutlawMenu\debug-reports\</code>.</p>
     </section>
 
     <section id="about">
@@ -117,7 +125,7 @@
     </section>
   </main>
   <footer>
-    <p>Outlaw Menu v0.5.23 · Far Far West 0.4.0.2 · Play offline or co-op with friends — online only in friends' lobbies.</p>
+    <p>Outlaw Menu v0.5.29 · Far Far West 0.4.0.2 · Play offline or co-op with friends — online only in friends' lobbies.</p>
   </footer>
 </body>
 </html>

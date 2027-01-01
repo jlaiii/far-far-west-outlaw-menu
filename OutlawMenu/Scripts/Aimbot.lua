@@ -62,6 +62,7 @@ local settings = {
     autoCrit = false,
     bowHoming = false,
     ricochetAutoAim = false,
+    magicBullet = false,
     autoPause = true,
     enemies = true,
     pigsBells = true,
@@ -86,6 +87,7 @@ local TOGGLE_INFO = {
     autoCrit = { label = 'All Crits' },
     bowHoming = { label = 'Bow homing' },
     ricochetAutoAim = { label = 'Ricochet auto-aim' },
+    magicBullet = { label = 'Magic bullet' },
     autoPause = { label = 'Auto-pause' },
     enemies = { label = 'Enemy targets' },
     pigsBells = { label = 'Pigs and bells targets' },
@@ -99,6 +101,7 @@ local pendingHookTryAt = 0
 local disableAutoCrit
 local disableRicochetAutoAim
 local disableBowHoming
+local disableMagicBullet
 local resetFeatureRuntime
 local bowAvailabilityForState
 
@@ -126,6 +129,18 @@ local KNOWN_ENEMY_CLASSES = {
     'BP_Enemy_Cryptic_Shield_C',
     'BP_Enemy_Cryptic_Snake_C',
     'BP_Enemy_Cryptic_Train_C',
+    'BP_BossPoint_C',
+    'BP_CrypticTrain_Section_Loco_C',
+    'BP_CrypticTrain_Section_Cart_C',
+    'BP_CrypticSaloon_DestroyablePlanks_C',
+    'BP_CrypticSphere_C',
+}
+
+local MAGIC_BULLET_START_BULLET_FN = '/Game/Items/Assets/BP_PlayerBullet.BP_PlayerBullet_C:F_StartBullet'
+local MAGIC_BULLET_IGNORE_LIST = {
+    'Cactus',
+    'Cryptic_Nuker_C',
+    'BP_Enemy_Cryptic_Saloon_C',
 }
 
 local KNOWN_ARROW_CLASSES = { 'BP_ArrowProjectile_C', 'BP_ArrowProjectile_Cryptic_C' }
@@ -371,6 +386,7 @@ local function toggleStateCopy()
         autoCrit = settings.autoCrit == true,
         bowHoming = settings.bowHoming == true,
         ricochetAutoAim = settings.ricochetAutoAim == true,
+        magicBullet = settings.magicBullet == true,
         autoPause = settings.autoPause == true,
         enemies = settings.enemies == true,
         pigsBells = settings.pigsBells == true,
@@ -403,11 +419,13 @@ function A.state()
             autoCrit = autoCritAvailable,
             ricochetAutoAim = ricochetAvailable,
             bowHoming = bowAvailable == true,
+            magicBullet = type(RegisterHook) == 'function',
         },
         toggleReasons = {
             autoCrit = autoCritAvailable and '' or 'Enemy API is not available.',
             ricochetAutoAim = ricochetAvailable and '' or 'No local player is ready.',
             bowHoming = bowAvailable == true and '' or tostring(bowReason),
+            magicBullet = type(RegisterHook) == 'function' and '' or 'RegisterHook is not available on this game build.',
         },
         mode = settings.mode,
         priority = settings.priority,
@@ -545,6 +563,7 @@ function A.reset()
     settings.autoCrit = false
     settings.bowHoming = false
     settings.ricochetAutoAim = false
+    settings.magicBullet = false
     settings.autoPause = true
     settings.enemies = true
     settings.pigsBells = true
@@ -562,6 +581,7 @@ function A.reset()
     if disableAutoCrit ~= nil then pcall(disableAutoCrit) end
     if disableRicochetAutoAim ~= nil then pcall(disableRicochetAutoAim) end
     if disableBowHoming ~= nil then pcall(disableBowHoming) end
+    if disableMagicBullet ~= nil then pcall(disableMagicBullet) end
     if resetFeatureRuntime ~= nil then pcall(resetFeatureRuntime) end
     clearRuntime()
     cache.targets = {}
@@ -876,12 +896,12 @@ local function weakPoint(actor, classShort, origin, isEnemy)
             end
             if boneEntry.winner then
                 local point = tryName(boneEntry.winner)
-                if point then return point end
+                if point then return point, boneEntry.winner end
                 boneEntry.winner = nil
             end
             for _, name in ipairs(boneEntry.names) do
                 local point = tryName(name)
-                if point then return point end
+                if point then return point, boneEntry.winner end
             end
         end
     end
@@ -904,8 +924,8 @@ local function rebuildTargets(worldAddress, now)
                     if health == nil or health > 0 then
                         local location = actorLocation(actor)
                         if location then
-                            local point = weakPoint(actor, candidate.classShort, location, candidate.kind == 'enemy')
-                            local hp = nil
+                        local point, bone = weakPoint(actor, candidate.classShort, location, candidate.kind == 'enemy')
+                        local hp = nil
                             if health ~= nil and health > 0 and health < 1e9 then hp = health end
                             targets[#targets + 1] = {
                                 actor = actor,
@@ -917,6 +937,7 @@ local function rebuildTargets(worldAddress, now)
                                 hp = hp,
                                 location = location,
                                 point = point,
+                                bone = bone,
                             }
                         end
                     end
@@ -1446,6 +1467,275 @@ local function selectTarget(view, healthPct)
     end
     if best == nil then return nil end
     return best.target, { yaw = best.yaw, pitch = best.pitch }
+end
+
+-- ---------------------------------------------------------------------------
+-- Magic Bullet: silent shot redirection (Nexus mod 82, own integration)
+-- Fired hitscan and projectile shots are redirected to the nearest enemy
+-- inside the AIM & ESP FOV circle; the camera/crosshair is never moved.
+-- ---------------------------------------------------------------------------
+local function sameObject(a, b)
+    if a == nil or b == nil then return false end
+    local okA, addrA = pcall(function() return a:GetAddress() end)
+    local okB, addrB = pcall(function() return b:GetAddress() end)
+    if okA and okB and addrA ~= nil and addrB ~= nil then return addrA == addrB end
+    return a == b
+end
+
+local magicBulletState = {
+    startHooked = false,
+    itemHooked = false,
+    lastTry = 0,
+    shots = 0,
+    lastTarget = nil,
+    logs = {},
+}
+
+local function magicLogOnce(key, message)
+    if magicBulletState.logs[key] then return end
+    magicBulletState.logs[key] = true
+    log(message)
+end
+
+local function magicParamValue(param)
+    if param == nil then return nil end
+    local ok, value = pcall(function() return param:get() end)
+    if ok and value ~= nil then return value end
+    return param
+end
+
+local function magicBoneName(hit, bone)
+    if bone == nil or bone == '' then return end
+    local okF, fname = pcall(FName, bone)
+    if okF then
+        local okSet = pcall(function() hit.BoneName = fname end)
+        if okSet then return end
+    end
+    pcall(function() hit.BoneName = bone end)
+end
+
+local function magicSetHitActor(hit, actor)
+    if hit == nil or actor == nil then return false end
+    -- UE 5.4+ HitObjectHandle.ReferenceObject
+    if pcall(function()
+        local handle = hit.HitObjectHandle
+        handle.ReferenceObject = actor
+        hit.HitObjectHandle = handle
+    end) then
+        return true
+    end
+    -- UE 5.0-5.3 HitObjectHandle.Actor
+    if pcall(function()
+        local handle = hit.HitObjectHandle
+        handle.Actor = actor
+        hit.HitObjectHandle = handle
+    end) then
+        return true
+    end
+    -- Older UE direct field
+    if pcall(function() hit.Actor = actor end) then
+        return true
+    end
+    return false
+end
+
+local function magicIgnoredTarget(target)
+    local text = (tostring(target and target.classShort or '') .. ' '
+        .. tostring(target and target.name or '')):lower()
+    for _, needle in ipairs(MAGIC_BULLET_IGNORE_LIST) do
+        if text:find(needle:lower(), 1, true) then return true end
+    end
+    return false
+end
+
+local function magicSelectTarget(controller, pawn, origin, rotation)
+    if not U.valid(controller) or not origin or not rotation then return nil end
+    local now = os.clock()
+    refreshTargetsIfDue(controller, pawn, now, false)
+    local view = {
+        location = origin,
+        controlRotation = rotation,
+        cameraRotation = rotation,
+    }
+    local fov = tonumber(settings.fov) or 20
+    local best, bestInfo = nil, nil
+    for _, target in ipairs(cache.targets or {}) do
+        if target.kind == 'enemy' and target.point and not magicIgnoredTarget(target) then
+            local angle, yaw, pitch, length = angleTo(view, target.point)
+            if angle ~= nil and angle <= fov then
+                local better = false
+                if best == nil or length < bestInfo.length - 1e-6 then
+                    better = true
+                elseif math.abs(length - bestInfo.length) <= 1e-6 and angle < bestInfo.angle then
+                    better = true
+                end
+                if better then
+                    best = target
+                    bestInfo = { yaw = yaw, pitch = pitch, angle = angle, length = length }
+                end
+            end
+        end
+    end
+    if best == nil then return nil end
+    return best, bestInfo
+end
+
+local function magicPlayerView(controller, pawn)
+    local view = buildView(controller, pawn)
+    local origin = view.location
+    if not origin and U.valid(pawn) then
+        local loc = actorLocation(pawn)
+        if loc then origin = { X = loc.X, Y = loc.Y, Z = loc.Z + 75.0 } end
+    end
+    local rotation = rotationFrom(view.controlRotation) or rotationFrom(view.cameraRotation)
+    if not rotation then rotation = { Pitch = 0.0, Yaw = 0.0, Roll = 0.0 } end
+    return origin, rotation
+end
+
+local function onMagicStartBullet(selfArg, NewOwnerArg, TransformArg, ...)
+    if settings.magicBullet ~= true then return end
+    local ok, err = pcall(function()
+        local bullet = magicParamValue(selfArg)
+        local owner = magicParamValue(NewOwnerArg)
+        local controller = localController()
+        local localPawn = getPawn(controller)
+        if U.valid(owner) and U.valid(localPawn) and not sameObject(owner, localPawn) then
+            -- Do not redirect another co-op player's projectile.
+            return
+        end
+        if not U.valid(localPawn) then return end
+        local origin, rotation = magicPlayerView(controller, localPawn)
+        local target = magicSelectTarget(controller, localPawn, origin, rotation)
+        if not target or not U.valid(bullet) then return end
+        local point = target.point
+        local moved = false
+        if point then
+            local okMove = pcall(function() bullet:K2_SetActorLocation(point, true, {}, true) end)
+            if okMove then moved = true end
+        end
+        if moved then
+            magicBulletState.shots = magicBulletState.shots + 1
+            magicBulletState.lastTarget = target.name
+            magicLogOnce('projectile', 'Magic Bullet: projectile redirected to ' .. tostring(target.name)
+                .. ' (' .. tostring(target.classShort) .. ')')
+        end
+    end)
+    if not ok then magicLogOnce('projectile-error', 'Magic Bullet projectile hook error: ' .. tostring(err)) end
+end
+
+local function onMagicTrace(selfArg, spreadAngle, staticSpreadAngle, OutHitArg, LookAtArg)
+    if settings.magicBullet ~= true then return end
+    local overridden = false
+    local ok, err = pcall(function()
+        local weapon = magicParamValue(selfArg)
+        local controller = localController()
+        local player = nil
+        if U.valid(weapon) then player = U.field(weapon, 'OwningPlayer') end
+        local localPawn = getPawn(controller)
+        if U.valid(player) and U.valid(localPawn) and not sameObject(player, localPawn) then
+            return
+        end
+        if not U.valid(player) then player = localPawn end
+        if not U.valid(player) then return end
+
+        local origin, defaultRotation = magicPlayerView(controller, player)
+        local look = magicParamValue(LookAtArg)
+        local rotation = rotationFrom(look) or defaultRotation
+        local target, desired = magicSelectTarget(controller, player, origin, rotation)
+        if not target or not desired then return end
+        local hit = magicParamValue(OutHitArg)
+        if hit == nil then return end
+
+        pcall(function() hit.bBlockingHit = true end)
+        magicSetHitActor(hit, target.actor)
+        local point = target.point
+        if point then
+            pcall(function()
+                hit.ImpactPoint = { X = point.X, Y = point.Y, Z = point.Z }
+                hit.Location = { X = point.X, Y = point.Y, Z = point.Z }
+            end)
+        end
+        if target.bone then magicBoneName(hit, target.bone) end
+        if look ~= nil then
+            pcall(function()
+                look.Pitch = desired.pitch
+                look.Yaw = desired.yaw
+                look.Roll = 0.0
+            end)
+        end
+        overridden = true
+        magicBulletState.shots = magicBulletState.shots + 1
+        magicBulletState.lastTarget = target.name
+        magicLogOnce('hitscan', 'Magic Bullet: hitscan shot redirected to ' .. tostring(target.name)
+            .. ' (' .. tostring(target.classShort) .. ')')
+    end)
+    if not ok then magicLogOnce('hitscan-error', 'Magic Bullet trace hook error: ' .. tostring(err)) end
+    if overridden then return true end
+end
+
+local function ensureMagicBulletHooks(force)
+    if magicBulletState.startHooked and magicBulletState.itemHooked then return true end
+    local now = os.clock()
+    if not force and now - magicBulletState.lastTry < 1.0 then
+        return magicBulletState.startHooked and magicBulletState.itemHooked
+    end
+    magicBulletState.lastTry = now
+
+    if not magicBulletState.startHooked then
+        local ok, pre, post = pcall(RegisterHook, MAGIC_BULLET_START_BULLET_FN, onMagicStartBullet)
+        if ok and pre ~= false then
+            magicBulletState.startHooked = true
+            magicLogOnce('hook-start', 'Magic Bullet: F_StartBullet hook registered')
+        else
+            magicLogOnce('hook-start-fail', 'Magic Bullet: F_StartBullet hook not ready yet (' .. tostring(pre or post) .. ')')
+        end
+    end
+
+    if not magicBulletState.itemHooked then
+        local ok = pcall(function()
+            local item = FindFirstOf('BP_Item_C')
+            if not U.valid(item) then return end
+            local current = item:GetClass()
+            local classPath = nil
+            while current and U.valid(current) do
+                local name = current:GetFName():ToString()
+                if name == 'BP_Item_C' then
+                    classPath = current:GetFullName()
+                    break
+                end
+                local super = current:GetSuperStruct()
+                if not super or not U.valid(super) then break end
+                current = super
+            end
+            if not classPath then return end
+            local hookPath = string.gsub(classPath, '^%a+%s+', '') .. ':F_TraceBullet'
+            local hookOk = pcall(RegisterHook, hookPath, onMagicTrace)
+            if hookOk then
+                magicBulletState.itemHooked = true
+                magicLogOnce('hook-trace', 'Magic Bullet: F_TraceBullet hook registered at ' .. tostring(hookPath))
+            end
+        end)
+        if not ok then
+            magicLogOnce('hook-trace-fail', 'Magic Bullet: F_TraceBullet hook scan failed')
+        end
+    end
+    return magicBulletState.startHooked and magicBulletState.itemHooked
+end
+
+local function enableMagicBullet()
+    if type(RegisterHook) ~= 'function' then
+        return false, 'Magic Bullet: RegisterHook is not available on this game build.'
+    end
+    local ready = ensureMagicBulletHooks(true)
+    cache.actorScanStamp = nil
+    cache.refreshStamp = nil
+    log('Magic Bullet ON (redirects shots to the nearest enemy in the Aim FOV)')
+    return true, ready and 'Magic Bullet: ON.' or 'Magic Bullet: ON (waiting for bullet hooks).'
+end
+
+disableMagicBullet = function()
+    log('Magic Bullet OFF')
+    return true, 'Magic Bullet: OFF.'
 end
 
 local function smoothAlpha(smooth, now)
@@ -2323,6 +2613,11 @@ featureHooks.bowHoming = {
     disable = disableBowHoming,
 }
 
+featureHooks.magicBullet = {
+    enable = enableMagicBullet,
+    disable = disableMagicBullet,
+}
+
 resetFeatureRuntime = function()
     featureCache.actors = nil
     featureCache.scanStamp = nil
@@ -2417,9 +2712,10 @@ local function tickInternal(menuOpen)
     end
     local wantAimbot = settings.aimbot == true
     local wantEsp = settings.esp == true
+    local wantMagicBullet = settings.magicBullet == true
     local wantFeatures = settings.autoCrit == true
         or settings.ricochetAutoAim == true or settings.bowHoming == true
-    if not wantAimbot and not wantEsp and not wantFeatures then
+    if not wantAimbot and not wantEsp and not wantFeatures and not wantMagicBullet then
         if cache.active then
             cache.active = false
             cache.targets = {}
@@ -2447,7 +2743,10 @@ local function tickInternal(menuOpen)
     if wantFeatures then
         tickFeatures(controller, pawn, now)
     end
-    if wantAimbot or wantEsp then
+    if wantMagicBullet then
+        ensureMagicBulletHooks(false)
+    end
+    if wantAimbot or wantEsp or wantMagicBullet then
         refreshTargetsIfDue(controller, pawn, now, false)
     end
 
@@ -2660,7 +2959,7 @@ end
 -- Saved mod settings (SETTINGS -> SAVE MOD SETTINGS)
 -- ---------------------------------------------------------------------------
 
-local AIM_HOOK_FIELDS = { 'autoCrit', 'bowHoming', 'ricochetAutoAim' }
+local AIM_HOOK_FIELDS = { 'autoCrit', 'bowHoming', 'ricochetAutoAim', 'magicBullet' }
 local AIM_PLAIN_TOGGLES = { 'aimbot', 'esp', 'autoPause', 'enemies', 'pigsBells', 'gifts' }
 
 local function savedBool(value)

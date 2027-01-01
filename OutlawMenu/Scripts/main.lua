@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Client-side mod options for offline play and co-op with friends (host or guest).
 -- Use online only with friends in their lobby. See README.md for details.
-local VERSION = '0.5.23'
+local VERSION = '0.5.29'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -50,7 +50,10 @@ local COMBAT_TOGGLES = {
     { id = 'noSpellCd', label = 'No Spell Cooldown' },
     { id = 'weaponsAnywhere', label = 'Weapons & Spells Anywhere' },
     { id = 'freezeAi', label = 'Freeze Enemies' },
+    { id = 'enemyIgnore', label = 'Enemies Ignore You' },
     { id = 'selfRevive', label = 'Self Revive' },
+    { id = 'noFriendlyFire', label = 'No Friendly Fire' },
+    { id = 'explodingHat', label = 'Exploding Hat' },
 }
 
 -- Gold/Souls presets (ids gold-preset-1..4 / souls-preset-1..4 preserved).
@@ -114,6 +117,8 @@ local function start()
     local journalPath = pluginDir .. '/actions.log'
     local previousJournalPath = pluginDir .. '/actions-prev.log'
     local lastCrashFile = pluginDir .. '/last-crash.txt'
+    local diagnosticsLastPath = pluginDir .. '/diagnostics-last.txt'
+    local diagnosticsPrevPath = pluginDir .. '/diagnostics-prev.txt'
     local maxJournal = 25
 
     local function trim(text)
@@ -165,6 +170,9 @@ local function start()
 
     pcall(os.remove, previousJournalPath)
     pcall(os.rename, journalPath, previousJournalPath)
+    -- Keep the previous session's diagnostics snapshot for crash forensics.
+    pcall(os.remove, diagnosticsPrevPath)
+    pcall(os.rename, diagnosticsLastPath, diagnosticsPrevPath)
     U.setJournal(journalPath)
     local dateOk, dateText = pcall(os.date, '%Y-%m-%d %H:%M:%S')
     U.log('session start v' .. VERSION .. ' ' .. (dateOk and tostring(dateText) or tostring(os.time())))
@@ -178,6 +186,13 @@ local function start()
             for _, line in ipairs(history) do U.log('CRASH: ' .. line) end
         else
             U.log('CRASH: no previous Outlaw Menu action journal was available')
+        end
+        local diagHistory = readTail(diagnosticsPrevPath, 40)
+        if #diagHistory > 0 then
+            U.log('CRASH: diagnostics snapshot before crash (last ' .. #diagHistory .. ' lines):')
+            for _, line in ipairs(diagHistory) do U.log('CRASH: DIAG ' .. line) end
+        else
+            U.log('CRASH: no previous diagnostics snapshot was available')
         end
         writeSmall(lastCrashFile, latestCrash)
     elseif latestCrash ~= nil then
@@ -208,10 +223,26 @@ local function start()
     local SelfRevive = loadOptional('SelfRevive')
     local DropLoop = loadOptional('DropLoop')
     local Players = loadOptional('Players')
+    local NoFriendlyFire = loadOptional('NoFriendlyFire')
+    local ExplodingHat = loadOptional('ExplodingHat')
+    local Jetpack = loadOptional('Jetpack')
+    local Speedometer = loadOptional('Speedometer')
+    local AutoBhop = loadOptional('AutoBhop')
+    local AimFov = loadOptional('AimFov')
+    local AutoGrab = loadOptional('AutoGrab')
+    local MoreEnemies = loadOptional('MoreEnemies')
+    local MorePlayers = loadOptional('MorePlayers')
+    local DataTweaks = loadOptional('DataTweaks')
+    local WeaponShop = loadOptional('WeaponShop')
+    local DebugReport = loadOptional('DebugReport')
+    local Diagnostics = loadOptional('Diagnostics')
 
     local lastErrorKey, lastErrorText, lastErrorTime = nil, nil, 0
     local function reportError(key, err)
         local text, now = tostring(err), os.time()
+        if Diagnostics ~= nil and type(Diagnostics.noteError) == 'function' then
+            pcall(Diagnostics.noteError, key, err)
+        end
         if key ~= lastErrorKey or text ~= lastErrorText or now - lastErrorTime >= 5 then
             log('ERROR [' .. tostring(key) .. '] ' .. text)
             lastErrorKey, lastErrorText, lastErrorTime = key, text, now
@@ -231,6 +262,23 @@ local function start()
     S.SelfRevive = SelfRevive
     S.DropLoop = DropLoop
     S.Players = Players
+    S.NoFriendlyFire = NoFriendlyFire
+    S.ExplodingHat = ExplodingHat
+    S.Jetpack = Jetpack
+    S.Speedometer = Speedometer
+    S.AutoBhop = AutoBhop
+    S.AimFov = AimFov
+    S.AutoGrab = AutoGrab
+    S.MoreEnemies = MoreEnemies
+    S.MorePlayers = MorePlayers
+    S.DataTweaks = DataTweaks
+    S.WeaponShop = WeaponShop
+    S.DebugReport = DebugReport
+    S.Diagnostics = Diagnostics
+    if Diagnostics ~= nil and type(Diagnostics.install) == 'function' then
+        local okDiag, errDiag = pcall(Diagnostics.install, S)
+        if not okDiag then log('Diagnostics install failed: ' .. tostring(errDiag)) end
+    end
     if Teleport ~= nil and type(Teleport.attachNoclip) == 'function' then
         pcall(Teleport.attachNoclip, Noclip)
     end
@@ -385,6 +433,18 @@ local function start()
         local selfRevive, selfReviveReason = stateWithReason(S.SelfRevive, 'Self Revive', 'Self Revive is not available right now.')
         local dropLoop, dropLoopReason = stateWithReason(S.DropLoop, 'Item drops', 'Item drops are not available right now.')
         local players, playersReason = stateWithReason(S.Players, 'Players', 'Players are not available right now.')
+        local noFriendlyFire, noFriendlyFireReason = stateWithReason(S.NoFriendlyFire, 'No Friendly Fire', 'No Friendly Fire is not available right now.')
+        local explodingHat, explodingHatReason = stateWithReason(S.ExplodingHat, 'Exploding Hat', 'Exploding Hat is not available right now.')
+        local jetpack, jetpackReason = stateWithReason(S.Jetpack, 'Jetpack Deluxe', 'Jetpack Deluxe is not available right now.')
+        local speedometer, speedometerReason = stateWithReason(S.Speedometer, 'Speedometer', 'Speedometer is not available right now.')
+        local autoBhop, autoBhopReason = stateWithReason(S.AutoBhop, 'Auto Bhop Dash', 'Auto Bhop Dash is not available right now.')
+        local aimFov, aimFovReason = stateWithReason(S.AimFov, 'ADS FOV Boost', 'ADS FOV Boost is not available right now.')
+        local autoGrab, autoGrabReason = stateWithReason(S.AutoGrab, 'Auto Grabber', 'Auto Grabber is not available right now.')
+        local moreEnemies, moreEnemiesReason = stateWithReason(S.MoreEnemies, 'More Enemies', 'More Enemies is not available right now.')
+        local morePlayers, morePlayersReason = stateWithReason(S.MorePlayers, 'More Players', 'More Players is not available right now.')
+        local dataTweaks, dataTweaksReason = stateWithReason(S.DataTweaks, 'Title & Joker Tweaks', 'Title & Joker tweaks are not available right now.')
+        local weaponShop, weaponShopReason = stateWithReason(S.WeaponShop, 'Weapon Shop', 'Weapon Shop is not available right now.')
+        local debugReport, debugReportReason = stateWithReason(S.DebugReport, 'Debug report', 'Debug report is not available right now.')
         local combatNoclip = Noclip.isCombatActive()
         local combatNoclipAvailable, combatNoclipReason = true, ''
         if not combatNoclip then
@@ -431,22 +491,51 @@ local function start()
             dropLoopReason = dropLoopReason,
             players = players,
             playersReason = playersReason,
+            noFriendlyFire = noFriendlyFire,
+            noFriendlyFireReason = noFriendlyFireReason,
+            explodingHat = explodingHat,
+            explodingHatReason = explodingHatReason,
+            jetpack = jetpack,
+            jetpackReason = jetpackReason,
+            speedometer = speedometer,
+            speedometerReason = speedometerReason,
+            autoBhop = autoBhop,
+            autoBhopReason = autoBhopReason,
+            aimFov = aimFov,
+            aimFovReason = aimFovReason,
+            autoGrab = autoGrab,
+            autoGrabReason = autoGrabReason,
+            moreEnemies = moreEnemies,
+            moreEnemiesReason = moreEnemiesReason,
+            morePlayers = morePlayers,
+            morePlayersReason = morePlayersReason,
+            dataTweaks = dataTweaks,
+            dataTweaksReason = dataTweaksReason,
+            weaponShop = weaponShop,
+            weaponShopReason = weaponShopReason,
+            debugReport = debugReport,
+            debugReportReason = debugReportReason,
         }
     end
 
-    -- Layout is 980x740 at desktop resolutions, centered, DPI-scaled, and clamped
-    -- to viewport-30 with a 760x560 floor. Tabs render into the same shell; every
-    -- scene uses only bar/text/button commands and unique button ids.
+    -- Layout is a 980x740 design, scaled up to 1.35x on 1080p/1440p so text
+    -- and controls are comfortably readable, and scaled down to fit smaller
+    -- viewports. Tabs render into the same shell; every scene uses only
+    -- bar/text/button commands and unique button ids.
+    local BASE_W, BASE_H = 980, 740
     local function layout(m, vp)
         local vpW = math.max(1, tonumber(vp and vp.width) or 1280)
         local vpH = math.max(1, tonumber(vp and vp.height) or 720)
-        local w = math.max(760, math.min(980, vpW - 30))
-        local h = math.max(560, math.min(740, vpH - 30))
+        local uiScale = math.min(1.35, (vpW - 20) / BASE_W, (vpH - 20) / BASE_H)
+        if uiScale < 0.5 then uiScale = 0.5 end
+        local scaledW = math.floor(BASE_W * uiScale)
+        local scaledH = math.floor(BASE_H * uiScale)
+        local w, h = BASE_W, BASE_H
         local scene = {
-            width = w,
-            height = h,
-            marginX = math.max(0, math.floor((vpW - w) / 2)),
-            marginY = math.max(0, math.floor((vpH - h) / 2)),
+            width = scaledW,
+            height = scaledH,
+            marginX = math.max(0, math.floor((vpW - scaledW) / 2)),
+            marginY = math.max(0, math.floor((vpH - scaledH) / 2)),
             dpiScale = (vp and vp.dpiScale) or 1,
             commands = {},
             hits = {},
@@ -470,8 +559,7 @@ local function start()
                 backgroundColor = background or (selected and '#B48B49' or '#44363B'),
                 textColor = textColor or (selected and '#17141D' or '#F4E7CA') }
             scene.hits[#scene.hits + 1] = { kind = 'button', id = id, action = action or id,
-                value = value, enabled = isEnabled,
-                x = scene.marginX + x, y = scene.marginY + y, width = width, height = height }
+                value = value, enabled = isEnabled, x = x, y = y, width = width, height = height }
         end
         -- Standard tab/section button with dimmed disabled styling.
         local function std(id, caption, x, y, bw, bh, action, value, enabled, selected, fontSize, background)
@@ -509,12 +597,12 @@ local function start()
         bar(6, 6, w - 12, h - 12, '#28232D')
         bar(6, 6, w - 12, 46, '#563E2E')
         bar(6, 52, w - 12, 2, '#E2B969')
-        text('OUTLAW MENU', 22, 10, 230, 24, '#F4E7CA')
+        text('OUTLAW MENU', 22, 8, 330, 26, '#F4E7CA')
         -- Deliberately no mod version in the header: screenshots stay valid
         -- across releases unless the layout changes. The running version is
         -- still logged at startup (and reported by the installer).
-        text('MOD MENU  -  FAR FAR WEST 0.4.0.2', 238, 21, w - 372, 12, '#E2B969')
-        button('close', 'Close', w - 122, 10, 96, 32, 'close', nil, false, true, '#5A3C2F')
+        text('FAR FAR WEST 0.4.0.2', 246, 20, w - 380, 12, '#E2B969')
+        button('close', 'Close', w - 126, 8, 100, 34, 'close', nil, false, true, '#5A3C2F')
 
         -- Tab bar: stable tab ids; clicking switches activeTab without closing.
         local activeTab = tostring(m.activeTab or 'resources')
@@ -525,9 +613,9 @@ local function start()
         if not activeKnown then activeTab = 'resources' end
         local tabGap = 4
         local tabW = math.floor((w - 24 - tabGap * (#TAB_ORDER - 1)) / #TAB_ORDER)
-        local tabFont = #TAB_ORDER > 13 and (w >= 900 and 10 or 9)
-            or (#TAB_ORDER > 10 and (w >= 900 and 11 or 10))
-            or (#TAB_ORDER > 9 and 11 or (#TAB_ORDER > 7 and 12 or 13))
+        local tabFont = #TAB_ORDER > 13 and (w >= 900 and 11 or 10)
+            or (#TAB_ORDER > 10 and (w >= 900 and 12 or 11))
+            or (#TAB_ORDER > 9 and 12 or (#TAB_ORDER > 7 and 13 or 14))
         for index, tab in ipairs(TAB_ORDER) do
             std('tab-' .. tab.id, tab.label, 12 + (index - 1) * (tabW + tabGap), 62, tabW, 30,
                 'tab', tab.id, true, activeTab == tab.id, tabFont, '#352C31')
@@ -535,7 +623,7 @@ local function start()
 
         local cx = 18
         local cw = w - 36
-        local contentBottom = h - 74
+        local contentBottom = h - 66
 
         if activeTab == 'resources' then
             -- RESOURCES: Gold/Souls presets (unchanged ids/actions) + PlayerProgress resources.
@@ -601,7 +689,7 @@ local function start()
                     end
                 end
             end
-            text('Gold/Souls preset buttons apply and save immediately.', cx + 4, noteY, cw - 8, 12, '#8F8595')
+            text('Presets save immediately.', cx + 4, noteY, cw - 8, 12, '#8F8595')
 
         elseif activeTab == 'progress' then
             -- PROGRESS: character, weapons, magic and extras via PlayerProgress.
@@ -702,8 +790,40 @@ local function start()
                     text(m.progressReason or 'Progress data is not available right now.', cx + 14, 448, cw - 28,
                         12, '#F28B82', { wrap = true, height = 30 })
                 else
-                    text('Changes save through the game. Unlock actions open/close the game\'s built-in menu briefly.',
-                        cx + 14, 448, cw - 28, 11, '#8F8595', { wrap = true, height = 30 })
+                    text('Unlocks save through the game.',
+                        cx + 14, 448, cw - 28, 12, '#8F8595', { wrap = true, height = 24 })
+                end
+
+                -- SERVICES (WeaponSHOP + Basically Free Titles)
+                local shop = type(m.weaponShop) == 'table' and m.weaponShop or nil
+                local shopAvail = shop ~= nil and shop.available ~= false
+                local shopOpen = shop ~= nil and shop.open == true
+                local tweaks = type(m.dataTweaks) == 'table' and m.dataTweaks or nil
+                local titlesOn = tweaks ~= nil and tweaks.freeTitles == true
+                local tweaksAvail = tweaks ~= nil and tweaks.available ~= false
+                panel(rx, 424, colW, 200)
+                text('SERVICES', rx + 14, 432, inner, 15, '#E2B969')
+                button('service-weaponshop', shopOpen and 'CLOSE WEAPON SHOP (F2)' or 'OPEN WEAPON SHOP (F2)',
+                    rx + 14, 456, inner, 36, 'weaponShopToggle', nil, shopOpen, shopAvail,
+                    shopAvail and (shopOpen and '#B48B49' or '#44363B') or '#2E2930',
+                    shopAvail and (shopOpen and '#17141D' or '#F4E7CA') or '#6D6470', 13)
+                button('service-freetitles', 'FREE TITLES: ' .. (titlesOn and 'ON' or 'OFF'),
+                    rx + 14, 500, inner, 36, 'toggleFreeTitles', nil, titlesOn, tweaksAvail,
+                    tweaksAvail and (titlesOn and '#B48B49' or '#44363B') or '#2E2930',
+                    tweaksAvail and (titlesOn and '#17141D' or '#F4E7CA') or '#6D6470', 13)
+                if titlesOn and tweaks then
+                    text((tweaks.titlesApplied and 'Free Titles active' or 'Waiting for title data')
+                        .. ' - ' .. tostring(tweaks.titleRows or 0) .. ' title rows patched.',
+                        rx + 14, 544, inner, 11, '#7BC47F')
+                else
+                    text('Sets title prices to 0 and unlocks all titles. OFF restores.',
+                        rx + 14, 544, inner, 11, '#BCB1A3', { wrap = true, height = 28 })
+                end
+                text('Opens the weapon upgrade shop anywhere (F2).', rx + 14, 584, inner, 11, '#BCB1A3',
+                    { wrap = true, height = 24 })
+                if not shopAvail or not tweaksAvail then
+                    text(tostring(m.weaponShopReason or m.dataTweaksReason or 'Service unavailable.'),
+                        rx + 14, 610, inner, 11, '#F28B82', { wrap = true, height = 20 })
                 end
             end
 
@@ -756,15 +876,40 @@ local function start()
                     false, canSpawn, canSpawn and '#B48B49' or '#2E2930',
                     canSpawn and '#17141D' or '#6D6470', 15)
 
-                text('Jokers can be spawned in a mission, not in the saloon.', cx + 16, 350, inner, 13, '#E2B969')
+                text('Spawnable in missions only.', cx + 16, 350, inner, 13, '#E2B969')
                 if not avail then
                     text(m.jokersReason or 'Jokers are not available right now.', cx + 16, 378, inner, 12,
                         '#F28B82', { wrap = true, height = 36 })
                 end
+
+                -- UNRESTRICTED JOKERS (imported mod 24, own DataTable tweak)
+                local jt = type(m.dataTweaks) == 'table' and m.dataTweaks or nil
+                local jtAvail = jt ~= nil and jt.available ~= false
+                local jtOn = jt ~= nil and jt.unrestrictedJokers == true
+                panel(cx, 404, cw, 174)
+                text('UNRESTRICTED JOKERS', cx + 16, 414, 300, 15, '#E2B969')
+                button('joker-unrestricted', 'UNRESTRICTED JOKERS: ' .. (jtOn and 'ON' or 'OFF'),
+                    cx + 16, 442, 380, 38, 'toggleUnrestrictedJokers', nil, jtOn, jtAvail,
+                    jtAvail and (jtOn and '#B48B49' or '#44363B') or '#2E2930',
+                    jtAvail and (jtOn and '#17141D' or '#F4E7CA') or '#6D6470', 13)
+                if jtOn and jt then
+                    text((jt.jokersApplied and 'Active' or 'Waiting for Joker data') .. ' - '
+                        .. tostring(jt.jokerRows or 0) .. ' rows patched.',
+                        cx + 412, 452, cw - 430, 12, '#7BC47F')
+                else
+                    text('Unlocks shop, Gamba and loot flags.', cx + 412, 448, cw - 430, 12,
+                        '#BCB1A3', { wrap = true, height = 24 })
+                end
+                text('Unlocks every Joker row for shop, Gamba and loot. OFF restores.',
+                    cx + 16, 490, inner, 12, '#BCB1A3', { wrap = true, height = 28 })
+                if not jtAvail then
+                    text(m.dataTweaksReason or 'Title & Joker tweaks are not available right now.',
+                        cx + 16, 540, inner, 10, '#F28B82', { wrap = true, height = 24 })
+                end
             end
 
         elseif activeTab == 'combat' then
-            -- COMBAT: 10 cheats toggles (2 columns) + one-shot actions.
+            -- COMBAT: 13 cheats toggles (2 columns, 7 rows) + one-shot actions.
             local cheats = m.cheats
             local toggles = (cheats and type(cheats.toggles) == 'table') and cheats.toggles or {}
             local avail = cheats ~= nil and cheats.available ~= false
@@ -773,8 +918,8 @@ local function start()
             text('TOGGLES', cx + 4, 100, cw - 8, 12, '#8F8595')
             local colGap = 10
             local colW = math.floor((cw - colGap) / 2)
-            local rowH, rowStep = 34, 38
-            local gridTop = 122
+            local rowH, rowStep = 30, 34
+            local gridTop = 118
             for i, def in ipairs(COMBAT_TOGGLES) do
                 local col = (i - 1) % 2
                 local row = math.floor((i - 1) / 2)
@@ -788,6 +933,24 @@ local function start()
                     local tc = enabled and (on and '#17141D' or '#F4E7CA') or '#6D6470'
                     button('cheat-selfRevive', label .. (on and ': ON' or ': OFF'), x, y, colW, rowH,
                         'toggleSelfRevive', nil, on, enabled, bg, tc, 13)
+                elseif def.id == 'noFriendlyFire' then
+                    local info = type(m.noFriendlyFire) == 'table' and m.noFriendlyFire or nil
+                    local on = info ~= nil and info.on == true
+                    local enabled = info ~= nil and info.available ~= false
+                    local bg = enabled and (on and '#B48B49' or '#44363B') or '#2E2930'
+                    local tc = enabled and (on and '#17141D' or '#F4E7CA') or '#6D6470'
+                    button('cheat-noFriendlyFire', def.label .. (on and ': ON' or ': OFF'), x, y, colW, rowH,
+                        'toggleNoFriendlyFire', nil, on, enabled, bg, tc, 13)
+                elseif def.id == 'explodingHat' then
+                    local info = type(m.explodingHat) == 'table' and m.explodingHat or nil
+                    local mode = info and tostring(info.mode or 'off') or 'off'
+                    local on = mode ~= 'off'
+                    local enabled = info ~= nil and info.available ~= false
+                    local modeText = mode == 'small' and 'SMALL' or (mode == 'nuke' and 'NUKE' or 'OFF')
+                    local bg = enabled and (on and '#B48B49' or '#44363B') or '#2E2930'
+                    local tc = enabled and (on and '#17141D' or '#F4E7CA') or '#6D6470'
+                    button('cheat-explodingHat', def.label .. ': ' .. modeText, x, y, colW, rowH,
+                        'cycleExplodingHat', nil, on, enabled, bg, tc, 13)
                 else
                     local entry = toggles[def.id]
                     if type(entry) ~= 'table' then entry = nil end
@@ -801,7 +964,7 @@ local function start()
                 end
             end
 
-            text('ACTIONS', cx + 4, 316, cw - 8, 12, '#8F8595')
+            text('ACTIONS', cx + 4, 362, cw - 8, 12, '#8F8595')
             local actionDefs = {
                 { id = 'killAll', label = 'KILL ALL ENEMIES' },
                 { id = 'heal', label = 'HEAL TO FULL' },
@@ -813,18 +976,18 @@ local function start()
             for i, def in ipairs(actionDefs) do
                 local col = (i - 1) % 2
                 local row = math.floor((i - 1) / 2)
-                std('cheat-action-' .. def.id, def.label, cx + col * (actW + actGap), 336 + row * 38,
+                std('cheat-action-' .. def.id, def.label, cx + col * (actW + actGap), 382 + row * 38,
                     actW, 34, 'cheatAction', def.id, avail, false, 12, '#44363B')
             end
-            text('Rapid Fire: fire delay 0.07 s - tap or hold shoot. Infinite Ammo: magazine and reserve stay full. No Spell Cooldown keeps cooldowns at 0. Self Revive: revives you automatically when you would die (3 seconds protection).',
-                cx + 4, 416, cw - 8, 10, '#BCB1A3', { wrap = true, height = 44 })
+            text('Enemies Ignore You stops enemies and blocks their damage while ON. Exploding Hat cycles OFF / SMALL / NUKE.',
+                cx + 4, 464, cw - 8, 12, '#BCB1A3', { wrap = true, height = 34 })
             local godEntry = toggles.god
             if not avail then
-                text(m.cheatsReason or 'Mod options are not available right now.', cx + 4, 464, cw - 8, 11,
+                text(m.cheatsReason or 'Mod options are not available right now.', cx + 4, 534, cw - 8, 11,
                     '#F28B82', { wrap = true, height = 24 })
             elseif type(godEntry) == 'table' and godEntry.available == false
                 and tostring(godEntry.reason or '') ~= '' then
-                text(tostring(godEntry.reason), cx + 4, 464, cw - 8, 11,
+                text(tostring(godEntry.reason), cx + 4, 534, cw - 8, 11,
                     '#F28B82', { wrap = true, height = 24 })
             end
 
@@ -927,8 +1090,19 @@ local function start()
             aimToggleButton('aim-richauto', 'ricochetAutoAim', 'RICOCHET AUTO-AIM', rx, top + 3 * rowStep, colW, rowH, 13)
             aimToggleButton('aim-esp', 'esp', 'ESP', rx, top + 4 * rowStep, colW, rowH, 13)
             aimToggleButton('aim-autopause', 'autoPause', 'AUTO-PAUSE', rx, top + 5 * rowStep, colW, rowH, 13)
+            aimToggleButton('aim-magicbullet', 'magicBullet', 'MAGIC BULLET', rx, top + 6 * rowStep, colW, rowH, 12)
+            local adsFov = type(m.aimFov) == 'table' and m.aimFov or nil
+            local adsAvail = adsFov ~= nil and adsFov.available ~= false
+            local adsOn = adsFov ~= nil and adsFov.on == true
+            local adsLabel = adsFov and tostring(adsFov.label or 'OFF') or 'OFF'
+            button('aim-adsfov', 'ADS FOV LOSS: ' .. (adsOn and adsLabel or 'OFF'),
+                rx, top + 7 * rowStep, colW, rowH, 'aimFovCycle', nil, adsOn, adsAvail,
+                adsAvail and (adsOn and '#B48B49' or '#44363B') or '#2E2930',
+                adsAvail and (adsOn and '#17141D' or '#F4E7CA') or '#6D6470', 12)
+            text('Magic Bullet redirects shots to the nearest enemy in the FOV circle.',
+                cx + 4, 508, cw - 8, 12, '#BCB1A3', { wrap = true, height = 24 })
 
-            local statusY = 524
+            local statusY = 548
             if aim and aim.targetName ~= nil and tostring(aim.targetName) ~= '' then
                 text('TARGET: ' .. tostring(aim.targetName), cx + 4, statusY, cw - 8, 13, '#E2B969')
                 statusY = statusY + 22
@@ -958,11 +1132,9 @@ local function start()
                 m.noclip and '#17141D' or (m.noclipAvailable and '#F4E7CA' or '#6D6470'), 13)
             if m.noclip or m.noclipAvailable then
                 local speedValue = tonumber(m.noclipSpeed) or Noclip.getSpeedMultiplier() or 5
-                text(string.format('Free camera noclip: fly at %.0fx normal speed.', speedValue),
+                text(string.format('Free camera: %.0fx speed.', speedValue),
                     lx + 14, 180, colW - 28, 12, '#F4E7CA')
-                text('Mouse look | W A S D fly | Hold R 2x', lx + 14, 200, colW - 28, 12, '#F4E7CA')
-                text('Play offline or co-op with friends.', lx + 14, 222, colW - 28, 10, '#E2B969',
-                    { wrap = true, height = 22 })
+                text('Mouse look | W A S D | R 2x', lx + 14, 200, colW - 28, 12, '#F4E7CA')
                 text(string.format('DEFAULT SPEED PRESET: %.0fx (shared)', speedValue),
                     lx + 14, 250, colW - 28, 11, '#E2B969')
                 local presets = (type(m.noclipSpeedPresets) == 'table') and m.noclipSpeedPresets
@@ -980,16 +1152,16 @@ local function start()
                     lx + 14, 310, colW - 28, 38, 'toggleNoclipCombat', nil, combatOn, combatEnabled,
                     combatEnabled and (combatOn and '#B48B49' or '#44363B') or '#2E2930',
                     combatEnabled and (combatOn and '#17141D' or '#F4E7CA') or '#6D6470', 13)
-                text('Combat Noclip: fly as your character with weapons, spells, ammo and HUD active. W flies along where you look, including up and down.',
-                    lx + 14, 356, colW - 28, 11, '#F4E7CA', { wrap = true, height = 30 })
-                text('W A S D fly where you look | Space up | Left Ctrl down | Hold R 2x boost.',
-                    lx + 14, 390, colW - 28, 11, '#BCB1A3', { wrap = true, height = 30 })
+                text('Fly as your character with weapons, spells and HUD active.',
+                    lx + 14, 356, colW - 28, 12, '#F4E7CA', { wrap = true, height = 30 })
+                text('W A S D move | Space up | Ctrl down | R 2x',
+                    lx + 14, 390, colW - 28, 12, '#BCB1A3', { wrap = true, height = 24 })
                 if not combatEnabled then
                     text(m.combatNoclipReason or '', lx + 14, 424, colW - 28, 10, '#F28B82',
                         { wrap = true, height = 30 })
                 else
-                    text('Toggle hotkey: ' .. (m.combatKeyLabel or 'Unbound') .. ' (change it on SETTINGS).',
-                        lx + 14, 424, colW - 28, 10, '#BCB1A3')
+                    text('Hotkey: ' .. (m.combatKeyLabel or 'Unbound'),
+                        lx + 14, 424, colW - 28, 11, '#BCB1A3')
                 end
             else
                 text(m.noclipReason or 'Enter a game or session first.', lx + 14, 190,
@@ -1045,12 +1217,52 @@ local function start()
                 rx + 14, 304, colW - 28, 36, 'toggleCheat', 'youNormalSpeed', youOn, youEnabled,
                 youEnabled and (youOn and '#B48B49' or '#44363B') or '#2E2930',
                 youEnabled and (youOn and '#17141D' or '#F4E7CA') or '#6D6470', 12)
-            text('Slow Motion slows the world; You at Normal Speed keeps your character at full speed.',
-                rx + 14, 348, colW - 28, 11, '#BCB1A3', { wrap = true, height = 30 })
+            text('Slow Motion slows the world; You at Normal Speed keeps you fast.',
+                rx + 14, 348, colW - 28, 12, '#BCB1A3', { wrap = true, height = 24 })
             if not avail then
                 text(m.cheatsReason or 'Mod options are not available right now.', rx + 14, 382, colW - 28,
                     12, '#F28B82', { wrap = true, height = 30 })
             end
+
+            -- JETPACK DELUXE (imported mod 120, own Lua implementation)
+            local jet = type(m.jetpack) == 'table' and m.jetpack or nil
+            local jetAvail = jet ~= nil and jet.available ~= false
+            local jetOn = jet ~= nil and jet.on == true
+            local jetSpeed = jet and tonumber(jet.cruiseSpeed) or 1500
+            panel(cx, 492, cw, 112)
+            text('JETPACK DELUXE', cx + 14, 500, cw - 28, 15, '#E2B969')
+            button('jetpack-toggle', 'JETPACK DELUXE' .. (jetOn and ': ON' or ': OFF'),
+                cx + 14, 528, 300, 36, 'jetpackToggle', nil, jetOn, jetAvail,
+                jetAvail and (jetOn and '#B48B49' or '#44363B') or '#2E2930',
+                jetAvail and (jetOn and '#17141D' or '#F4E7CA') or '#6D6470', 13)
+            text('Cruise Speed: ' .. tostring(jetSpeed), cx + 340, 536, 180, 13, '#F4E7CA')
+            std('jetpack-speed-dec', '-', cx + cw - 190, 528, 50, 36, 'jetpackAdjust',
+                { key = 'cruiseSpeed', delta = -100 }, jetAvail, false, 15, '#352C31')
+            std('jetpack-speed-inc', '+', cx + cw - 136, 528, 50, 36, 'jetpackAdjust',
+                { key = 'cruiseSpeed', delta = 100 }, jetAvail, false, 15, '#352C31')
+            if jetAvail then
+                text('Momentum, 4-way air control and infinite fuel. Equip the Jetpack.',
+                    cx + 14, 566, cw - 28, 12, '#BCB1A3', { wrap = true, height = 24 })
+            else
+                text(m.jetpackReason or 'Jetpack Deluxe is not available right now.', cx + 14, 566, cw - 28,
+                    10, '#F28B82', { wrap = true, height = 32 })
+            end
+
+            -- AUTO BHOP DASH (imported mod 39, own Lua implementation)
+            local bhop = type(m.autoBhop) == 'table' and m.autoBhop or nil
+            local bhopAvail = bhop ~= nil and bhop.available ~= false
+            local bhopOn = bhop ~= nil and bhop.enabled == true
+            local bhopInterval = bhop and tonumber(bhop.interval) or 0.20
+            panel(cx, 610, cw, 52)
+            button('autobhop-toggle', 'AUTO BHOP DASH (HOLD LEFT SHIFT)' .. (bhopOn and ': ON' or ': OFF'),
+                cx + 14, 618, 360, 36, 'autoBhopToggle', nil, bhopOn, bhopAvail,
+                bhopAvail and (bhopOn and '#B48B49' or '#44363B') or '#2E2930',
+                bhopAvail and (bhopOn and '#17141D' or '#F4E7CA') or '#6D6470', 12)
+            text(string.format('Dash interval: %.2f s', bhopInterval), cx + 390, 626, 170, 12, '#F4E7CA')
+            std('autobhop-interval-dec', '-', cx + cw - 190, 618, 50, 36, 'autoBhopAdjust',
+                { key = 'interval', delta = -0.05 }, bhopAvail, false, 15, '#352C31')
+            std('autobhop-interval-inc', '+', cx + cw - 136, 618, 50, 36, 'autoBhopAdjust',
+                { key = 'interval', delta = 0.05 }, bhopAvail, false, 15, '#352C31')
 
 
         elseif activeTab == 'character' then
@@ -1103,8 +1315,8 @@ local function start()
             adjustRow(lx, 272, 'fun-damage', 'Damage', damageText, 'damage', 0.5,
                 cheatsAvail and type(damage) == 'number')
 
-            text('Third Person uses the distance above. FOV and Damage re-apply live in the background.',
-                lx + 14, 324, inner, 11, '#BCB1A3', { wrap = true, height = 36 })
+            text('Third Person, FOV and Damage apply live.',
+                lx + 14, 324, inner, 12, '#BCB1A3', { wrap = true, height = 24 })
             if not cheatsAvail then
                 text(m.cheatsReason or 'Mod options are not available right now.', lx + 14, 374, inner, 11,
                     '#F28B82', { wrap = true, height = 30 })
@@ -1133,8 +1345,39 @@ local function start()
             end
             charWorldToggle('giantHeads', 'GIANT HEADS', 186)
             charWorldToggle('rainbowTrail', 'RAINBOW TRAIL', 262)
-            text('Rainbow Trail tints live player bullet colors (no trail class exists on this build). Giant Heads is unavailable honestly.',
-                rx + 14, 328, inner, 11, '#BCB1A3', { wrap = true, height = 44 })
+            text('Rainbow Trail tints bullets. Giant Heads unavailable.',
+                rx + 14, 328, inner, 12, '#BCB1A3', { wrap = true, height = 24 })
+
+            -- SPEEDOMETER HUD (imported mod 31, own passive overlay)
+            local spd = type(m.speedometer) == 'table' and m.speedometer or nil
+            local spdAvail = spd ~= nil and spd.available ~= false
+            local spdOn = spd ~= nil and spd.enabled == true
+            local spdUnit = spd and tostring(spd.unitLabel or 'km/h') or 'km/h'
+            local spdLayout = spd and tostring(spd.layoutLabel or 'Speed / Avg / Max') or 'Speed / Avg / Max'
+            panel(cx, 492, cw, 126)
+            text('SPEEDOMETER HUD', cx + 14, 500, cw - 28, 15, '#E2B969')
+            button('speedometer-toggle', 'SPEEDOMETER: ' .. (spdOn and 'ON' or 'OFF'),
+                cx + 14, 528, 250, 36, 'speedometerToggle', nil, spdOn, spdAvail,
+                spdAvail and (spdOn and '#B48B49' or '#44363B') or '#2E2930',
+                spdAvail and (spdOn and '#17141D' or '#F4E7CA') or '#6D6470', 13)
+            std('speedometer-unit', 'UNITS: ' .. spdUnit, cx + 278, 528, 160, 36,
+                'speedometerUnit', nil, spdAvail, false, 12, '#352C31')
+            std('speedometer-layout', 'LAYOUT: ' .. spdLayout, cx + 452, 528, 280, 36,
+                'speedometerLayout', nil, spdAvail, false, 12, '#352C31')
+            local spdMult = spd and tonumber(spd.unitMultiplier) or 1
+            local spdCur = spd and tonumber(spd.currentSpeed) or 0
+            local spdAvg = spd and tonumber(spd.averageSpeed) or spdCur
+            local spdMax = spd and tonumber(spd.maxSpeed) or 0
+            text(string.format('Current: %.0f %s  |  Avg: %.0f  |  Max: %.0f',
+                spdCur * spdMult, spdUnit, spdAvg * spdMult, spdMax * spdMult),
+                cx + 14, 574, cw - 28, 13, '#F4E7CA')
+            if spdAvail then
+                text('Shows your speed in missions (bottom-right).',
+                    cx + 14, 594, cw - 28, 11, '#BCB1A3', { wrap = true, height = 20 })
+            else
+                text(m.speedometerReason or 'Speedometer is not available right now.',
+                    cx + 14, 594, cw - 28, 10, '#F28B82', { wrap = true, height = 28 })
+            end
 
         elseif activeTab == 'world' then
             -- WORLD: time of day, weather, map reveal and storm event.
@@ -1176,10 +1419,8 @@ local function start()
                 lx + 14, 250, inner, 13, '#F4E7CA')
             button('world-reset', 'RESTORE ORIGINAL SKY', lx + 14, 276, inner, 36, 'worldReset', nil,
                 false, worldAvail, '#5A3C2F', '#F4E7CA', 12)
-            text('Time of day changes sun height, light color, fog and scene tint.', lx + 14, 326,
-                inner, 11, '#BCB1A3', { wrap = true, height = 30 })
-            text('Weather: Normal, Rain, Storm, Fog or Clear. Rain/storm activate the game rain effect.',
-                lx + 14, 360, inner, 11, '#BCB1A3', { wrap = true, height = 44 })
+            text('Changes sun, fog and lighting.', lx + 14, 326,
+                inner, 12, '#BCB1A3', { wrap = true, height = 24 })
             if not worldAvail then
                 text(m.worldReason or 'Atmosphere is not available in this world.', lx + 14, 414,
                     inner, 11, '#F28B82', { wrap = true, height = 32 })
@@ -1193,13 +1434,79 @@ local function start()
                 cmAvail, false, 13, '#44363B')
             std('world-storm-stop', 'STOP STORM EVENT', rx + 14, 232, inner, 36, 'cheatMenu', 'stopStorm',
                 cmAvail, false, 12, '#5A3C2F')
-            text('Reveal Map shows the mission map. Storm Event spawns and starts the game storm event (mission only) - separate from the Weather: Storm sky preset.',
-                rx + 14, 282, inner, 11, '#F4E7CA', { wrap = true, height = 56 })
-            text('Weather presets change sky, fog, rain and lighting without starting a mission event.',
-                rx + 14, 346, inner, 11, '#BCB1A3', { wrap = true, height = 36 })
+            text('Reveal Map and Storm Event are mission-only.',
+                rx + 14, 282, inner, 12, '#F4E7CA', { wrap = true, height = 24 })
             if not cmAvail then
                 text(m.cheatMenuReason or 'Mission controls are not available right now.', rx + 14, 410,
                     inner, 11, '#F28B82', { wrap = true, height = 30 })
+            end
+
+            -- AUTO GRABBER (imported mod 34, own Lua implementation)
+            local ag = type(m.autoGrab) == 'table' and m.autoGrab or nil
+            local agAvail = ag ~= nil and ag.available ~= false
+            local agOn = ag ~= nil and ag.enabled == true
+            local agOpts = (ag and type(ag.options) == 'table') and ag.options or {}
+            local agRadius = ag and tonumber(ag.radius) or 1000
+            panel(cx, 486, colW, 176)
+            text('AUTO GRABBER', cx + 14, 494, 170, 15, '#E2B969')
+            text('Grabbed: ' .. tostring(ag and ag.grabbedTotal or 0), cx + 190, 497, colW - 204, 11, '#BCB1A3')
+            button('autograb-toggle', 'AUTO GRABBER: ' .. (agOn and 'ON' or 'OFF'),
+                cx + 14, 520, 190, 32, 'autoGrabToggle', nil, agOn, agAvail,
+                agAvail and (agOn and '#B48B49' or '#44363B') or '#2E2930',
+                agAvail and (agOn and '#17141D' or '#F4E7CA') or '#6D6470', 12)
+            text('Radius: ' .. tostring(agRadius), cx + 216, 528, colW - 300, 12, '#F4E7CA')
+            std('autograb-radius-dec', '-', cx + colW - 78, 520, 32, 32, 'autoGrabRadius',
+                -100, agAvail, false, 15, '#352C31')
+            std('autograb-radius-inc', '+', cx + colW - 42, 520, 32, 32, 'autoGrabRadius',
+                100, agAvail, false, 15, '#352C31')
+            local agCatDefs = { { id = 'chests', label = 'CHESTS' }, { id = 'ammo', label = 'AMMO' }, { id = 'goldOre', label = 'GOLD ORE' } }
+            local agCatW = math.floor((inner - 8) / 3)
+            for i, def in ipairs(agCatDefs) do
+                local on = agOpts[def.id] == true
+                std('autograb-cat-' .. def.id, def.label .. (on and ': ON' or ': OFF'),
+                    cx + 14 + (i - 1) * (agCatW + 4), 562, agCatW, 30, 'autoGrabCategory', def.id,
+                    agAvail, on, 10, '#352C31')
+            end
+            if agAvail then
+                text('Opens nearby chests, ammo and gold ore.',
+                    cx + 14, 600, inner, 12, '#BCB1A3', { wrap = true, height = 24 })
+            else
+                text(m.autoGrabReason or 'Auto Grabber is not available right now.',
+                    cx + 14, 600, inner, 10, '#F28B82', { wrap = true, height = 44 })
+            end
+
+            -- MORE ENEMIES (imported mod 29, own Lua runtime scaling)
+            local me = type(m.moreEnemies) == 'table' and m.moreEnemies or nil
+            local meAvail = me ~= nil and me.available ~= false
+            local meMult = me and tonumber(me.multiplier) or 1
+            panel(rx, 486, colW, 176)
+            text('MORE ENEMIES', rx + 14, 494, colW - 28, 15, '#E2B969')
+            local mePresets = { 1, 2, 3, 4, 5, 10 }
+            local meGap = 4
+            local meW = math.floor((inner - meGap * (#mePresets - 1)) / #mePresets)
+            for i, mult in ipairs(mePresets) do
+                std('moreenemies-' .. tostring(mult), 'x' .. tostring(mult),
+                    rx + 14 + (i - 1) * (meW + meGap), 520, meW, 32, 'moreEnemiesPreset',
+                    mult, meAvail, meMult == mult, 11, '#352C31')
+            end
+            if meAvail then
+                text('Scales spawn counts and speeds up delays (host-side).',
+                    rx + 14, 560, inner, 12, '#BCB1A3', { wrap = true, height = 24 })
+                local meStatus, meColor
+                if meMult <= 1 then
+                    meStatus, meColor = 'OFF (x1) - vanilla spawn counts.', '#BCB1A3'
+                elseif me and me.applied then
+                    meStatus = string.format('Active x%d on %d object(s), %d spawn array(s).',
+                        meMult, tonumber(me.patchedObjects) or 0, tonumber(me.patchedArrays) or 0)
+                    meColor = '#7BC47F'
+                else
+                    meStatus = tostring(me and me.reason or 'Waiting for event blueprints...')
+                    meColor = '#E2B969'
+                end
+                text(meStatus, rx + 14, 592, inner, 11, meColor, { wrap = true, height = 28 })
+            else
+                text(m.moreEnemiesReason or 'More Enemies is not available right now.',
+                    rx + 14, 560, inner, 10, '#F28B82', { wrap = true, height = 44 })
             end
 
         elseif activeTab == 'mission' then
@@ -1242,10 +1549,6 @@ local function start()
                 'addDisturbance', cmAvail, false, 12, '#44363B')
             std('mission-return', 'RETURN TO SALOON', rx + 14, 250, inner, 36, 'cheatMenu',
                 'returnToLobby', cmAvail, false, 12, '#5A3C2F')
-            text('Also in this menu: Teleport to Objective/Boss (TELEPORT), Reveal Map and Storm Event (WORLD), Refill Ammo and Reset Spell Cooldowns (COMBAT), God Mode and Freeze Enemies (COMBAT), Unlock All Challenges/Difficulties (PROGRESS).',
-                rx + 14, 298, inner, 11, '#BCB1A3', { wrap = true, height = 56 })
-            text('Built-in End Game LOSE, Reset Save File and Open Shader Map are not exposed (no verified loss function; reset is destructive; shader map is a developer tool).',
-                rx + 14, 358, inner, 10, '#8F8595', { wrap = true, height = 44 })
 
             -- MISSION ITEM DROP LOOP: drops the three mission HUD pickups
             -- (Gold, Souls, Uranium) on the ground around the player, where the
@@ -1311,8 +1614,8 @@ local function start()
                 std('drop-amount-' .. tostring(preset), tostring(preset), cx + 758 + (i - 1) * 44, 562, 40, 32,
                     'dropAmountPreset', preset, dropAvail, dropAmount == preset, 12, '#352C31')
             end
-            text('Spawns real Gold / Souls / Uranium pickups on the ground at your feet; the game collects them when you walk over them. Nothing is added straight to your totals. Mission only; select one item or all three.',
-                cx + 14, 600, cw - 28, 11, '#BCB1A3', { wrap = true, height = 30 })
+            text('Spawns real pickups at your feet; mission only.',
+                cx + 14, 600, cw - 28, 12, '#BCB1A3', { wrap = true, height = 24 })
 
         elseif activeTab == 'players' then
             -- PLAYERS: co-op session player list + player-targeted actions (Players module).
@@ -1356,8 +1659,8 @@ local function start()
                 text((pl.isHost and 'You are the HOST (server).' or 'You are a GUEST (client).')
                     .. (pl.hasOtherPlayers and '' or ' No other players in this session yet.'),
                     cx + 14, 336, innerL, 11, pl.isHost and '#7BC47F' or '#E2B969', { wrap = true, height = 30 })
-                text('Actions go through your PlayerState Server RPCs - the host processes them and every player sees the result.',
-                    cx + 14, 364, innerL, 11, '#BCB1A3', { wrap = true, height = 44 })
+                text('Actions are host-processed and rate-limited.',
+                    cx + 14, 364, innerL, 11, '#BCB1A3', { wrap = true, height = 24 })
                 text('TEAM', cx + 14, 406, 80, 13, '#E2B969')
                 local teamBtnW = math.floor((innerL - 8) / 2)
                 local autoReviveOn = pl.autoRevive == true
@@ -1368,7 +1671,7 @@ local function start()
                 local teamDisabled = pl.hasOtherPlayers ~= true
                 local function teamButton(id, caption, col, row, teamId, selected, enabled, color)
                     std('team-' .. id, caption, cx + 14 + col * (teamBtnW + 8), 428 + row * 36,
-                        teamBtnW, 30, 'playerTeam', teamId, enabled == true, selected == true, 10,
+                        teamBtnW, 30, 'playerTeam', teamId, enabled == true, selected == true, 11,
                         color or '#44363B')
                 end
                 teamButton('auto-revive', 'AUTO REVIVE: ' .. (autoReviveOn and 'ON' or 'OFF'), 0, 0,
@@ -1390,7 +1693,7 @@ local function start()
                     freezeAllOn and 'ON' or 'OFF', giftAllOn and 'ON' or 'OFF'),
                     cx + 14, 578, innerL, 11, '#BCB1A3')
                 text(string.format('Revives %d  Heals %d', tonumber(pl.revives) or 0, tonumber(pl.heals) or 0),
-                    cx + 14, 594, innerL, 10, '#BCB1A3')
+                    cx + 14, 594, innerL, 11, '#BCB1A3')
                 local giftLeft = tonumber(pl.giftAllRemaining) or 0
                 if giftLeft > 0 then
                     text(string.format('Gift drop in progress: %d pickups left', giftLeft),
@@ -1447,7 +1750,7 @@ local function start()
                 local ry = 232
                 local function playerButton(id, caption, col, row, actionId, enabled, color)
                     std('player-' .. id, caption, rx + 14 + col * (colW + 8), ry + row * 38, colW, 32,
-                        'playerAction', { id = actionId, key = selected.key }, enabled == true, false, 10,
+                        'playerAction', { id = actionId, key = selected.key }, enabled == true, false, 11,
                         color or '#44363B')
                 end
                 playerButton('teleport', 'TELEPORT TO', 0, 0, 'teleport', canMove)
@@ -1487,9 +1790,9 @@ local function start()
                 elseif not pl.inMission then
                     hint = 'Boss spawn is mission-only. Buffs, pranks and gifts work anywhere.'
                 end
-                text(hint, rx + 14, 540, innerR, 10, '#E2B969', { wrap = true, height = 16 })
-                text('All actions use Server RPCs on YOUR PlayerState, so the host processes them and every player sees the result. Presses are rate-limited. Freeze/Low Gravity/Speed/Voodoo/Shroom apply the game\'s own player buffs (CLEAR BUFFS removes them); KEEP FROZEN and FREEZE ALL re-apply freeze every 2.4 s while ON; SPAWN BOSS uses your mission\'s boss spawner at their position; GIFT PACK drops Gold, Souls, Uranium and the selected Joker pickup at them; GIFT ' .. tostring(giftCount) .. ' EACH ALL repeats automatically every 5 s while ON (also on click); ATTACH TO PLAYER puts you on the selected friend\'s head and follows them (look around and shoot; DETACH to stop).',
-                    rx + 14, 560, innerR, 10, '#BCB1A3', { wrap = true, height = 66 })
+                text(hint, rx + 14, 540, innerR, 11, '#E2B969', { wrap = true, height = 18 })
+                text('Team toggles repeat while ON. Buffs use the game effects.',
+                    rx + 14, 564, innerR, 11, '#BCB1A3', { wrap = true, height = 28 })
             end
 
         elseif activeTab == 'props' then
@@ -1525,8 +1828,8 @@ local function start()
             button('prop-clear', 'CLEAR SPAWNED PROPS', lx + 14, 298, inner, 36, 'worldClearProps', nil,
                 false, worldAvail, '#5A3C2F', '#F4E7CA', 12)
             text('Spawned props: ' .. tostring(props.spawnedCount or 0), lx + 14, 346, inner, 13, '#E2B969')
-            text('Props spawn 150 cm ahead of your character using the game actor spawner. Up to 30 are tracked.',
-                lx + 14, 374, inner, 11, '#BCB1A3', { wrap = true, height = 34 })
+            text('Props spawn 150 cm ahead. Up to 30 tracked.',
+                lx + 14, 374, inner, 12, '#BCB1A3', { wrap = true, height = 24 })
 
             panel(rx, 100, colW, 380)
             text('QUICK SPAWN', rx + 14, 108, inner, 15, '#E2B969')
@@ -1543,8 +1846,8 @@ local function start()
                         'worldPropSpawn', item.id, worldAvail, false, 11, '#352C31')
                 end
             end
-            text('Choose props on the left for the full list (<< / >> step 10). Clear removes only props spawned by this menu.',
-                rx + 14, 326, inner, 11, '#BCB1A3', { wrap = true, height = 44 })
+            text('Use << / >> for more. Clear removes menu-spawned props only.',
+                rx + 14, 326, inner, 12, '#BCB1A3', { wrap = true, height = 24 })
             if not worldAvail then
                 text(m.worldReason or 'Props are not available right now.', rx + 14, 414, inner, 11,
                     '#F28B82', { wrap = true, height = 30 })
@@ -1595,14 +1898,14 @@ local function start()
 
             panel(rx, 100, colW, 380)
             text('HOW TELEPORT WORKS', rx + 14, 108, inner, 15, '#E2B969')
-            text('TELEPORT TO LOOK traces from your camera to the surface you aim at and places your character there (15 m forward if no surface is hit).',
-                rx + 14, 136, inner, 12, '#F4E7CA', { wrap = true, height = 44 })
-            text('The teleport key works in normal play and in Combat Noclip. If the free-camera Noclip is active, teleport exits it at the destination so your character lands there.',
-                rx + 14, 190, inner, 12, '#F4E7CA', { wrap = true, height = 56 })
-            text('TELEPORT TO OBJECTIVE / BOSS uses the active mission objective and boss area actors (the same targets as the game\'s built-in menu).',
-                rx + 14, 254, inner, 12, '#F4E7CA', { wrap = true, height = 48 })
-            text('Choose a key above, then press it. Click anywhere in the menu to cancel. Play offline or co-op with friends.',
-                rx + 14, 314, inner, 11, '#BCB1A3', { wrap = true, height = 48 })
+            text('Moves to the surface you aim at (15 m forward if none).',
+                rx + 14, 136, inner, 12, '#F4E7CA', { wrap = true, height = 28 })
+            text('Works in normal play and Combat Noclip.',
+                rx + 14, 178, inner, 12, '#BCB1A3', { wrap = true, height = 24 })
+            text('Objective and boss buttons use active mission areas.',
+                rx + 14, 216, inner, 12, '#F4E7CA', { wrap = true, height = 24 })
+            text('Choose a key, then press it. Click to cancel.',
+                rx + 14, 258, inner, 12, '#BCB1A3', { wrap = true, height = 24 })
 
         elseif activeTab == 'settings' then
             -- SETTINGS: saved mod profile, hotkeys, clear hotkeys, reset and notes.
@@ -1628,8 +1931,8 @@ local function start()
                     or ('Teleport-to-Look key: ' .. m.teleportKeyLabel .. '  (click to change)'),
                 lx + 14, 216, inner, 34, 'rebindTeleport', nil, capturingTeleport, true,
                 capturingTeleport and '#6B5535' or '#352C31', nil, 13)
-            text('Choose a hotkey, then press the new key. Click anywhere in the menu to cancel. Keys are saved to config.txt.',
-                lx + 14, 258, inner, 11, '#BCB1A3', { wrap = true, height = 38 })
+            text('Choose a hotkey, then press it. Click to cancel.',
+                lx + 14, 258, inner, 12, '#BCB1A3', { wrap = true, height = 24 })
 
             panel(lx, 320, colW, 170)
             text('MENU KEYS', lx + 14, 328, inner, 15, '#E2B969')
@@ -1637,14 +1940,34 @@ local function start()
             text('Mouse - click buttons to apply changes', lx + 14, 372, inner, 12, '#F4E7CA')
             text('Noclip: ' .. m.noclipKeyLabel .. '  |  Teleport: ' .. m.teleportKeyLabel
                 .. '  |  Combat: ' .. (m.combatKeyLabel or 'Unbound'), lx + 14, 392, inner, 12, '#F4E7CA')
-            text('CLEAR ALL HOTKEYS unbinds Noclip, Teleport-to-Look and Combat Noclip toggle. The menu keys (Insert / F8) stay bound.',
-                lx + 14, 416, inner, 11, '#BCB1A3', { wrap = true, height = 38 })
-            text('Hotkeys work while the game window is active.', lx + 14, 460, inner, 11, '#BCB1A3')
+            text('CLEAR ALL HOTKEYS unbinds those three keys (Insert/F8 stay).',
+                lx + 14, 416, inner, 12, '#BCB1A3', { wrap = true, height = 24 })
+
+            -- MORE PLAYERS (Nexus 63 inspired Lua lobby cap)
+            local mp = type(m.morePlayers) == 'table' and m.morePlayers or nil
+            local mpAvail = mp ~= nil and mp.available ~= false
+            local mpCap = mp and tonumber(mp.cap) or 4
+            panel(lx, 500, colW, 142)
+            text('MORE PLAYERS (HOST)', lx + 14, 508, inner, 15, '#E2B969')
+            button('moreplayers-cycle', 'LOBBY CAP: ' .. tostring(mpCap) .. ' PLAYERS'
+                .. (mpCap > 4 and ' (RAISED)' or ' (VANILLA)'),
+                lx + 14, 532, inner, 34, 'morePlayersCycle', nil, mpCap > 4, mpAvail,
+                mpAvail and (mpCap > 4 and '#B48B49' or '#44363B') or '#2E2930',
+                mpAvail and (mpCap > 4 and '#17141D' or '#F4E7CA') or '#6D6470', 12)
+            if mpAvail then
+                text('Raises the next hosted lobby cap (4 / 6 / 8).',
+                    lx + 14, 574, inner, 12, '#BCB1A3', { wrap = true, height = 24 })
+                text(mp and mp.companionDetected and 'Companion mod detected.' or 'No companion mod detected.',
+                    lx + 14, 606, inner, 11, mp and mp.companionDetected and '#7BC47F' or '#8F8595')
+            else
+                text(m.morePlayersReason or 'More Players is not available right now.', lx + 14, 574, inner, 10,
+                    '#F28B82', { wrap = true, height = 50 })
+            end
 
             panel(rx, 100, colW, 190)
             text('SAVE & LOAD MOD PROFILE', rx + 14, 108, inner, 15, '#E2B969')
-            text('Save stores current toggles, values, aim/world/drop/team settings and hotkeys to config.txt. It loads on restart and re-applies when you join a game or friend lobby.',
-                rx + 14, 130, inner, 11, '#BCB1A3', { wrap = true, height = 60 })
+            text('Saves toggles, values and hotkeys to config.txt.',
+                rx + 14, 130, inner, 12, '#BCB1A3', { wrap = true, height = 24 })
             button('save-settings', 'SAVE MOD SETTINGS', rx + 14, 196, inner, 38, 'saveSettings', nil,
                 false, true, '#B48B49', '#17141D', 14)
             button('clear-keybinds', 'CLEAR ALL HOTKEYS', rx + 14, 240, inner, 34, 'clearKeybinds', nil,
@@ -1652,22 +1975,34 @@ local function start()
 
             panel(rx, 300, colW, 120)
             text('CLIENT-SIDE / CO-OP MOD', rx + 14, 308, inner, 15, '#E2B969')
-            text('Gold, Souls, progress and mod options are client-side.', rx + 14, 332, inner, 11, '#BCB1A3',
-                { wrap = true, height = 18 })
-            text('Play offline or online co-op with friends in their lobby.', rx + 14, 352, inner, 11, '#F4E7CA',
-                { wrap = true, height = 18 })
-            text('Other players may not see your changes. Back up saves.', rx + 14, 372, inner, 11, '#BCB1A3',
-                { wrap = true, height = 18 })
+            text('Use online only with friends in their lobby.', rx + 14, 332, inner, 12, '#F4E7CA',
+                { wrap = true, height = 22 })
+            text('Other players may not see your changes.', rx + 14, 360, inner, 12, '#BCB1A3',
+                { wrap = true, height = 22 })
 
             panel(rx, 430, colW, 112)
             text('RESET', rx + 14, 438, inner, 15, '#E2B969')
             button('reset-cheats', 'RESET ALL MOD OPTIONS', rx + 14, 464, inner, 38, 'resetCheats', nil,
                 false, true, '#5A3C2F', '#F4E7CA', 14)
-            text('Resets mod toggles and values and saves the cleared profile.', rx + 14, 508, inner, 11, '#8F8595',
-                { wrap = true, height = 30 })
+            text('Resets toggles and values.', rx + 14, 508, inner, 12, '#8F8595',
+                { wrap = true, height = 24 })
 
-            text('Outlaw Menu | Resources, Progress, Jokers, Combat, Aim & ESP, Movement, Character, World, Mission, Players, Props, Teleport, Settings, About',
-                cx + 4, 552, cw - 8, 12, '#8F8595')
+            -- DEBUG CAPTURE (in-game issue report collector)
+            local dr = type(m.debugReport) == 'table' and m.debugReport or nil
+            local drAvail = dr ~= nil and dr.available ~= false
+            panel(rx, 552, colW, 92)
+            text('DEBUG & ISSUE CAPTURE', rx + 14, 558, inner, 14, '#E2B969')
+            button('capture-debug', 'CAPTURE DEBUG REPORT (.ZIP)', rx + 14, 580, inner, 32,
+                'captureDebugReport', nil, false, drAvail,
+                drAvail and '#44363B' or '#2E2930',
+                drAvail and '#F4E7CA' or '#6D6470', 12)
+            if dr and dr.lastPath then
+                text('Last report: ' .. tostring(dr.lastPath), rx + 14, 616, inner, 10, '#7BC47F',
+                    { wrap = true, height = 26 })
+            else
+                text('Saves logs, diagnostics and settings to OutlawMenu/debug-reports.',
+                    rx + 14, 616, inner, 10, '#8F8595', { wrap = true, height = 26 })
+            end
 
         elseif activeTab == 'about' then
             -- ABOUT: project summary, links, author, AI-made note, disclaimer.
@@ -1679,24 +2014,21 @@ local function start()
             panel(lx, 100, colW, 248)
             text('OUTLAW MENU', lx + 14, 110, inner, 24, '#E2B969')
             text('Version ' .. VERSION, lx + 14, 148, inner, 13, '#F4E7CA')
-            text('An all-in-one 14-tab mod menu for Far Far West 0.4.0.2.', lx + 14, 170, inner, 12, '#F4E7CA',
-                { wrap = true, height = 22 })
-            text('Resources, progress, jokers, combat options, aim & ESP, movement, character, world, mission controls, players, props, teleport and settings - in one clean in-game mod menu.',
-                lx + 14, 196, inner, 12, '#BCB1A3', { wrap = true, height = 64 })
+            text('An all-in-one mod menu for Far Far West 0.4.0.2.', lx + 14, 170, inner, 13, '#F4E7CA',
+                { wrap = true, height = 24 })
             text('A free fan project, made for fun and to test what AI can build.',
                 lx + 14, 272, inner, 12, '#BCB1A3', { wrap = true, height = 40 })
 
             panel(lx, 364, colW, 228)
             text('MADE WITH AI', lx + 14, 372, inner, 15, '#E2B969')
-            text('Everything here - the mod code, docs and this menu - was built with AI:',
-                lx + 14, 398, inner, 12, '#F4E7CA', { wrap = true, height = 40 })
-            text('DeepSeek', lx + 14, 444, inner, 13, '#E2B969')
-            text('Model and tooling (DeepSeek Harness, DeepSeek V4.1-Flash)', lx + 14, 464, inner, 12, '#BCB1A3',
+            text('Built with AI:', lx + 14, 398, inner, 12, '#F4E7CA', { wrap = true, height = 22 })
+            text('DeepSeek', lx + 14, 428, inner, 13, '#E2B969')
+            text('DeepSeek Harness / V4.1-Flash', lx + 14, 448, inner, 12, '#BCB1A3',
                 { wrap = true, height = 20 })
-            text('OMP', lx + 14, 494, inner, 13, '#E2B969')
-            text('Coding agent harness that planned, built and shipped it', lx + 14, 514, inner, 12, '#BCB1A3',
+            text('OMP', lx + 14, 476, inner, 13, '#E2B969')
+            text('OMP coding agent harness', lx + 14, 496, inner, 12, '#BCB1A3',
                 { wrap = true, height = 20 })
-            text('Genuinely a test + fun project. Use it, fork it, improve it.', lx + 14, 546, inner, 12, '#8F8595',
+            text('A test + fun project.', lx + 14, 524, inner, 12, '#8F8595',
                 { wrap = true, height = 20 })
 
             panel(rx, 100, colW, 188)
@@ -1710,13 +2042,9 @@ local function start()
 
             panel(rx, 302, colW, 150)
             text('PROJECT', rx + 14, 310, inner, 15, '#E2B969')
-            text('Source, issues and releases: GitHub (public, MIT licensed).', rx + 14, 336, inner, 12, '#BCB1A3',
+            text('Source and releases: GitHub (MIT).', rx + 14, 336, inner, 12, '#BCB1A3',
                 { wrap = true, height = 20 })
-            text('Website: GitHub Pages - screenshots, features and install notes.', rx + 14, 360, inner, 12, '#BCB1A3',
-                { wrap = true, height = 20 })
-            text('14 tabs, version-free header, mouse + keyboard controls.', rx + 14, 384, inner, 12, '#BCB1A3',
-                { wrap = true, height = 20 })
-            text('Latest packaged release: see GitHub releases / Nexus Mods.', rx + 14, 408, inner, 12, '#8F8595',
+            text('Website: GitHub Pages.', rx + 14, 362, inner, 12, '#BCB1A3',
                 { wrap = true, height = 20 })
 
             panel(rx, 466, colW, 116)
@@ -1727,16 +2055,29 @@ local function start()
                 rx + 14, 542, inner, 12, '#F4E7CA', { wrap = true, height = 36 })
         end
 
-        -- Footer: existing message line + hint line.
-        local footerY = h - 66
-        bar(6, footerY, w - 12, 60, '#17141D')
+        -- Footer: concise status message only (no duplicate hints).
+        local footerY = h - 58
+        bar(6, footerY, w - 12, 52, '#17141D')
         bar(6, footerY, w - 12, 1, '#51444B')
         if m.message ~= '' then
             local color = m.messageIsError and '#F28B82' or '#83C6A4'
-            text(m.message, 24, h - 58, w - 48, 14, color, { wrap = true, height = 30 })
+            text(m.message, 24, h - 50, w - 48, 14, color, { wrap = true, height = 34 })
         end
-        text('Insert or F8: mod menu | Click buttons to apply | Save toggles and hotkeys in SETTINGS',
-            24, h - 26, w - 48, 11, '#8F8595')
+
+        -- Scale the whole design uniformly (text, controls, spacing, hit boxes).
+        for _, command in ipairs(scene.commands) do
+            command.x = command.x * uiScale
+            command.y = command.y * uiScale
+            command.width = command.width * uiScale
+            command.height = command.height * uiScale
+            if command.size then command.size = command.size * uiScale end
+        end
+        for _, hit in ipairs(scene.hits) do
+            hit.x = scene.marginX + hit.x * uiScale
+            hit.y = scene.marginY + hit.y * uiScale
+            hit.width = hit.width * uiScale
+            hit.height = hit.height * uiScale
+        end
 
         S.lastScene = scene
         return scene
@@ -1765,6 +2106,62 @@ local function start()
         if S.visible then menuDirty = true end
     end
 
+    local inputRecoveryUntil = 0
+    local lastInputRecoveryAt = -100
+    local function lookInputIgnored(controller)
+        if not U.valid(controller) then return nil end
+        local ok, value = pcall(function() return controller:IsLookInputIgnored() end)
+        if ok then return value == true end
+        return nil
+    end
+    local function nativeMenuOpenFor(controller)
+        local menu = getMenuManager(controller)
+        if not U.valid(menu) then return false, menu end
+        local open = U.field(menu, 'isAnySpecialMenuOpened') == true
+            or U.field(menu, 'isMenuOpened') == true
+            or U.field(U.field(menu, 'ref_Chat'), 'chatOpen') == true
+        return open, menu
+    end
+    local function releaseGameplayInput(reason, quiet)
+        local controller = localController()
+        if not U.valid(controller) then return false end
+        local nativeOpen, menu = nativeMenuOpenFor(controller)
+        if nativeOpen then
+            if not quiet then
+                log('menu input release (' .. tostring(reason) .. '): native UI open, leaving UI input')
+            end
+            return false
+        end
+        local cursorBefore = U.field(controller, 'bShowMouseCursor')
+        local menuUiBefore
+        if U.valid(menu) then menuUiBefore = U.field(menu, 'isUiMode') end
+        local lookBefore = lookInputIgnored(controller)
+        pcall(function() controller:SetIgnoreLookInput(false) end)
+        pcall(function() controller:SetIgnoreMoveInput(false) end)
+        local libraryClass = StaticFindObject('/Script/UMG.WidgetLayoutLibrary')
+        if U.valid(libraryClass) then
+            local library = libraryClass:GetCDO()
+            if U.valid(library) then
+                pcall(function() library:SetInputMode_GameOnly(controller, false) end)
+                pcall(function() library:SetFocusToGameViewport() end)
+            end
+        end
+        pcall(function() controller.bShowMouseCursor = false end)
+        if U.valid(menu) then pcall(function() menu.isUiMode = false end) end
+        local cursorAfter = U.field(controller, 'bShowMouseCursor')
+        local menuUiAfter
+        if U.valid(menu) then menuUiAfter = U.field(menu, 'isUiMode') end
+        local lookAfter = lookInputIgnored(controller)
+        if not quiet or cursorAfter == true or menuUiAfter == true or lookAfter == true
+            or lookBefore == true or cursorBefore == true or menuUiBefore == true then
+            log(string.format('menu input release (%s): cursor %s->%s menuUi %s->%s lookIgnored %s->%s',
+                tostring(reason), tostring(cursorBefore), tostring(cursorAfter),
+                tostring(menuUiBefore), tostring(menuUiAfter),
+                tostring(lookBefore), tostring(lookAfter)))
+        end
+        return true
+    end
+
     local function openMenu()
         refreshEconomy()
         S.captureKey = false
@@ -1773,6 +2170,7 @@ local function start()
         S.messageIsError = S.economyData == nil
         S.visible = true
         renderMenu()
+        log('menu opened')
         refreshHud()
     end
 
@@ -1784,6 +2182,10 @@ local function start()
         menuDirty = false
         local ok, err = pcall(function() renderer:render(nil) end)
         if not ok then reportError('close', err) end
+        releaseGameplayInput('menu-close')
+        inputRecoveryUntil = os.clock() + 1.5
+        lastInputRecoveryAt = 0
+        log('menu closed')
     end
 
     local function toggleMenu()
@@ -1880,6 +2282,114 @@ local function start()
         if action == 'toggleSelfRevive' then
             local ok, message = moduleCall(S.SelfRevive, 'Self Revive', 'toggle')
             setResult(ok, message)
+            return
+        end
+        if action == 'toggleNoFriendlyFire' then
+            local ok, message = moduleCall(S.NoFriendlyFire, 'No Friendly Fire', 'toggle')
+            setResult(ok, message)
+            return
+        end
+        if action == 'cycleExplodingHat' then
+            local ok, message = moduleCall(S.ExplodingHat, 'Exploding Hat', 'cycleMode')
+            setResult(ok, message)
+            return
+        end
+        if action == 'jetpackToggle' then
+            local ok, message = moduleCall(S.Jetpack, 'Jetpack Deluxe', 'toggle')
+            setResult(ok, message)
+            return
+        end
+        if action == 'jetpackAdjust' then
+            local spec = type(value) == 'table' and value or {}
+            local ok, message = moduleCall(S.Jetpack, 'Jetpack Deluxe', 'adjust', tostring(spec.key or ''), tonumber(spec.delta) or 0)
+            setResult(ok, message)
+            return
+        end
+        if action == 'aimFovCycle' then
+            local ok, message = moduleCall(S.AimFov, 'ADS FOV Boost', 'cycle')
+            setResult(ok, message)
+            return
+        end
+        if action == 'autoBhopToggle' then
+            local ok, message = moduleCall(S.AutoBhop, 'Auto Bhop Dash', 'toggle')
+            setResult(ok, message)
+            return
+        end
+        if action == 'autoBhopAdjust' then
+            local spec = type(value) == 'table' and value or {}
+            local ok, message = moduleCall(S.AutoBhop, 'Auto Bhop Dash', 'adjust',
+                tostring(spec.key or ''), tonumber(spec.delta) or 0)
+            setResult(ok, message)
+            return
+        end
+        if action == 'autoGrabToggle' then
+            local ok, message = moduleCall(S.AutoGrab, 'Auto Grabber', 'toggle')
+            setResult(ok, message)
+            return
+        end
+        if action == 'autoGrabCategory' then
+            local ok, message = moduleCall(S.AutoGrab, 'Auto Grabber', 'toggleCategory', tostring(value or ''))
+            setResult(ok, message)
+            return
+        end
+        if action == 'autoGrabRadius' then
+            local ok, message = moduleCall(S.AutoGrab, 'Auto Grabber', 'adjust', 'radius', tonumber(value) or 0)
+            setResult(ok, message)
+            return
+        end
+        if action == 'moreEnemiesPreset' then
+            local ok, message = moduleCall(S.MoreEnemies, 'More Enemies', 'setMultiplier', tonumber(value) or 1)
+            setResult(ok, message)
+            return
+        end
+        if action == 'speedometerToggle' then
+            local ok, message = moduleCall(S.Speedometer, 'Speedometer', 'toggle')
+            setResult(ok, message)
+            return
+        end
+        if action == 'speedometerUnit' then
+            local ok, message = moduleCall(S.Speedometer, 'Speedometer', 'cycleUnit')
+            setResult(ok, message)
+            return
+        end
+        if action == 'speedometerLayout' then
+            local ok, message = moduleCall(S.Speedometer, 'Speedometer', 'cycleLayout')
+            setResult(ok, message)
+            return
+        end
+        if action == 'morePlayersCycle' then
+            local ok, message = moduleCall(S.MorePlayers, 'More Players', 'cycle')
+            setResult(ok, message)
+            return
+        end
+        if action == 'toggleFreeTitles' then
+            local ok, message = moduleCall(S.DataTweaks, 'Title & Joker Tweaks', 'toggleFreeTitles')
+            setResult(ok, message)
+            return
+        end
+        if action == 'toggleUnrestrictedJokers' then
+            local ok, message = moduleCall(S.DataTweaks, 'Title & Joker Tweaks', 'toggleUnrestrictedJokers')
+            setResult(ok, message)
+            return
+        end
+        if action == 'weaponShopToggle' then
+            local ok, message = moduleCall(S.WeaponShop, 'Weapon Shop', 'toggle')
+            setResult(ok, message)
+            return
+        end
+        if action == 'captureDebugReport' then
+            if S.DebugReport == nil or type(S.DebugReport.capture) ~= 'function' then
+                setResult(false, 'Debug report module unavailable.')
+                return
+            end
+            local ok, message = S.DebugReport.capture({
+                version = VERSION,
+                journalPath = journalPath,
+                previousJournalPath = previousJournalPath,
+                lastCrashFile = lastCrashFile,
+                modules = S,
+            })
+            setResult(ok == true, message)
             return
         end
         if action == 'rebindNoclip' then
@@ -2148,6 +2658,19 @@ local function start()
                 if S.Aimbot ~= nil and type(S.Aimbot.reset) == 'function' then
                     pcall(S.Aimbot.reset)
                 end
+                if S.NoFriendlyFire ~= nil and type(S.NoFriendlyFire.resetAll) == 'function' then
+                    pcall(S.NoFriendlyFire.resetAll)
+                end
+                if S.ExplodingHat ~= nil and type(S.ExplodingHat.resetAll) == 'function' then
+                    pcall(S.ExplodingHat.resetAll)
+                end
+                if S.Jetpack ~= nil and type(S.Jetpack.resetAll) == 'function' then
+                    pcall(S.Jetpack.resetAll)
+                end
+                for _, mod in ipairs({ S.Speedometer, S.AutoBhop, S.AimFov, S.AutoGrab, S.MoreEnemies,
+                    S.MorePlayers, S.DataTweaks, S.WeaponShop }) do
+                    if mod ~= nil and type(mod.resetAll) == 'function' then pcall(mod.resetAll) end
+                end
                 local saved = writeConfig()
                 if saved then
                     message = tostring(message or 'Done.') .. ' Saved.'
@@ -2331,6 +2854,7 @@ local function start()
         onAction = scheduleAction,
         mousePanel = MousePanel,
         getMenu = getMenuManager,
+        onLog = log,
         externalClicks = true,
         zOrder = 9960,
     })
@@ -2407,6 +2931,98 @@ local function start()
         zOrder = 9940,
     })
 
+    -- Speedometer HUD overlay (imported mod 31): own passive CanvasView,
+    -- bottom-right, so it never touches the game's UMG HUD tree.
+    local speedShown = false
+    local function speedLayout(model, vp)
+        local vpW = math.max(1, tonumber(vp and vp.width) or 1920)
+        local vpH = math.max(1, tonumber(vp and vp.height) or 1080)
+        local scene = {
+            width = vpW, height = vpH, marginX = 0, marginY = 0,
+            dpiScale = (vp and vp.dpiScale) or 1,
+            commands = {}, hits = {},
+        }
+        if type(model) ~= 'table' then return scene end
+        local unit = tostring(model.unitLabel or 'cm/s')
+        local mult = tonumber(model.multiplier) or 1
+        local function round(value) return math.floor((tonumber(value) or 0) * mult + 0.5) end
+        local layout = tonumber(model.layout) or 1
+        local lines = {}
+        if layout == 1 then
+            lines = {
+                { 'SPEED  ' .. round(model.current) .. ' ' .. unit, '#F4E7CA', 14 },
+                { 'AVG    ' .. round(model.average) .. ' ' .. unit, '#BCB1A3', 12 },
+                { 'MAX    ' .. round(model.max) .. ' ' .. unit, '#E2B969', 12 },
+            }
+        elseif layout == 2 then
+            lines = {
+                { 'SPEED  ' .. round(model.current) .. ' ' .. unit, '#F4E7CA', 14 },
+                { 'MAX    ' .. round(model.max) .. ' ' .. unit, '#E2B969', 12 },
+            }
+        else
+            lines = { { 'SPEED  ' .. round(model.current) .. ' ' .. unit, '#F4E7CA', 14 } }
+        end
+        local width = 210
+        local height = 18 + #lines * 22
+        local x = math.max(12, vpW - width - 24)
+        local y = math.max(12, vpH - height - 24)
+        local c = scene.commands
+        c[#c + 1] = { kind = 'bar', x = x, y = y, width = width, height = height,
+            fraction = 1, color = '#17141D', alpha = 0.82 }
+        c[#c + 1] = { kind = 'bar', x = x, y = y, width = 3, height = height,
+            fraction = 1, color = '#E2B969', alpha = 1 }
+        c[#c + 1] = { kind = 'bar', x = x, y = y, width = width, height = 1,
+            fraction = 1, color = '#E2B969', alpha = 0.8 }
+        for index, line in ipairs(lines) do
+            c[#c + 1] = { kind = 'text', text = line[1], x = x + 14,
+                y = y + 8 + (index - 1) * 22, width = width - 24,
+                height = 20, size = line[3], color = line[2] }
+        end
+        return scene
+    end
+    local speedRenderer = CanvasView.new({
+        getController = localController,
+        layout = speedLayout,
+        passive = true,
+        zOrder = 9945,
+    })
+    local function hideSpeedOverlay()
+        if speedShown or speedRenderer.attached then
+            local ok, err = pcall(function() speedRenderer:render(nil) end)
+            if not ok then reportError('speedometer-overlay', err) end
+        end
+        speedShown = false
+    end
+    local function updateSpeedOverlay()
+        local spd = S.Speedometer
+        if spd ~= nil and type(spd.tick) == 'function' then
+            local okTick, errTick = pcall(spd.tick)
+            if not okTick then reportError('speedometer-tick', errTick) end
+        end
+        if not S.enabled or spd == nil or type(spd.display) ~= 'function' then
+            hideSpeedOverlay()
+            return
+        end
+        local okModel, model = pcall(spd.display)
+        if not okModel then
+            reportError('speedometer-display', model)
+            hideSpeedOverlay()
+            return
+        end
+        if type(model) ~= 'table' or model.enabled ~= true then
+            hideSpeedOverlay()
+            return
+        end
+        local ok, err = pcall(function() speedRenderer:render(model) end)
+        if not ok then
+            reportError('speedometer-overlay', err)
+            hideSpeedOverlay()
+            return
+        end
+        speedShown = true
+    end
+
+    -- Startup toast: bottom-left "OUTLAW MENU vX LOADED" for 15 seconds.
     -- Startup toast: bottom-left "OUTLAW MENU vX LOADED" for 15 seconds.
     -- Its own passive CanvasView (HitTestInvisible, above ESP and below the
     -- menu) appears as soon as a PlayerController/world exists - including on
@@ -2551,6 +3167,7 @@ local function start()
                 S.captureTarget = nil
                 local okDiscard, errDiscard = pcall(function() renderer:discard(true) end)
                 if not okDiscard then reportError('discard', errDiscard) end
+                releaseGameplayInput('world-change')
             end
             return
         end
@@ -2681,6 +3298,16 @@ local function start()
         flattenConfig('world', exportModuleSettings(S.World), body)
         flattenConfig('drop', exportModuleSettings(S.DropLoop), body)
         flattenConfig('players', exportModuleSettings(S.Players), body)
+        flattenConfig('noFriendlyFire', exportModuleSettings(S.NoFriendlyFire), body)
+        flattenConfig('explodingHat', exportModuleSettings(S.ExplodingHat), body)
+        flattenConfig('jetpack', exportModuleSettings(S.Jetpack), body)
+        flattenConfig('speedometer', exportModuleSettings(S.Speedometer), body)
+        flattenConfig('autoBhop', exportModuleSettings(S.AutoBhop), body)
+        flattenConfig('aimFov', exportModuleSettings(S.AimFov), body)
+        flattenConfig('autoGrab', exportModuleSettings(S.AutoGrab), body)
+        flattenConfig('moreEnemies', exportModuleSettings(S.MoreEnemies), body)
+        flattenConfig('morePlayers', exportModuleSettings(S.MorePlayers), body)
+        flattenConfig('dataTweaks', exportModuleSettings(S.DataTweaks), body)
         table.sort(body)
         for _, line in ipairs(body) do lines[#lines + 1] = line end
         handle:write(table.concat(lines, '\n') .. '\n')
@@ -2733,6 +3360,16 @@ local function start()
         applySection('world', S.World, 'world')
         applySection('drop', S.DropLoop, 'drop loop')
         applySection('players', S.Players, 'players')
+        applySection('noFriendlyFire', S.NoFriendlyFire, 'no friendly fire')
+        applySection('explodingHat', S.ExplodingHat, 'exploding hat')
+        applySection('jetpack', S.Jetpack, 'jetpack')
+        applySection('speedometer', S.Speedometer, 'speedometer')
+        applySection('autoBhop', S.AutoBhop, 'auto bhop dash')
+        applySection('aimFov', S.AimFov, 'ads fov boost')
+        applySection('autoGrab', S.AutoGrab, 'auto grabber')
+        applySection('moreEnemies', S.MoreEnemies, 'more enemies')
+        applySection('morePlayers', S.MorePlayers, 'more players')
+        applySection('dataTweaks', S.DataTweaks, 'title & joker tweaks')
         if #parts > 0 then
             log('saved mod profile loaded: ' .. table.concat(parts, ', '))
             return true
@@ -2972,9 +3609,33 @@ local function start()
     hotkeyLog('noclip hotkey', S.noclipKey, noclipKeySource, keyBindOk)
     hotkeyLog('teleport hotkey', S.teleportKey, teleportKeySource, keyBindOk)
     hotkeyLog('combat noclip hotkey', S.combatKey, combatKeySource, keyBindOk)
+    do
+        local okBind, bindResult = pcall(RegisterKeyBind, Key.F2, function()
+            ExecuteInGameThread(function()
+                if S.captureKey then return end
+                local ok, err = pcall(function()
+                    local shopOk, shopMessage = moduleCall(S.WeaponShop, 'Weapon shop', 'toggle')
+                    S.message = tostring(shopMessage or '')
+                    S.messageIsError = not shopOk
+                    if S.visible then renderMenu() end
+                end)
+                if not ok then reportError('weapon shop key', err) end
+            end)
+        end)
+        if okBind then
+            log('weapon shop hotkey bound: F2')
+            if S.WeaponShop ~= nil and type(S.WeaponShop.setKeyBound) == 'function' then
+                pcall(S.WeaponShop.setKeyBound, true)
+            end
+        else
+            log('could not bind weapon shop hotkey F2: ' .. tostring(bindResult))
+        end
+    end
 
     local hasSavedProfile = false
-    for _, name in ipairs({ 'cheats', 'aim', 'selfRevive', 'world', 'drop', 'players' }) do
+    for _, name in ipairs({ 'cheats', 'aim', 'selfRevive', 'world', 'drop', 'players',
+        'noFriendlyFire', 'explodingHat', 'jetpack', 'speedometer', 'autoBhop', 'aimFov',
+        'autoGrab', 'moreEnemies', 'morePlayers', 'dataTweaks' }) do
         if type(savedConfig[name]) == 'table' then hasSavedProfile = true; break end
     end
     if hasSavedProfile then
@@ -3028,6 +3689,8 @@ local function start()
     -- character forward in bursts. Falls back to the 16 ms loop when this UE4SS
     -- build has no frame-based delayed actions.
     local function updateCombatNoclip()
+        local diagFrame = S.Diagnostics
+        if diagFrame ~= nil and type(diagFrame.noteFrame) == 'function' then diagFrame.noteFrame() end
         if not S.enabled then return end
         if type(Noclip.isCombatActive) ~= 'function' or Noclip.isCombatActive() then
             local ok, err = pcall(Noclip.updateCombat)
@@ -3038,6 +3701,16 @@ local function start()
             and (type(players.isAttached) ~= 'function' or players.isAttached()) then
             local okAttach, errAttach = pcall(players.attachTick)
             if not okAttach then reportError('players-attach', errAttach) end
+        end
+        local jetpack = S.Jetpack
+        if jetpack ~= nil and type(jetpack.update) == 'function' then
+            local okJet, errJet = pcall(jetpack.update)
+            if not okJet then reportError('jetpack-update', errJet) end
+        end
+        local bhop = S.AutoBhop
+        if bhop ~= nil and type(bhop.update) == 'function' then
+            local okBhop, errBhop = pcall(bhop.update)
+            if not okBhop then reportError('autobhop-update', errBhop) end
         end
     end
     local combatFrameLoop = false
@@ -3067,6 +3740,32 @@ local function start()
             if S.visible then
                 local renderOk, renderErr = pcall(renderMenu)
                 if not renderOk then reportError('render-loop', renderErr) end
+            end
+        end
+        if not S.visible and inputRecoveryUntil > 0 then
+            local now = os.clock()
+            if now <= inputRecoveryUntil then
+                if now - lastInputRecoveryAt >= 0.25 then
+                    lastInputRecoveryAt = now
+                    local controller = localController()
+                    if U.valid(controller) then
+                        local nativeOpen, menu = nativeMenuOpenFor(controller)
+                        if not nativeOpen then
+                            local stillActive = renderer and renderer.mouse and renderer.mouse.active == true
+                            if stillActive then
+                                pcall(function() renderer:render(nil) end)
+                            end
+                            if U.field(controller, 'bShowMouseCursor') == true
+                                or (U.valid(menu) and U.field(menu, 'isUiMode') == true)
+                                or lookInputIgnored(controller) == true
+                                or stillActive then
+                                releaseGameplayInput('close-watchdog')
+                            end
+                        end
+                    end
+                end
+            else
+                inputRecoveryUntil = 0
             end
         end
         local cheats = S.Cheats
@@ -3115,6 +3814,78 @@ local function start()
         local ok, err = pcall(players.tick)
         if not ok then reportError('players-tick', err) end
     end)
+    -- Imported mod 131: Exploding Hats watcher (cheap when OFF).
+    LoopInGameThreadWithDelay(50, function()
+        if not S.enabled then return end
+        local hat = S.ExplodingHat
+        if hat == nil or type(hat.tick) ~= 'function' then return end
+        local ok, err = pcall(hat.tick)
+        if not ok then reportError('exploding-hat-tick', err) end
+    end)
+    -- Imported mod 118: No Friendly Fire host-side health protection poll.
+    LoopInGameThreadWithDelay(100, function()
+        if not S.enabled then return end
+        local nff = S.NoFriendlyFire
+        if nff == nil or type(nff.tick) ~= 'function' then return end
+        local ok, err = pcall(nff.tick)
+        if not ok then reportError('no-friendly-fire-tick', err) end
+    end)
+    -- Speedometer HUD (100 ms): updates speed samples and draws the passive
+    -- bottom-right overlay while enabled.
+    LoopInGameThreadWithDelay(100, function()
+        if not S.enabled then
+            hideSpeedOverlay()
+            return
+        end
+        updateSpeedOverlay()
+    end)
+    -- Auto Grabber (200 ms; module also throttles to 2 interactions per tick).
+    LoopInGameThreadWithDelay(200, function()
+        if not S.enabled then return end
+        local grab = S.AutoGrab
+        if grab == nil or type(grab.tick) ~= 'function' then return end
+        local ok, err = pcall(grab.tick)
+        if not ok then reportError('autograb-tick', err) end
+    end)
+    -- ADS FOV Boost + Weapon Shop state machine (150 ms).
+    LoopInGameThreadWithDelay(150, function()
+        if not S.enabled then return end
+        local aimFov = S.AimFov
+        if aimFov ~= nil and type(aimFov.tick) == 'function' then
+            local ok, err = pcall(aimFov.tick)
+            if not ok then reportError('aimfov-tick', err) end
+        end
+        local shop = S.WeaponShop
+        if shop ~= nil and type(shop.tick) == 'function' then
+            local ok, err = pcall(shop.tick)
+            if not ok then reportError('weaponshop-tick', err) end
+        end
+    end)
+    -- Low-frequency feature ticks (500 ms): Auto Bhop hook retry, More Enemies
+    -- blueprint scan, More Players cap re-apply, DataTweaks retry.
+    LoopInGameThreadWithDelay(500, function()
+        if not S.enabled then return end
+        for _, pair in ipairs({
+            { 'AutoBhop', S.AutoBhop }, { 'MoreEnemies', S.MoreEnemies },
+            { 'MorePlayers', S.MorePlayers }, { 'DataTweaks', S.DataTweaks },
+        }) do
+            local module = pair[2]
+            if module ~= nil and type(module.tick) == 'function' then
+                local ok, err = pcall(module.tick)
+                if not ok then reportError(pair[1] .. '-tick', err) end
+            end
+        end
+    end)
+    -- Diagnostics: FPS/frame timing, per-module tick stats, error counts and
+    -- a diagnostics-last.txt crash snapshot refreshed every 5 seconds.
+    LoopInGameThreadWithDelay(1000, function()
+        if not S.enabled then return end
+        local diag = S.Diagnostics
+        if diag ~= nil and type(diag.tick) == 'function' then
+            local ok, err = pcall(diag.tick)
+            if not ok then reportError('diagnostics-tick', err) end
+        end
+    end)
     LoopInGameThreadWithDelay(100, function()
         if not S.enabled then
             hideEspOverlay()
@@ -3159,7 +3930,7 @@ local function start()
     end
 
     log(MOD_NAME .. ' v' .. VERSION .. ' loaded. Insert or F8 opens the menu.')
-    log(MOD_NAME .. ' v' .. VERSION .. ' loaded: 14 tabs, mod options, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.')
+    log(MOD_NAME .. ' v' .. VERSION .. ' loaded: 14 tabs, mod options, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip, magic bullet, no friendly fire, exploding hats, jetpack deluxe, weapon shop, speedometer, auto bhop, ads fov, auto grabber, more enemies, more players, unrestricted jokers, free titles, debug capture, diagnostics ready.')
 end
 
 local ok, err = xpcall(start, traceback)

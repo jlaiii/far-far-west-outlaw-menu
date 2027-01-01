@@ -15,6 +15,595 @@ local function readCommand()
     return text:match('^%s*(.-)%s*$')
 end
 
+-- v0.5.26 dev bridge: optional "@<id>|<command>" writes a per-command result
+-- file (test-result.txt) and a periodic status snapshot (test-status.txt) so
+-- tools/devctl.py can talk to a running game in the background without
+-- stealing window focus or clicking coordinates.
+local DevBridge = (function()
+local resultPath = dir .. '/../test-result.txt'
+local statusPath = dir .. '/../test-status.txt'
+
+local function devTrim(value)
+    return tostring(value or ''):match('^%s*(.-)%s*$') or ''
+end
+
+local function devOneLine(value, maxLen)
+    local text = tostring(value or ''):gsub('[\r\n\t]+', ' ')
+    if maxLen and #text > maxLen then text = text:sub(1, maxLen) .. '...' end
+    return text
+end
+
+local function devWriteFile(path, content)
+    local ok, handle = pcall(io.open, path, 'w')
+    if not ok or not handle then return false end
+    pcall(function()
+        handle:write(content or '')
+        handle:close()
+    end)
+    return true
+end
+
+local function devParseCommand(raw)
+    local text = devTrim(raw)
+    local id, cmd = text:match('^@([%w_%-]+)|(.*)$')
+    if id then return devTrim(cmd), id end
+    return text, nil
+end
+
+local function devWriteResult(id, cmd, ok, err, seconds)
+    if not id then return end
+    local lines = {
+        'id=' .. devOneLine(id),
+        'command=' .. devOneLine(cmd),
+        'ok=' .. (ok and '1' or '0'),
+        'error=' .. devOneLine(err or ''),
+        'ms=' .. string.format('%.0f', (tonumber(seconds) or 0) * 1000),
+        'at=' .. tostring(os.time()),
+    }
+    devWriteFile(resultPath, table.concat(lines, '\n') .. '\n')
+end
+
+local function devPawnInfo()
+    local controller, pawn
+    local okState, st = pcall(S.Noclip.state)
+    if okState and type(st) == 'table' then
+        controller = st.controller
+        pawn = st.pawn
+    end
+    if not U.valid(pawn) and U.valid(controller) then pawn = U.field(controller, 'Pawn') end
+    local pawnName = U.valid(pawn) and U.text(pawn:GetFullName()) or ''
+    local world = ''
+    if U.valid(pawn) then
+        local okW, w = pcall(function() return pawn:GetWorld() end)
+        if okW and U.valid(w) then world = U.text(w:GetFullName()) end
+    end
+    if world == '' and U.valid(controller) then
+        local okW, w = pcall(function() return controller:GetWorld() end)
+        if okW and U.valid(w) then world = U.text(w:GetFullName()) end
+    end
+    local inLobby = pawnName:find('BP_Player_Lobby', 1, true) ~= nil
+    local inMission = pawnName:find('BP_Player_C', 1, true) ~= nil
+        and world ~= '' and not world:find('L_Lobby', 1, true) and not world:find('TitleScreen', 1, true)
+    return {
+        controller = controller, pawn = pawn, pawnName = pawnName, world = world,
+        inLobby = inLobby, inMission = inMission,
+    }
+end
+
+local fastBoot = { active = false, started = 0, deadline = 0, lastAt = 0, clicks = 0, handle = nil }
+local fastMission = { active = false, started = 0, deadline = 0, phase = 'idle', lastAt = 0, handle = nil, prepareAt = 0 }
+local fastSaloon = { active = false, started = 0, deadline = 0, lastAt = 0, handle = nil }
+
+local function devWriteStatus()
+    local info = devPawnInfo()
+    local lines = {
+        'ready=1',
+        'time=' .. tostring(os.time()),
+        'pawn=' .. devOneLine(info.pawnName),
+        'world=' .. devOneLine(info.world),
+        'inLobby=' .. (info.inLobby and '1' or '0'),
+        'inMission=' .. (info.inMission and '1' or '0'),
+        'menu=' .. (S.visible == true and '1' or '0'),
+        'startupError=' .. devOneLine(S.startupError or ''),
+        'fastboot=' .. (fastBoot.active and '1' or '0'),
+        'fastmission=' .. (fastMission.active and '1' or '0'),
+        'fastmissionPhase=' .. devOneLine(fastMission.phase or ''),
+        'fastsaloon=' .. (fastSaloon.active and '1' or '0'),
+    }
+    devWriteFile(statusPath, table.concat(lines, '\n') .. '\n')
+end
+
+local function liveWidgetList(className)
+    local transient, fallback = {}, {}
+    for _, w in ipairs(FindAllOf(className) or {}) do
+        if U.valid(w) then
+            local full = U.text(w:GetFullName())
+            if not full:find('Default__', 1, true) then
+                if full:find('/Engine/Transient', 1, true) then
+                    transient[#transient + 1] = w
+                elseif not full:find(':WidgetTree', 1, true) then
+                    fallback[#fallback + 1] = w
+                end
+            end
+        end
+    end
+    if #transient > 0 then return transient end
+    return fallback
+end
+
+local function firstLiveWidget(className)
+    return liveWidgetList(className)[1]
+end
+
+local function widgetIsVisible(w)
+    if not U.valid(w) then return false end
+    local ok, value = pcall(function() return w:IsVisible() end)
+    if ok and value == true then return true end
+    local ok2, visibility = pcall(function() return w:GetVisibility() end)
+    if ok2 and visibility ~= nil then
+        local text = tostring(visibility)
+        return text == '0' or text == 'Visible'
+    end
+    return false
+end
+
+local function firstVisibleWidget(className)
+    for _, w in ipairs(liveWidgetList(className)) do
+        if widgetIsVisible(w) then return w end
+    end
+    return nil
+end
+
+local function widgetLabel(w)
+    if not U.valid(w) then return '' end
+    for _, field in ipairs({ 'TextBlock_Text', 'TextBlock', 'ButtonText', 'Label', 'Name' }) do
+        local child = U.field(w, field)
+        if U.valid(child) then
+            local ok, value = pcall(function() return child:GetText() end)
+            if ok and value ~= nil then
+                local text = devTrim(U.text(value))
+                if text ~= '' then return text end
+            end
+        end
+    end
+    local ok, value = pcall(function() return w:GetText() end)
+    if ok and value ~= nil then return devTrim(U.text(value)) end
+    return ''
+end
+
+local function clickWidget(w)
+    if not U.valid(w) then return false, 'invalid widget' end
+    local button = U.field(w, 'Button_Tab')
+    if not U.valid(button) then button = U.field(w, 'ButtonMain') end
+    -- Do NOT broadcast disp_Click with no arguments: its bound handler expects
+    -- (ID:int, Wildcard:FName) and a no-arg broadcast crashed UE4SS on
+    -- 2027-01-01. Use the template's own functions/delegates instead.
+    local fn = U.field(w, 'F_ClickButton')
+    if fn ~= nil and not tostring(fn):match('^TrivialObject:') then
+        local ok = pcall(fn, w, button or w)
+        if ok then return true, 'F_ClickButton(button)' end
+        ok = pcall(fn, w)
+        if ok then return true, 'F_ClickButton' end
+    end
+    local releaseFn = U.field(w, 'F_ReleaseButton')
+    if releaseFn ~= nil and not tostring(releaseFn):match('^TrivialObject:') then
+        local ok = pcall(releaseFn, w)
+        if ok then return true, 'F_ReleaseButton' end
+    end
+    if U.valid(button) then
+        local ok = pcall(function() button.OnReleased:Broadcast() end)
+        if ok then return true, 'OnReleased.Broadcast' end
+        local ok2 = pcall(function() button.OnClicked:Broadcast() end)
+        if ok2 then return true, 'OnClicked.Broadcast' end
+    end
+    return false, 'no click handler'
+end
+
+local function findTemplateWidget(substr)
+    local needle = tostring(substr or ''):lower()
+    for _, w in ipairs(FindAllOf('UI_Template_LargeButton_C') or {}) do
+        if U.valid(w) then
+            local full = U.text(w:GetFullName())
+            if not full:find('Default__', 1, true) and full:lower():find(needle, 1, true) then return w end
+        end
+    end
+    return nil
+end
+
+local function clickContainerField(containerClass, fieldName)
+    local container = firstLiveWidget(containerClass)
+    if not container then return false, 'container missing' end
+    local child = U.field(container, fieldName)
+    if not U.valid(child) then
+        child = findTemplateWidget(fieldName)
+    end
+    if not U.valid(child) then return false, 'child missing' end
+    local ok, how = clickWidget(child)
+    return ok, how, U.text(child:GetFullName())
+end
+
+local function stopFastTask(state, label, reason)
+    if state.handle ~= nil then
+        pcall(CancelDelayedAction, state.handle)
+        state.handle = nil
+    end
+    state.active = false
+    state.phase = 'idle'
+    if state.started and state.started > 0 then
+        S.log(string.format('DevTest %s: %s (%.2fs)', label, reason, os.clock() - state.started))
+    end
+end
+
+local function fastBootStep()
+    local info = devPawnInfo()
+    if info.inLobby or info.inMission then stopFastTask(fastBoot, 'fastboot', 'done'); return end
+    local now = os.clock()
+    if now >= fastBoot.deadline then stopFastTask(fastBoot, 'fastboot', 'timeout'); return end
+    if now - fastBoot.lastAt < 0.8 then return end
+    local welcome = firstVisibleWidget('UI_Menu_Container_WelcomeScreen_C')
+    if welcome then
+        local ok, how = clickWidget(U.field(welcome, 'UI_Template_Accept'))
+        fastBoot.lastAt = now
+        if ok then
+            fastBoot.clicks = fastBoot.clicks + 1
+            S.log('DevTest fastboot: clicked welcome accept via ' .. tostring(how))
+        else
+            S.log('DevTest fastboot: welcome click failed: ' .. tostring(how))
+        end
+        return
+    end
+    local title = firstVisibleWidget('UI_Menu_Container_TitleScreen_C')
+    if title then
+        local btn = U.field(title, 'UI_Template_CreateSession')
+        if not U.valid(btn) then btn = findTemplateWidget('UI_Template_CreateSession') end
+        local ok, how = clickWidget(btn)
+        fastBoot.lastAt = now
+        if ok then
+            fastBoot.clicks = fastBoot.clicks + 1
+            S.log('DevTest fastboot: clicked Create Session via ' .. tostring(how))
+        else
+            S.log('DevTest fastboot: Create Session click failed: ' .. tostring(how))
+        end
+        return
+    end
+    local createSession = firstVisibleWidget('UI_Menu_Container_CreateSession_C')
+    if createSession then
+        -- Offline/LAN hosts a local session and skips public matchmaking.
+        local btn = U.field(createSession, 'UI_Template_LAN')
+            or U.field(createSession, 'UI_Template_WorldwidePrivate')
+        local ok, how = clickWidget(btn)
+        fastBoot.lastAt = now
+        if ok then
+            fastBoot.clicks = fastBoot.clicks + 1
+            S.log('DevTest fastboot: clicked Offline/LAN via ' .. tostring(how))
+        else
+            S.log('DevTest fastboot: Offline/LAN click failed: ' .. tostring(how))
+        end
+        return
+    end
+end
+
+local function startFastBoot(timeout)
+    if fastBoot.active then S.log('DevTest fastboot: already active'); return end
+    fastBoot.active = true
+    fastBoot.started = os.clock()
+    fastBoot.deadline = fastBoot.started + (tonumber(timeout) or 25)
+    fastBoot.lastAt = 0
+    fastBoot.clicks = 0
+    S.log('DevTest fastboot: start')
+    fastBoot.handle = LoopInGameThreadWithDelay(120, function()
+        if not fastBoot.active then return end
+        local ok, err = pcall(fastBootStep)
+        if not ok then
+            S.log('DevTest fastboot: step error: ' .. tostring(err))
+            stopFastTask(fastBoot, 'fastboot', 'error')
+        end
+    end)
+end
+
+local function fastSaloonStep()
+    local info = devPawnInfo()
+    if info.inLobby then stopFastTask(fastSaloon, 'fastsaloon', 'done'); return end
+    local now = os.clock()
+    if now >= fastSaloon.deadline then stopFastTask(fastSaloon, 'fastsaloon', 'timeout'); return end
+    if now - fastSaloon.lastAt < 0.5 then return end
+    fastSaloon.lastAt = now
+    if not info.inMission then
+        -- On the title screen there is nothing to return from; bootstrap instead.
+        stopFastTask(fastSaloon, 'fastsaloon', 'not in mission; use fastboot')
+        return
+    end
+    local cm = S.CheatMenu
+    if cm ~= nil and type(cm.returnToLobby) == 'function' then
+        local ok, err = pcall(cm.returnToLobby)
+        S.log('DevTest fastsaloon: returnToLobby ok=' .. tostring(ok) .. ' msg=' .. tostring(err or ''))
+    else
+        S.log('DevTest fastsaloon: CheatMenu.returnToLobby unavailable')
+        stopFastTask(fastSaloon, 'fastsaloon', 'unavailable')
+    end
+end
+
+local function startFastSaloon(timeout)
+    if fastSaloon.active then S.log('DevTest fastsaloon: already active'); return end
+    fastSaloon.active = true
+    fastSaloon.started = os.clock()
+    fastSaloon.deadline = fastSaloon.started + (tonumber(timeout) or 30)
+    fastSaloon.lastAt = 0
+    S.log('DevTest fastsaloon: start')
+    fastSaloon.handle = LoopInGameThreadWithDelay(200, function()
+        if not fastSaloon.active then return end
+        local ok, err = pcall(fastSaloonStep)
+        if not ok then
+            S.log('DevTest fastsaloon: step error: ' .. tostring(err))
+            stopFastTask(fastSaloon, 'fastsaloon', 'error')
+        end
+    end)
+end
+
+local CONTRACT_FIELDS = {
+    'Contract_Woodlands_A', 'Contract_Woodlands_B',
+    'Contract_Canyon_A', 'Contract_Canyon_B',
+    'Contract_FarWest_A', 'Contract_FarWest_B',
+    'Contract_Desert_A', 'Contract_Desert_B',
+    'Contract_Area41_A', 'Contract_Area41_B',
+    'Contract_Redwood_A', 'Contract_Redwood_B',
+    'Contract_JungleA', 'Contract_JungleB',
+    'Contract_Hellfire_A', 'Contract_Hellfire_B',
+    'Contract_FarFarNorth_A', 'Contract_FarFarNorth_B',
+}
+
+local function fastMissionStep()
+    local info = devPawnInfo()
+    if info.inMission then stopFastTask(fastMission, 'fastmission', 'done'); return end
+    local now = os.clock()
+    if now >= fastMission.deadline then
+        stopFastTask(fastMission, 'fastmission', 'timeout phase=' .. tostring(fastMission.phase))
+        return
+    end
+    local phase = fastMission.phase
+    if phase == 'boot' then
+        if info.inLobby then
+            fastMission.phase = 'prepare'
+            fastMission.lastAt = 0
+            S.log('DevTest fastmission: lobby ready, preparing map')
+            return
+        end
+        if not fastBoot.active then startFastBoot(math.max(8, math.min(30, fastMission.deadline - now))) end
+        return
+    end
+    if phase == 'prepare' then
+        if not info.inLobby then fastMission.phase = 'boot'; return end
+        if now - fastMission.lastAt < 0.35 then return end
+        fastMission.lastAt = now
+        local pawn = info.pawn
+        local fn = U.valid(pawn) and U.field(pawn, 'F_StartMissionPreparation') or nil
+        if fn ~= nil and not tostring(fn):match('^TrivialObject:') then
+            local ok, err = pcall(fn, pawn)
+            S.log('DevTest fastmission: F_StartMissionPreparation ok=' .. tostring(ok) .. ' err=' .. tostring(err or ''))
+        else
+            S.log('DevTest fastmission: F_StartMissionPreparation unavailable')
+        end
+        fastMission.phase = 'map'
+        fastMission.attempted = 0
+        return
+    end
+    if phase == 'map' then
+        local screen = firstVisibleWidget('UI_StartMission_C')
+        if not screen then
+            if now - fastMission.lastAt > 4.0 and info.inLobby then
+                fastMission.phase = 'prepare'
+                fastMission.lastAt = 0
+            end
+            return
+        end
+        if fastMission.selectedField == nil then
+            if now - fastMission.lastAt < 0.4 then return end
+            fastMission.lastAt = now
+            local fields = fastMission.fields or CONTRACT_FIELDS
+            local chosen, chosenWidget, chosenVisible = nil, nil, nil
+            -- Prefer a visible contract matching the requested filter, then
+            -- fall back to any visible contract (contracts are randomized per map).
+            for pass = 1, 2 do
+                for _, field in ipairs(fields) do
+                    local target = U.field(screen, field)
+                    if U.valid(target) and widgetIsVisible(target) then
+                        chosen, chosenWidget, chosenVisible = field, target, true
+                        break
+                    end
+                end
+                if chosen then break end
+                fields = CONTRACT_FIELDS
+            end
+            if not chosen then
+                S.log('DevTest fastmission: no visible contract widget on map yet')
+                return
+            end
+            local ok, how = clickWidget(chosenWidget)
+            S.log('DevTest fastmission: select ' .. tostring(chosen) .. ' ok=' .. tostring(ok)
+                .. ' how=' .. tostring(how))
+            if ok then
+                fastMission.selectedField = chosen
+                fastMission.selectedAt = now
+                fastMission.lastAt = now
+            end
+            return
+        end
+        -- Give the Wanted panel one animation beat, then press Start Mission.
+        if now - fastMission.lastAt < 0.55 then return end
+        local startFn = U.field(screen, 'F_ClickStartButton')
+        if startFn ~= nil then
+            local ok, err = pcall(startFn, screen)
+            S.log('DevTest fastmission: selected ' .. tostring(fastMission.selectedField)
+                .. ', F_ClickStartButton ok=' .. tostring(ok) .. ' err=' .. tostring(err or ''))
+        end
+        fastMission.phase = 'loading'
+        fastMission.lastAt = now
+        return
+    end
+    if phase == 'loading' then
+        -- If the map is still open with a confirmed selection, retry the start
+        -- button once every 4 s; otherwise wait for the level stream.
+        if info.inLobby and now - fastMission.lastAt > 5.0 then
+            local screen = firstVisibleWidget('UI_StartMission_C')
+            if screen and fastMission.selectedField ~= nil then
+                local startFn = U.field(screen, 'F_ClickStartButton')
+                if startFn ~= nil then
+                    pcall(startFn, screen)
+                    S.log('DevTest fastmission: retried F_ClickStartButton')
+                end
+                fastMission.lastAt = now
+            end
+        end
+        return
+    end
+end
+
+local function startFastMission(timeout, filter)
+    if fastMission.active then S.log('DevTest fastmission: already active'); return end
+    if S.visible then pcall(S.closeMenu) end
+    fastMission.active = true
+    fastMission.started = os.clock()
+    fastMission.deadline = fastMission.started + (tonumber(timeout) or 120)
+    fastMission.phase = 'boot'
+    fastMission.lastAt = 0
+    fastMission.attempted = 0
+    fastMission.selectedField = nil
+    fastMission.selectedAt = 0
+    fastMission.selected = nil
+    local wanted = tostring(filter or ''):lower()
+    local fields = {}
+    for _, field in ipairs(CONTRACT_FIELDS) do
+        local lower = field:lower()
+        if wanted == '' or wanted == 'any' or lower:find(wanted, 1, true) then fields[#fields + 1] = field end
+    end
+    if #fields == 0 then fields = CONTRACT_FIELDS end
+    fastMission.fields = fields
+    S.log('DevTest fastmission: start filter=' .. (wanted ~= '' and wanted or 'any')
+        .. ' candidates=' .. #fields)
+    fastMission.handle = LoopInGameThreadWithDelay(150, function()
+        if not fastMission.active then return end
+        local ok, err = pcall(fastMissionStep)
+        if not ok then
+            S.log('DevTest fastmission: step error: ' .. tostring(err))
+            stopFastTask(fastMission, 'fastmission', 'error')
+        end
+    end)
+end
+
+local function uiWidgetsCommand(arg)
+    local className, filter = tostring(arg or ''):match('^([^:]+):?(.*)$')
+    if not className or className == '' then
+        S.log('DIAG uiwidgets usage: uiwidgets:<WidgetClass>[:textFilter]')
+        return
+    end
+    local list = liveWidgetList(className)
+    S.log('DIAG uiwidgets class=' .. className .. ' live=' .. #list)
+    local shown = 0
+    for _, w in ipairs(list) do
+        if shown < 12 then
+            shown = shown + 1
+            S.log('DIAG uiwidgets[' .. shown .. '] ' .. U.text(w:GetFullName()))
+            local tree = U.field(w, 'WidgetTree')
+            local all = tree and U.field(tree, 'AllWidgets')
+            if all ~= nil then
+                local idx = 0
+                pcall(function()
+                    U.each(all, function(child)
+                        if U.valid(child) and idx < 140 then
+                            local text = widgetLabel(child)
+                            if filter == '' or text:lower():find(filter:lower(), 1, true) ~= nil
+                                or U.text(child:GetFullName()):lower():find(filter:lower(), 1, true) ~= nil then
+                                idx = idx + 1
+                                local okV, vis = pcall(function() return child:IsVisible() end)
+                                S.log('DIAG uiwidgets  child ' .. idx .. ' ' .. U.text(child:GetClass():GetFullName())
+                                    .. ' text="' .. text .. '" visible=' .. tostring(okV and vis or '?')
+                                    .. ' ' .. U.text(child:GetFullName()))
+                            end
+                        end
+                    end)
+                end)
+            end
+            local props = classMembers(w, 'property', filter ~= '' and filter or 'Template,Button,Start,Mission,Contract,Create,Accept,Session')
+            if #props > 0 then
+                local parts = {}
+                for _, prop in ipairs(props) do
+                    local val = probeValueText(w, prop.name)
+                    if val ~= nil then parts[#parts + 1] = prop.name .. '=' .. val end
+                end
+                if #parts > 0 then
+                    S.log('DIAG uiwidgets  props: ' .. table.concat(parts, ' | '))
+                end
+            end
+        end
+    end
+end
+
+local function uiClickCommand(arg)
+    local className, fieldName = tostring(arg or ''):match('^([^:]+):?(.*)$')
+    if not className or className == '' then
+        S.log('DIAG uiclick usage: uiclick:<WidgetClass>:<fieldOrTemplateName>')
+        return
+    end
+    local ok, how, full = clickContainerField(className, fieldName)
+    S.log('DIAG uiclick ' .. className .. ' -> ' .. tostring(fieldName)
+        .. ' ok=' .. tostring(ok) .. ' how=' .. tostring(how) .. ' target=' .. tostring(full))
+end
+
+-- uiinvoke:<containerClass>:<fieldName>:<method>[:<argMode>]
+-- Calls container:method([child or container field]) on the first visible live
+-- widget. argMode: none | child | child.button | field:<name>. Used by dev
+-- automation for UI screens whose handlers are custom UMG events.
+local function uiInvokeCommand(arg)
+    local className, fieldName, methodName, argMode = tostring(arg or ''):match('^([^:]+):([^:]*):([%w_]+):?(.*)$')
+    if not className or methodName == '' then
+        S.log('DIAG uiinvoke usage: uiinvoke:<class>:<field>:<method>[:child|child.button|field:<name>]')
+        return
+    end
+    local container = firstVisibleWidget(className) or firstLiveWidget(className)
+    if not U.valid(container) then
+        S.log('DIAG uiinvoke ' .. className .. ': no live widget')
+        return
+    end
+    local child = fieldName ~= '' and U.field(container, fieldName) or nil
+    local args = {}
+    if argMode == 'child' then
+        args[1] = child
+    elseif argMode == 'child.button' then
+        local c = child
+        if U.valid(c) then
+            local b = U.field(c, 'Button_Contract') or U.field(c, 'Button_Tab') or U.field(c, 'ButtonMain')
+            if U.valid(b) then args[1] = b else args[1] = c end
+        end
+    elseif argMode:match('^field:(.+)$') then
+        args[1] = U.field(container, argMode:match('^field:(.+)$'))
+    end
+    local fn = U.field(container, methodName)
+    if fn == nil or tostring(fn):match('^TrivialObject:') then
+        S.log('DIAG uiinvoke ' .. className .. '.' .. methodName .. ': not callable')
+        return
+    end
+    local results = { pcall(fn, container, args[1]) }
+    S.log('DIAG uiinvoke ' .. className .. ':' .. fieldName .. '.' .. methodName
+        .. ' argMode=' .. tostring(argMode) .. ' ok=' .. tostring(results[1])
+        .. ' result=' .. tostring(results[2]) .. ' target=' .. U.text(container:GetFullName()))
+end
+
+return {
+    parseCommand = devParseCommand,
+    writeResult = devWriteResult,
+    writeStatus = devWriteStatus,
+    startFastBoot = startFastBoot,
+    startFastSaloon = startFastSaloon,
+    startFastMission = startFastMission,
+    uiWidgetsCommand = uiWidgetsCommand,
+    uiClickCommand = uiClickCommand,
+    uiInvokeCommand = uiInvokeCommand,
+    fastBoot = fastBoot,
+    fastMission = fastMission,
+    fastSaloon = fastSaloon,
+}
+end)()
+
 local function matchesKeywords(name, keywords)
     if not keywords or keywords == '' then return true end
     local lower = name:lower()
@@ -2813,9 +3402,12 @@ local function spawnPropCommand(arg, mode)
     if U.valid(result) then
         S.__v03Spawned = S.__v03Spawned or {}
         S.__v03Spawned[#S.__v03Spawned + 1] = result
+        local okM, moved = pcall(function()
+            return result:K2_SetActorLocation(target, false, {}, true)
+        end)
         local okL, loc = pcall(function() return result:K2_GetActorLocation() end)
         S.log('DIAG spawnprop spawned=' .. U.text(result:GetFullName())
-            .. ' loc=' .. describeValue(loc))
+            .. ' loc=' .. describeValue(loc) .. ' moved=' .. tostring(okM and moved))
     end
 end
 
@@ -4327,9 +4919,654 @@ local function playersProbeCommand()
     playersCommand()
 end
 
+local function jetpackProbeCommand()
+    local state = S.Noclip and type(S.Noclip.state) == 'function' and S.Noclip.state() or {}
+    local controller = state.controller
+    local pawn = controller and U.field(controller, 'Pawn') or nil
+    S.log('DIAG jpprobe pawn=' .. playersName(pawn) .. ' controller=' .. playersName(controller))
+    if not U.valid(pawn) then return end
+    if not S.__jetpackProbeInstalled then
+        S.__jetpackProbeInstalled = true
+        local ok, pre, post = pcall(RegisterHook, '/Script/Engine.Character:LaunchCharacter',
+            function(selfArg, LaunchVelocity, xy, z)
+                local selfObj = nil
+                pcall(function() selfObj = selfArg:get() end)
+                local vel = nil
+                pcall(function() vel = LaunchVelocity:get() end)
+                if vel == nil then vel = LaunchVelocity end
+                local x, y, zz = nil, nil, nil
+                pcall(function() x, y, zz = vel.X, vel.Y, vel.Z end)
+                local xyv, zv = xy, z
+                pcall(function() xyv = xy:get() end)
+                pcall(function() zv = z:get() end)
+                S.log('DIAG jpprobe HOOK fired self=' .. playersName(selfObj)
+                    .. ' veltype=' .. type(vel) .. ' vel=' .. tostring(x) .. ',' .. tostring(y) .. ',' .. tostring(zz)
+                    .. ' xy=' .. tostring(xyv) .. ' z=' .. tostring(zv))
+                local afterVel, afterArg = nil, nil
+                pcall(function() vel.X = (tonumber(x) or 0) + 12345.0; afterVel = vel.X end)
+                pcall(function() LaunchVelocity.X = (tonumber(x) or 0) + 54321.0; afterArg = LaunchVelocity.X end)
+                S.log('DIAG jpprobe afterSet velX=' .. tostring(afterVel) .. ' argX=' .. tostring(afterArg))
+            end)
+        S.log('DIAG jpprobe register ok=' .. tostring(ok) .. ' pre=' .. tostring(pre) .. ' post=' .. tostring(post))
+    end
+    local okCall, errCall = pcall(function() return pawn:LaunchCharacter({ X = 1000.0, Y = 0.0, Z = 100.0 }, true, true) end)
+    S.log('DIAG jpprobe call ok=' .. tostring(okCall) .. ' err=' .. tostring(errCall))
+    local cm = U.field(pawn, 'CharacterMovement')
+    local before = cm and U.field(cm, 'Velocity') or nil
+    local locBefore = pawn:K2_GetActorLocation()
+    S.log('DIAG jpprobe before=' .. tostring(before and before.X) .. ',' .. tostring(before and before.Y) .. ',' .. tostring(before and before.Z)
+        .. ' loc=' .. tostring(locBefore and locBefore.X) .. ',' .. tostring(locBefore and locBefore.Y) .. ',' .. tostring(locBefore and locBefore.Z))
+    ExecuteWithDelay(120, function()
+        ExecuteInGameThread(function()
+            local v = cm and U.field(cm, 'Velocity') or nil
+            local loc = pawn:K2_GetActorLocation()
+            S.log('DIAG jpprobe after=' .. tostring(v and v.X) .. ',' .. tostring(v and v.Y) .. ',' .. tostring(v and v.Z)
+                .. ' loc=' .. tostring(loc and loc.X) .. ',' .. tostring(loc and loc.Y) .. ',' .. tostring(loc and loc.Z))
+        end)
+    end)
+    ExecuteWithDelay(600, function()
+        ExecuteInGameThread(function()
+            local v = cm and U.field(cm, 'Velocity') or nil
+            local loc = pawn:K2_GetActorLocation()
+            S.log('DIAG jpprobe later=' .. tostring(v and v.X) .. ',' .. tostring(v and v.Y) .. ',' .. tostring(v and v.Z)
+                .. ' loc=' .. tostring(loc and loc.X) .. ',' .. tostring(loc and loc.Y) .. ',' .. tostring(loc and loc.Z))
+        end)
+    end)
+end
+
+local function importedModStateCommand()
+    for _, name in ipairs({ 'NoFriendlyFire', 'ExplodingHat', 'Jetpack' }) do
+        local mod = S[name]
+        if mod and type(mod.state) == 'function' then
+            local ok, st = pcall(mod.state)
+            if ok and type(st) == 'table' then
+                local parts = {}
+                for k, v in pairs(st) do parts[#parts + 1] = tostring(k) .. '=' .. tostring(v) end
+                table.sort(parts)
+                S.log('DIAG modstate ' .. name .. ' {' .. table.concat(parts, ', ') .. '}')
+            else
+                S.log('DIAG modstate ' .. name .. ' error=' .. tostring(st))
+            end
+        else
+            S.log('DIAG modstate ' .. name .. ' missing')
+        end
+    end
+    if S.Aimbot and type(S.Aimbot.state) == 'function' then
+        local st = S.Aimbot.state()
+        local t = st.toggles or {}
+        S.log('DIAG modstate Aimbot magicBullet=' .. tostring(t.magicBullet)
+            .. ' fov=' .. tostring(st.fov) .. ' target=' .. tostring(st.targetName))
+    end
+end
+
+local function explodingHatTestCommand(mode)
+    if S.ExplodingHat == nil then S.log('DIAG hattest ExplodingHat missing'); return end
+    if mode and mode ~= '' then
+        local ok, message = S.ExplodingHat.setMode(mode)
+        S.log('DIAG hattest setMode=' .. tostring(mode) .. ' ok=' .. tostring(ok) .. ' message=' .. tostring(message))
+    end
+    local ok, message = S.ExplodingHat.testBlast()
+    S.log('DIAG hattest ok=' .. tostring(ok) .. ' message=' .. tostring(message))
+end
+
+local function jetpackTestCommand()
+    if S.Jetpack == nil then S.log('DIAG jetpacktest Jetpack missing'); return end
+    S.log('DIAG jetpacktest start enabled=' .. tostring(S.Jetpack.state().on))
+    if not S.Jetpack.state().on then
+        local ok, message = S.Jetpack.setEnabled(true)
+        S.log('DIAG jetpacktest enable ok=' .. tostring(ok) .. ' message=' .. tostring(message))
+    end
+    S.Jetpack._debugForceJetpack(true)
+    ExecuteWithDelay(180, function()
+        ExecuteInGameThread(function()
+            local controller = S.Noclip and S.Noclip.state() and S.Noclip.state().controller or nil
+            local pawn = controller and U.field(controller, 'Pawn') or nil
+            if not U.valid(pawn) then S.log('DIAG jetpacktest no pawn'); return end
+            local cm = U.field(pawn, 'CharacterMovement')
+            local before = cm and U.field(cm, 'Velocity') or nil
+            local loc = pawn:K2_GetActorLocation()
+            S.log('DIAG jetpacktest before vel=' .. tostring(before and before.X) .. ',' .. tostring(before and before.Y) .. ',' .. tostring(before and before.Z)
+                .. ' loc=' .. tostring(loc and loc.X) .. ',' .. tostring(loc and loc.Y) .. ',' .. tostring(loc and loc.Z))
+            local okCall, errCall = pcall(function()
+                pawn:LaunchCharacter({ X = 200.0, Y = 0.0, Z = 100.0 }, true, true)
+            end)
+            S.log('DIAG jetpacktest call ok=' .. tostring(okCall) .. ' err=' .. tostring(errCall))
+            ExecuteWithDelay(120, function()
+                ExecuteInGameThread(function()
+                    local v = cm and U.field(cm, 'Velocity') or nil
+                    local loc2 = pawn:K2_GetActorLocation()
+                    S.log('DIAG jetpacktest after120 vel=' .. tostring(v and v.X) .. ',' .. tostring(v and v.Y) .. ',' .. tostring(v and v.Z)
+                        .. ' loc=' .. tostring(loc2 and loc2.X) .. ',' .. tostring(loc2 and loc2.Y) .. ',' .. tostring(loc2 and loc2.Z))
+                    S.Jetpack._debugForceJetpack(false)
+                    S.log('DIAG jetpacktest done state=' .. tostring(S.Jetpack.state().applied))
+                end)
+            end)
+        end)
+    end)
+end
+
+local function testViewPoint()
+    local state = S.Noclip and type(S.Noclip.state) == 'function' and S.Noclip.state() or {}
+    local controller = state.controller
+    local pawn = controller and U.field(controller, 'Pawn') or nil
+    local loc, rot = nil, nil
+    if U.valid(controller) then
+        local pcm = U.field(controller, 'PlayerCameraManager')
+        if U.valid(pcm) then
+            local okL, l = pcall(function() return pcm:GetCameraLocation() end)
+            local okR, r = pcall(function() return pcm:GetCameraRotation() end)
+            if okL then loc = l end
+            if okR then rot = r end
+        end
+        if not rot then
+            local okR, r = pcall(function() return controller:GetControlRotation() end)
+            if okR then rot = r end
+        end
+    end
+    if not loc and U.valid(pawn) then loc = pawn:K2_GetActorLocation() end
+    if not rot then rot = { Pitch = 0, Yaw = 0, Roll = 0 } end
+    local pitch = math.rad(tonumber(rot.Pitch) or 0)
+    local yaw = math.rad(tonumber(rot.Yaw) or 0)
+    local cp = math.cos(pitch)
+    return loc, rot, { X = cp * math.cos(yaw), Y = cp * math.sin(yaw), Z = math.sin(pitch) }, pawn
+end
+
+local function spawnActorAt(classPath, loc, ctx, owner)
+    local cls = StaticFindObject(classPath)
+    if not U.valid(cls) then return nil, 'class not found: ' .. tostring(classPath) end
+    local gs = StaticFindObject('/Script/Engine.Default__GameplayStatics')
+    if not U.valid(gs) then return nil, 'GameplayStatics missing' end
+    local xf = {
+        Rotation = { X = 0, Y = 0, Z = 0, W = 1 },
+        Translation = { X = loc.X, Y = loc.Y, Z = loc.Z },
+        Scale3D = { X = 1, Y = 1, Z = 1 },
+    }
+    local ok, actorOrErr = pcall(function()
+        local actor = gs:BeginDeferredActorSpawnFromClass(ctx, cls, xf, 1, owner, 1)
+        if not U.valid(actor) then error('BeginDeferredActorSpawnFromClass returned nothing') end
+        gs:FinishSpawningActor(actor, xf, 1)
+        return actor
+    end)
+    if not ok then return nil, actorOrErr end
+    return actorOrErr
+end
+
+local function spawnTargetCommand()
+    local loc, rot, fwd, pawn = testViewPoint()
+    if not loc or not fwd then S.log('DIAG spawntarget no view'); return end
+    local point = { X = loc.X + fwd.X * 400.0, Y = loc.Y + fwd.Y * 400.0, Z = loc.Z + fwd.Z * 400.0 }
+    local actor, err = spawnActorAt('/Game/Enemies/BP_Enemy_TrainingTarget.BP_Enemy_TrainingTarget_C', point, pawn, nil)
+    S.log('DIAG spawntarget ok=' .. tostring(actor ~= nil) .. ' loc=' .. string.format('%.0f,%.0f,%.0f', point.X, point.Y, point.Z)
+        .. ' err=' .. tostring(err) .. ' pawn=' .. playersName(pawn)
+        .. ' class=' .. (actor and U.text(actor:GetFullName()) or 'nil'))
+    if actor then
+        pcall(function() S._spawnedTarget = actor end)
+    end
+end
+
+local function spawnHatCommand(mode)
+    if S.ExplodingHat == nil then S.log('DIAG spawnhat ExplodingHat missing'); return end
+    local useMode = (mode and mode ~= '') and mode or 'small'
+    S.ExplodingHat.setMode(useMode)
+    local loc, rot, fwd, pawn = testViewPoint()
+    if not loc or not fwd then S.log('DIAG spawnhat no view'); return end
+    local point = { X = loc.X + fwd.X * 260.0, Y = loc.Y + fwd.Y * 260.0, Z = loc.Z + fwd.Z * 260.0 + 30.0 }
+    local actor, err = spawnActorAt('/Game/Meshes/PhysicObjects/BP_PhysicObject_Hat.BP_PhysicObject_Hat_C', point, pawn, pawn)
+    S.log('DIAG spawnhat ok=' .. tostring(actor ~= nil) .. ' mode=' .. tostring(useMode)
+        .. ' loc=' .. string.format('%.0f,%.0f,%.0f', point.X, point.Y, point.Z) .. ' err=' .. tostring(err))
+    if actor then
+        pcall(function()
+            local mesh = U.field(actor, 'StaticMesh')
+            local target = mesh and mesh or actor:GetRootComponent()
+            if target then
+                target:SetPhysicsLinearVelocity({ X = fwd.X * 400.0, Y = fwd.Y * 400.0, Z = 80.0 }, false, FName('None'))
+            end
+        end)
+    end
+end
+
+local function noFriendlyFireTestCommand()
+    local state = S.Noclip and type(S.Noclip.state) == 'function' and S.Noclip.state() or {}
+    local controller = state.controller
+    local pawn = controller and U.field(controller, 'Pawn') or nil
+    if not U.valid(pawn) then S.log('DIAG nfftest no pawn'); return end
+    local ps = U.field(pawn, 'PlayerState') or U.field(pawn, 'localPlayerState')
+    if not U.valid(ps) then ps = controller and U.field(controller, 'PlayerState') or nil end
+    local cdo = StaticFindObject('/Game/Player/BP_Player.Default__BP_Player_C')
+    local hpBefore = ps and U.field(ps, 'playerHeal') or nil
+    S.log('DIAG nfftest pawn=' .. playersName(pawn) .. ' state=' .. playersName(ps)
+        .. ' cdo=' .. playersName(cdo) .. ' hpBefore=' .. tostring(hpBefore)
+        .. ' nff=' .. tostring(S.NoFriendlyFire and S.NoFriendlyFire.state().on))
+    if not U.valid(cdo) then S.log('DIAG nfftest no attacker CDO'); return end
+    local ok, err = pcall(function()
+        pawn:F_ServerDamages(10.0, nil, cdo, 0, nil, { X = 0, Y = 0, Z = 0 })
+    end)
+    S.log('DIAG nfftest call ok=' .. tostring(ok) .. ' err=' .. tostring(err))
+    ExecuteWithDelay(200, function()
+        ExecuteInGameThread(function()
+            local hpAfter = ps and U.field(ps, 'playerHeal') or nil
+            S.log('DIAG nfftest hpAfter=' .. tostring(hpAfter) .. ' delta='
+                .. tostring(hpBefore and hpAfter and (hpAfter - hpBefore) or '?'))
+        end)
+    end)
+end
+
+local function loadAssetForProbe(spec)
+    spec = tostring(spec or ''):match('^%s*(.-)%s*$')
+    if spec == '' then return nil, 'empty asset name' end
+    local ok, obj = pcall(StaticFindObject, spec)
+    if ok and U.valid(obj) then return obj end
+    if type(LoadAsset) == 'function' then
+        local okLoad, loadErr = pcall(LoadAsset, spec)
+        if okLoad then
+            ok, obj = pcall(StaticFindObject, spec)
+            if ok and U.valid(obj) then return obj end
+        else
+            return nil, 'LoadAsset error: ' .. tostring(loadErr)
+        end
+    end
+    if not spec:find('[/%.]', 1) then
+        local found
+        pcall(function()
+            ForEachUObject(function(candidate)
+                if found then return end
+                local okName, name = pcall(function() return candidate:GetFullName() end)
+                if okName and type(name) == 'string' then
+                    local last = tostring(name:match('([^%.]+)$') or name):lower()
+                    if last == spec:lower() or name:lower():find(spec:lower(), 1, true) then
+                        found = candidate
+                    end
+                end
+            end)
+        end)
+        if U.valid(found) then return found end
+    end
+    return nil, 'object not found'
+end
+
+local function objProbeCommand(arg)
+    local spec, keywords = tostring(arg or ''):match('^([^:]+):?(.*)$')
+    if not spec or spec == '' then
+        S.log('DIAG objprobe usage: objprobe:<path|name>[:keywords]')
+        return
+    end
+    local obj, err = loadAssetForProbe(spec)
+    if not U.valid(obj) then
+        S.log('DIAG objprobe[' .. tostring(arg) .. '] not found: ' .. tostring(err or ''))
+        return
+    end
+    local classObject
+    pcall(function() classObject = obj:GetClass() end)
+    if not U.valid(classObject) then
+        S.log('DIAG objprobe[' .. spec .. '] class unavailable')
+        return
+    end
+    local className = U.text(classObject:GetFullName())
+    S.log('DIAG objprobe ' .. spec .. ' class=' .. className .. ' full=' .. U.text(obj:GetFullName()))
+    if className:find('DataTable', 1, true) then
+        for _, fnName in ipairs({ 'GetRowNames', 'GetRowNamesArray' }) do
+            local ok, result = pcall(function() return obj[fnName](obj) end)
+            if ok and result ~= nil then
+                local names = {}
+                pcall(function()
+                    U.each(result, function(value)
+                        if #names < 220 then names[#names + 1] = U.text(value) end
+                    end)
+                end)
+                if #names == 0 and type(result) == 'table' then
+                    for index, value in ipairs(result) do
+                        if index <= 220 then names[#names + 1] = U.text(value) end
+                    end
+                end
+                S.log('DIAG objprobe ' .. fnName .. ' count=' .. #names)
+                if #names > 0 then logChunks('DIAG row ', names, ' | ', 1100) end
+            else
+                S.log('DIAG objprobe ' .. fnName .. ' ok=' .. tostring(ok) .. ' err=' .. tostring(result))
+            end
+        end
+        local rowMap = U.field(obj, 'RowMap')
+        S.log('DIAG objprobe RowMap type=' .. type(rowMap) .. ' value=' .. describeValue(rowMap))
+        if U.usable(rowMap) then
+            local rowCount = 0
+            pcall(function()
+                rowMap:ForEach(function(key, value)
+                    rowCount = rowCount + 1
+                    if rowCount <= 200 then
+                        S.log('DIAG rowmap ' .. tostring(U.text(key)) .. ' -> ' .. describeValue(value))
+                    end
+                end)
+            end)
+            S.log('DIAG objprobe RowMap entries=' .. rowCount)
+        end
+    end
+    local props = classPropertyList(classObject, keywords ~= '' and keywords or nil)
+    local parts = {}
+    for _, prop in ipairs(props) do
+        local value = probeValueText(obj, prop.name)
+        if value ~= nil then
+            parts[#parts + 1] = prop.name .. (prop.typeName ~= '' and (':' .. prop.typeName) or '') .. '=' .. value
+        end
+    end
+    S.log('DIAG objprobe values (' .. #parts .. ')')
+    logChunks('DIAG objprobe val ', parts, ' | ', 1100)
+end
+
+local function dumpProbeObject(object, label, keywords)
+    if not U.valid(object) then
+        S.log('DIAG ' .. label .. ' invalid object')
+        return
+    end
+    local classObject
+    pcall(function() classObject = object:GetClass() end)
+    local className = U.valid(classObject) and U.text(classObject:GetFullName()) or '?'
+    S.log('DIAG ' .. label .. ' class=' .. className
+        .. ' target=' .. U.text(object:GetFullName()))
+    local isStruct = className:find('UserDefinedStruct', 1, true) ~= nil
+        or className:find('ScriptStruct', 1, true) ~= nil
+    local props
+    if isStruct then
+        props = collectProperties({ object }, keywords)
+        if #props == 0 and U.valid(classObject) then props = classPropertyList(classObject, keywords) end
+    elseif U.valid(classObject) then
+        props = classPropertyList(classObject, keywords)
+    else
+        props = {}
+    end
+    local parts = {}
+    for _, prop in ipairs(props) do
+        local value = probeValueText(object, prop.name)
+        if value ~= nil then
+            parts[#parts + 1] = prop.name .. (prop.typeName ~= '' and (':' .. prop.typeName) or '') .. '=' .. value
+        end
+    end
+    S.log('DIAG ' .. label .. ' values (' .. #parts .. ')')
+    logChunks('DIAG ' .. label .. ' val ', parts, ' | ', 1100)
+end
+
+local function objRowCommand(arg)
+    local spec, rowList = tostring(arg or ''):match('^([^:]+):(.+)$')
+    if not spec or not rowList then
+        S.log('DIAG objrow usage: objrow:<datatable-path>:<row1,row2,...>')
+        return
+    end
+    local obj, err = loadAssetForProbe(spec)
+    if not U.valid(obj) then
+        S.log('DIAG objrow[' .. tostring(arg) .. '] table not found: ' .. tostring(err or ''))
+        return
+    end
+    S.log('DIAG objrow table=' .. U.text(obj:GetFullName()))
+    for raw in rowList:gmatch('[^,]+') do
+        local rowName = raw:match('^%s*(.-)%s*$')
+        if rowName ~= '' then
+            local found, result = false, nil
+            local okRow, value = pcall(function() return obj:FindRow(rowName) end)
+            if okRow and value ~= nil then
+                found, result = true, value
+                S.log('DIAG objrow ' .. rowName .. ' via FindRow(string)')
+            else
+                S.log('DIAG objrow ' .. rowName .. ' FindRow ok=' .. tostring(okRow)
+                    .. ' err=' .. tostring(value))
+            end
+            if found then
+                local unwrapped = U.unwrap(result)
+                S.log('DIAG objrow ' .. rowName .. ' type=' .. type(unwrapped) .. ' valid=' .. tostring(U.valid(unwrapped)))
+                if type(unwrapped) == 'table' then
+                    local parts = {}
+                    for key, value in pairs(unwrapped) do
+                        if type(key) == 'string' and not tostring(key):find('^%d+$') then
+                            local kind = type(value)
+                            if kind == 'number' or kind == 'boolean' or kind == 'string' then
+                                parts[#parts + 1] = key .. '=' .. tostring(value)
+                            elseif U.valid(value) then
+                                parts[#parts + 1] = key .. '=OBJ:' .. U.text(value:GetFullName())
+                            end
+                        end
+                    end
+                    table.sort(parts)
+                    logChunks('DIAG objrow val ', parts, ' | ', 1100)
+                else
+                    dumpProbeObject(unwrapped, 'objrow ' .. rowName, nil)
+                end
+            end
+        end
+    end
+end
+
+local function objCallCommand(arg)
+    local objPath, methodName, argText = tostring(arg or ''):match('^([^:]+):([%w_]+):?(.*)$')
+    if not objPath or not methodName or methodName == '' then
+        S.log('DIAG objcall usage: objcall:<path>:<method>[:args]')
+        return
+    end
+    local obj, err = loadAssetForProbe(objPath)
+    if not U.valid(obj) then
+        S.log('DIAG objcall[' .. tostring(arg) .. '] object not found: ' .. tostring(err or ''))
+        return
+    end
+    local okRaw, fn = pcall(function() return obj[methodName] end)
+    if not okRaw or fn == nil or tostring(fn):match('^TrivialObject:') then
+        S.log('DIAG objcall ' .. objPath .. '.' .. methodName .. ' not callable type=' .. type(fn)
+            .. ' value=' .. tostring(fn))
+        return
+    end
+    local args = parseCallArgs(argText or '')
+    local unpackFn = table.unpack or unpack
+    local results = { pcall(fn, obj, unpackFn(args)) }
+    local ok = results[1]
+    S.log('DIAG objcall ' .. objPath .. '.' .. methodName .. ' ok=' .. tostring(ok)
+        .. ' result=' .. describeValue(results[2]))
+    if ok and U.valid(results[2]) then dumpProbeObject(results[2], 'objcall result', nil) end
+end
+
+local function uobjFindCommand(substr)
+    local needle = tostring(substr or ''):lower()
+    local items, total = {}, 0
+    pcall(function()
+        ForEachUObject(function(object)
+            total = total + 1
+            local ok, name = pcall(function() return object:GetFullName() end)
+            if ok and type(name) == 'string' and (needle == '' or name:lower():find(needle, 1, true)) then
+                if #items < 200 then items[#items + 1] = name end
+            end
+        end)
+    end)
+    table.sort(items)
+    S.log('DIAG uobjfind[' .. tostring(substr) .. '] matched=' .. #items .. ' total=' .. total)
+    logChunks('DIAG uobj ', items, ' | ', 1100)
+end
+
+local function newModsState()
+    local names = { 'Speedometer', 'AutoBhop', 'AimFov', 'AutoGrab', 'MoreEnemies', 'MorePlayers',
+        'DataTweaks', 'WeaponShop', 'DebugReport' }
+    for _, name in ipairs(names) do
+        local module = S[name]
+        if module == nil then
+            S.log('NEWSTATE ' .. name .. ' missing')
+        elseif type(module.state) ~= 'function' then
+            S.log('NEWSTATE ' .. name .. ' no state function')
+        else
+            local ok, st = pcall(module.state)
+            if not ok or type(st) ~= 'table' then
+                S.log('NEWSTATE ' .. name .. ' error=' .. tostring(st))
+            else
+                local parts = {}
+                for key, value in pairs(st) do
+                    local kind = type(value)
+                    if kind == 'boolean' or kind == 'number' or kind == 'string' then
+                        parts[#parts + 1] = tostring(key) .. '=' .. tostring(value)
+                    elseif kind == 'table' then
+                        local inner = {}
+                        for k2, v2 in pairs(value) do
+                            if type(v2) == 'boolean' or type(v2) == 'number' or type(v2) == 'string' then
+                                inner[#inner + 1] = tostring(k2) .. '=' .. tostring(v2)
+                            end
+                        end
+                        table.sort(inner)
+                        parts[#parts + 1] = tostring(key) .. '{' .. table.concat(inner, ',') .. '}'
+                    end
+                end
+                table.sort(parts)
+                S.log('NEWSTATE ' .. name .. ' ' .. table.concat(parts, ' '))
+            end
+        end
+    end
+end
+
+local function enemyProbeCommand(arg)
+    local sub, rest = tostring(arg or ''):match('^([%w_]+):?(.*)$')
+    sub = sub or 'list'
+    local function rawVal(v)
+        if v == nil then return 'nil' end
+        local kind = type(v)
+        if kind == 'number' or kind == 'boolean' or kind == 'string' then return kind .. ':' .. tostring(v) end
+        local okValid, isValid = pcall(function() return v:IsValid() end)
+        local okName, full = pcall(function() return v:GetFullName() end)
+        local okStr, str = pcall(function() return v:ToString() end)
+        return kind .. '{valid=' .. tostring(okValid and isValid)
+            .. ',name=' .. tostring(okName and full or 'ERR')
+            .. ',str=' .. tostring(okStr and str or 'ERR')
+            .. ',tostring=' .. tostring(tostring(v)) .. '}'
+    end
+    local function fieldRaw(obj, key)
+        local ok, v = pcall(function() return obj[key] end)
+        if not ok then return 'ERR:' .. tostring(v) end
+        return rawVal(U.unwrap(v))
+    end
+    local function arrayVals(arr)
+        if arr == nil then return 'nil' end
+        local vals = {}
+        pcall(function()
+            if U.field(arr, 'ForEach') then
+                arr:ForEach(function(index, value) vals[#vals + 1] = tostring(U.unwrap(value)) end)
+            elseif type(arr) == 'table' then
+                for _, value in ipairs(arr) do vals[#vals + 1] = tostring(U.unwrap(value)) end
+            end
+        end)
+        return '[' .. table.concat(vals, ',') .. ']'
+    end
+    local targetSpec = (sub == 'raw' or sub == 'clear' or sub == 'types') and rest ~= '' and rest or nil
+    if targetSpec then
+        local object, short, err = resolveTarget(targetSpec)
+        if not U.valid(object) then
+            S.log('DIAG enemyprobe target not found: ' .. tostring(targetSpec) .. ' ' .. tostring(err))
+            return
+        end
+        S.log('DIAG enemyprobe ' .. sub .. ' ' .. tostring(short) .. ' ' .. U.text(object:GetFullName()))
+        if sub == 'raw' then
+            for _, key in ipairs({ 'attackTarget', 'followTarget', 'localHitPlayer', 'detectRadius',
+                'detectRadiusCached', 'aiState', 'isAiStarted', 'isFrozen', 'CustomTimeDilation',
+                'attackTargetTypes', 'rotateToAttackTarget', 'isFocusingPriorityTarget' }) do
+                S.log('DIAG enemyprobe ' .. key .. '=' .. fieldRaw(object, key))
+            end
+        elseif sub == 'clear' then
+            S.log('DIAG enemyprobe before attackTarget=' .. fieldRaw(object, 'attackTarget'))
+            local ok1, err1 = pcall(function() object.attackTarget = nil end)
+            S.log('DIAG enemyprobe directNil ok=' .. tostring(ok1) .. ' err=' .. tostring(err1)
+                .. ' after=' .. fieldRaw(object, 'attackTarget'))
+            local ok2, err2 = pcall(function() object:F_SetAttackTarget(nil) end)
+            S.log('DIAG enemyprobe setterNil ok=' .. tostring(ok2) .. ' err=' .. tostring(err2)
+                .. ' after=' .. fieldRaw(object, 'attackTarget'))
+            v04Once(800, function()
+                if U.valid(object) then
+                    S.log('DIAG enemyprobe clear@800 attackTarget=' .. fieldRaw(object, 'attackTarget')
+                        .. ' radius=' .. tostring(U.field(object, 'detectRadius'))
+                        .. ' cached=' .. tostring(U.field(object, 'detectRadiusCached'))
+                        .. ' types=' .. arrayVals(U.field(object, 'attackTargetTypes')))
+                end
+            end)
+        elseif sub == 'types' then
+            local arr = U.field(object, 'attackTargetTypes')
+            S.log('DIAG enemyprobe types type=' .. type(arr) .. ' raw=' .. rawVal(arr)
+                .. ' vals=' .. arrayVals(arr))
+            local originals = {}
+            pcall(function()
+                if U.field(arr, 'ForEach') then
+                    arr:ForEach(function(_, v) originals[#originals + 1] = U.unwrap(v) end)
+                elseif type(arr) == 'table' then
+                    for _, v in ipairs(arr) do originals[#originals + 1] = U.unwrap(v) end
+                end
+            end)
+            local ok1, err1 = pcall(function() object.attackTargetTypes = {} end)
+            S.log('DIAG enemyprobe emptyAssign ok=' .. tostring(ok1) .. ' err=' .. tostring(err1)
+                .. ' vals=' .. arrayVals(U.field(object, 'attackTargetTypes')))
+            local ok2, err2 = pcall(function() object.attackTargetTypes = originals end)
+            S.log('DIAG enemyprobe restoreAssign ok=' .. tostring(ok2) .. ' err=' .. tostring(err2)
+                .. ' vals=' .. arrayVals(U.field(object, 'attackTargetTypes')))
+        end
+        return
+    end
+    local pawn = v03Pawn()
+    local pLoc
+    if U.valid(pawn) then
+        local ok, p = pcall(function() return pawn:K2_GetActorLocation() end)
+        if ok then pLoc = p end
+    end
+    local px, py, pz = v04Point(pLoc)
+    local seen, entries = {}, {}
+    for _, cls in ipairs({ 'BP_Enemy_C', 'BP_Enemy_TrainingTarget_C' }) do
+        for _, actor in ipairs(FindAllOf(cls) or {}) do
+            if U.valid(actor) then
+                local full = U.text(actor:GetFullName())
+                if not seen[full] and not full:find('Default__', 1, true) then
+                    seen[full] = true
+                    local dist = 999999
+                    local okL, loc = pcall(function() return actor:K2_GetActorLocation() end)
+                    if okL then
+                        local x, y, z = v04Point(loc)
+                        if x and px then
+                            local dx, dy, dz = x - px, y - py, z - pz
+                            dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+                        end
+                    end
+                    entries[#entries + 1] = { actor = actor, full = full, dist = dist }
+                end
+            end
+        end
+    end
+    table.sort(entries, function(a, b) return a.dist < b.dist end)
+    S.log('DIAG enemyprobe list count=' .. #entries
+        .. ' pawn=' .. (U.valid(pawn) and U.text(pawn:GetFullName()) or 'invalid'))
+    local limit = tonumber(rest) or 15
+    for i, e in ipairs(entries) do
+        if i > limit then break end
+        local a = e.actor
+        S.log(string.format('DIAG enemyprobe #%d %s dist=%.0f target=%s types=%s radius=%s cached=%s ai=%s started=%s frozen=%s ctd=%s focus=%s',
+            i, e.full, e.dist,
+            fieldRaw(a, 'attackTarget'),
+            arrayVals(U.field(a, 'attackTargetTypes')),
+            tostring(U.field(a, 'detectRadius')), tostring(U.field(a, 'detectRadiusCached')),
+            tostring(U.field(a, 'aiState')), tostring(U.field(a, 'isAiStarted')),
+            tostring(U.field(a, 'isFrozen')), tostring(U.field(a, 'CustomTimeDilation')),
+            tostring(U.field(a, 'isFocusingPriorityTarget'))))
+    end
+end
+
 local function runCommand(command)
     if command == nil or command == '' then return end
     S.log('DevTest command: ' .. command)
+    if command == 'fastboot' then DevBridge.startFastBoot(); return end
+    if command:match('^fastboot:(%d+)$') then DevBridge.startFastBoot(tonumber(command:match('^fastboot:(%d+)$'))); return end
+    if command == 'fastsaloon' then DevBridge.startFastSaloon(); return end
+    if command:match('^fastsaloon:(%d+)$') then DevBridge.startFastSaloon(tonumber(command:match('^fastsaloon:(%d+)$'))); return end
+    if command == 'fastmission' then DevBridge.startFastMission(); return end
+    if command:match('^fastmission:(.+)$') then
+        local arg = command:match('^fastmission:(.+)$')
+        local num = tonumber(arg)
+        if num then DevBridge.startFastMission(num) else DevBridge.startFastMission(nil, arg) end
+        return
+    end
+    if command:match('^uiwidgets:(.+)$') then DevBridge.uiWidgetsCommand(command:match('^uiwidgets:(.+)$')); return end
+    if command:match('^uiclick:(.+)$') then DevBridge.uiClickCommand(command:match('^uiclick:(.+)$')); return end
+    if command:match('^uiinvoke:(.+)$') then DevBridge.uiInvokeCommand(command:match('^uiinvoke:(.+)$')); return end
+    if command == 'jpprobe' then jetpackProbeCommand(); return end
+    if command == 'modstate' then importedModStateCommand(); return end
+    if command == 'hattest' then explodingHatTestCommand(nil); return end
+    if command:match('^hattest:(%w+)$') then explodingHatTestCommand(command:match('^hattest:(%w+)$')); return end
+    if command == 'jetpacktest' then jetpackTestCommand(); return end
+    if command == 'spawntarget' then spawnTargetCommand(); return end
+    if command == 'spawnhat' then spawnHatCommand(nil); return end
+    if command:match('^spawnhat:(%w+)$') then spawnHatCommand(command:match('^spawnhat:(%w+)$')); return end
+    if command == 'nfftest' then noFriendlyFireTestCommand(); return end
     if command == 'open' then S.openMenu()
     elseif command == 'close' then S.closeMenu()
     elseif command == 'diagnose' then S.diagnose()
@@ -4457,6 +5694,8 @@ local function runCommand(command)
         classInfoCommand(command:match('^classinfo:(.+)$'))
     elseif command:match('^instinfo:(.+)$') then
         instanceInfoCommand(command:match('^instinfo:(.+)$'))
+    elseif command:match('^enemyprobe:(.+)$') then
+        enemyProbeCommand(command:match('^enemyprobe:(.+)$'))
     elseif command:match('^actors:(.*)$') then
         actorsCommand(command:match('^actors:(.*)$'))
     elseif command:match('^cdoinfo:(.+)$') then
@@ -4869,6 +6108,76 @@ local function runCommand(command)
     elseif command:match('^playerteam:([%w]+)$') then
         local id = command:match('^playerteam:([%w]+)$')
         runAfterAction('playerteam ' .. tostring(id), 'playerTeam', id)
+    elseif command == 'newmods' then
+        newModsState()
+    elseif command == 'weaponshop' then
+        runAfterAction('weaponshop', 'weaponShopToggle')
+    elseif command == 'speedometer' then
+        runAfterAction('speedometer', 'speedometerToggle')
+    elseif command == 'spdunit' then
+        runAfterAction('spdunit', 'speedometerUnit')
+    elseif command == 'spdlayout' then
+        runAfterAction('spdlayout', 'speedometerLayout')
+    elseif command == 'autobhop' then
+        runAfterAction('autobhop', 'autoBhopToggle')
+    elseif command:match('^autobhopadj:([%-%d%.]+)$') then
+        runAfterAction('autobhopadj', 'autoBhopAdjust', { key = 'interval', delta = tonumber(command:match('^autobhopadj:([%-%d%.]+)$')) or 0 })
+    elseif command == 'aimfov' then
+        runAfterAction('aimfov', 'aimFovCycle')
+    elseif command == 'autograb' then
+        runAfterAction('autograb', 'autoGrabToggle')
+    elseif command:match('^autograbcat:(%w+)$') then
+        runAfterAction('autograbcat', 'autoGrabCategory', command:match('^autograbcat:(%w+)$'))
+    elseif command:match('^autograbradius:([%-%d]+)$') then
+        runAfterAction('autograbradius', 'autoGrabRadius', tonumber(command:match('^autograbradius:([%-%d]+)$')) or 0)
+    elseif command:match('^moreenemies:(%d+)$') then
+        runAfterAction('moreenemies', 'moreEnemiesPreset', tonumber(command:match('^moreenemies:(%d+)$')))
+    elseif command == 'moreplayers' then
+        runAfterAction('moreplayers', 'morePlayersCycle')
+    elseif command == 'freetitles' then
+        runAfterAction('freetitles', 'toggleFreeTitles')
+    elseif command == 'unrestrictedjokers' then
+        runAfterAction('unrestrictedjokers', 'toggleUnrestrictedJokers')
+    elseif command == 'debugreport' then
+        runAfterAction('debugreport', 'captureDebugReport')
+    elseif command == 'diag' or command == 'diagwrite' then
+        local d = S.Diagnostics
+        if d == nil then
+            S.log('DevTest diag: Diagnostics module unavailable')
+        else
+            if command == 'diagwrite' and type(d.writeNow) == 'function' then pcall(d.writeNow) end
+            local ok, st = pcall(d.state)
+            if ok and type(st) == 'table' then
+                local parts = {}
+                for key, value in pairs(st) do
+                    if type(value) == 'boolean' or type(value) == 'number' or type(value) == 'string' then
+                        parts[#parts + 1] = tostring(key) .. '=' .. tostring(value)
+                    end
+                end
+                table.sort(parts)
+                S.log('DIAGSTATE ' .. table.concat(parts, ' '))
+            else
+                S.log('DevTest diag state error=' .. tostring(st))
+            end
+            if type(d.path) == 'function' then
+                local p = d.path()
+                S.log('DevTest diag snapshot=' .. tostring(p))
+            end
+        end
+    elseif command == 'diagreset' then
+        local d = S.Diagnostics
+        if d ~= nil and type(d.reset) == 'function' then
+            local ok, msg = pcall(d.reset)
+            S.log('DevTest diagreset ok=' .. tostring(ok) .. ' msg=' .. tostring(msg))
+        end
+    elseif command:match('^objprobe:(.+)$') then
+        objProbeCommand(command:match('^objprobe:(.+)$'))
+    elseif command:match('^uobjfind:(.*)$') then
+        uobjFindCommand(command:match('^uobjfind:(.*)$'))
+    elseif command:match('^objrow:(.+)$') then
+        objRowCommand(command:match('^objrow:(.+)$'))
+    elseif command:match('^objcall:(.+)$') then
+        objCallCommand(command:match('^objcall:(.+)$'))
     elseif command == 'speed' then
         local current = S.Noclip.state()
         if current.freecam then
@@ -4884,6 +6193,7 @@ end
 S.log('DevTest active. command file=' .. commandPath)
 LoopInGameThreadWithDelay(500, function()
     if autoOpened or S.visible or S.startupError then return end
+    if DevBridge.fastBoot.active or DevBridge.fastMission.active or DevBridge.fastSaloon.active then return end
     local current = S.Noclip.state()
     local pawn = U.field(current.controller, 'Pawn')
     if U.valid(pawn) then
@@ -4895,7 +6205,23 @@ LoopInGameThreadWithDelay(500, function()
         end
     end
 end)
-LoopInGameThreadWithDelay(400, function()
-    local ok, err = pcall(function() runCommand(readCommand()) end)
+-- Fast dev command bridge: ~75 ms polling, optional @id|command framing with
+-- test-result.txt acknowledgements and a periodic test-status.txt snapshot.
+LoopInGameThreadWithDelay(75, function()
+    local raw = readCommand()
+    if not raw or raw == '' then return end
+    local command, id = DevBridge.parseCommand(raw)
+    if command == '' then return end
+    local t0 = os.clock()
+    local ok, err = pcall(function() runCommand(command) end)
+    local seconds = os.clock() - t0
     if not ok then S.log('DevTest command failed: ' .. tostring(err)) end
+    if id then
+        DevBridge.writeResult(id, command, ok, err, seconds)
+        S.log('DevTest result id=' .. tostring(id) .. ' ok=' .. tostring(ok)
+            .. (ok and '' or (' error=' .. tostring(err))))
+    end
+end)
+LoopInGameThreadWithDelay(500, function()
+    pcall(DevBridge.writeStatus)
 end)

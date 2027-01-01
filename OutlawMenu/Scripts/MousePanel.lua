@@ -28,7 +28,8 @@ local function world(o)
 end
 local function field(o,key)
     local ok,value=pcall(function() return o and o[key] end)
-    return ok and value or nil
+    if ok then return value end
+    return nil
 end
 local function menuFor(controller)
     local menu=field(field(controller,'Pawn'),'refBpMenu')
@@ -56,6 +57,17 @@ end
 local function cleanup(self,fn)
     local ok,err=pcall(fn)
     if not ok then self.cleanupError=tostring(err) end
+end
+local function readLookIgnored(controller)
+    if not valid(controller) then return nil end
+    local ok,value=pcall(function() return controller:IsLookInputIgnored() end)
+    if ok then return value==true end
+    return nil
+end
+local function logMsg(self,msg)
+    if type(self.options.onLog)=='function' then
+        pcall(self.options.onLog,'[MousePanel] '..tostring(msg))
+    end
 end
 local function color(r,g,b,a) return {R=r,G=g,B=b,A=a or 1} end
 local function install()
@@ -182,6 +194,9 @@ function Panel:show(focus)
         if controller.bShowMouseCursor~=true then
             controller.bShowMouseCursor=true
             self.options.library:SetInputMode_GameAndUIEx(controller,focus or self.options.host,0,false,false)
+            logMsg(self,'show reacquire cursor controller='..tostring(identity(controller))
+                ..' cursor='..tostring(field(controller,'bShowMouseCursor'))
+                ..' lookIgnored='..tostring(readLookIgnored(controller)))
         end
         return
     end
@@ -207,6 +222,13 @@ function Panel:show(focus)
     -- Cursor visibility does not establish the current Slate input mode.
     -- Route input to the panel on open, including an already-visible cursor.
     self.options.library:SetInputMode_GameAndUIEx(controller,focus,0,false,false)
+    logMsg(self,'show open controller='..tostring(identity(controller))
+        ..' menu='..tostring(identity(self.menu))
+        ..' priorCursor='..tostring(self.priorCursor)
+        ..' priorUi='..tostring(self.priorUiMode)
+        ..' cursor='..tostring(field(controller,'bShowMouseCursor'))
+        ..' menuUi='..tostring(field(self.menu,'isUiMode'))
+        ..' lookIgnored='..tostring(readLookIgnored(controller)))
     for _,entry in pairs(self.buttons) do entry.host:SetVisibility(entry.visible and 4 or 2) end
 end
 function Panel:hide(abandon)
@@ -225,9 +247,18 @@ function Panel:hide(abandon)
                 if self.ownsLook then cleanup(self,function() current:SetIgnoreLookInput(false) end) end
                 cleanup(self,function()
                     if keepUi or otherUi then self.options.library:SetFocusToGameViewport()
-                    else self.options.library:SetInputMode_GameOnly(current,false) end
+                    else
+                        self.options.library:SetInputMode_GameOnly(current,false)
+                        self.options.library:SetFocusToGameViewport()
+                    end
                 end)
                 cleanup(self,function() current.bShowMouseCursor=self.priorCursor or otherUi or (not sameMenu and keepUi) end)
+                logMsg(self,'hide abandon done sameMenu='..tostring(sameMenu)
+                    ..' keepUi='..tostring(keepUi)
+                    ..' otherUi='..tostring(otherUi)
+                    ..' cursor='..tostring(field(current,'bShowMouseCursor'))
+                    ..' lookIgnored='..tostring(readLookIgnored(current))
+                    ..' err='..tostring(self.cleanupError))
             end
             for _,key in ipairs({'owner','controller','cursor','menu','uiMode','lookLock'}) do shared(key,nil,true) end
         end
@@ -236,7 +267,13 @@ function Panel:hide(abandon)
     end
     if self.active then
         self.active=false
-        if self:ownsInput() then
+        local owns=self:ownsInput()==true
+        logMsg(self,'hide active=true owns='..tostring(owns)
+            ..' priorCursor='..tostring(self.priorCursor)
+            ..' priorUi='..tostring(self.priorUiMode)
+            ..' menu='..tostring(identity(self.menu))
+            ..' menuUi='..tostring(field(self.menu,'isUiMode')))
+        if owns then
             -- The later-opened overlay inherits the original cursor baseline.
             -- A delayed hide from the older overlay must not release its input.
             local controller=self.options.controller
@@ -254,12 +291,26 @@ function Panel:hide(abandon)
                 if self.ownsLook then cleanup(self,function() controller:SetIgnoreLookInput(false) end) end
                 cleanup(self,function()
                     if keepUi or otherUi then self.options.library:SetFocusToGameViewport()
-                    else self.options.library:SetInputMode_GameOnly(controller,false) end
+                    else
+                        self.options.library:SetInputMode_GameOnly(controller,false)
+                        self.options.library:SetFocusToGameViewport()
+                    end
                 end)
                 cleanup(self,function() controller.bShowMouseCursor=self.priorCursor or otherUi or (not sameMenu and keepUi) end)
+                logMsg(self,'hide done sameMenu='..tostring(sameMenu)
+                    ..' keepUi='..tostring(keepUi)
+                    ..' otherUi='..tostring(otherUi)
+                    ..' cursor='..tostring(field(controller,'bShowMouseCursor'))
+                    ..' menuUi='..tostring(field(self.menu,'isUiMode'))
+                    ..' lookIgnored='..tostring(readLookIgnored(controller))
+                    ..' err='..tostring(self.cleanupError))
+            else
+                logMsg(self,'hide controller invalid; restore skipped')
             end
             shared('owner',nil,true);shared('controller',nil,true);shared('cursor',nil,true)
             shared('menu',nil,true);shared('uiMode',nil,true);shared('lookLock',nil,true)
+        else
+            logMsg(self,'hide skipped restore: not shared input owner')
         end
     end
     for _,entry in pairs(self.buttons) do if valid(entry.host) then cleanup(self,function() entry.host:SetVisibility(2) end) end end

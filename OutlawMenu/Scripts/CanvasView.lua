@@ -72,7 +72,7 @@ function Renderer:_create(controller)
     if not self.options.passive then
         self.mouse=assert(self.options.mousePanel,'MousePanel module was not supplied').new({host=host,root=root,tree=tree,font=self.font,controller=controller,library=library,
             onAction=self.options.onAction,getController=self.options.getController,getMenu=self.options.getMenu,
-            externalRouting=self.options.externalClicks==true})
+            onLog=self.options.onLog,externalRouting=self.options.externalClicks==true})
     end
     self.textPool, self.barPool, self.inputs, self.scrolls, self.attached = {}, {}, {}, {}, false
 end

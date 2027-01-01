@@ -1,0 +1,51 @@
+====================================================================
+ OUTLAW MENU v0.5.29 - START HERE (INSTALL IN 3 STEPS)
+====================================================================
+
+NEW TO MODDING? Use the WithUE4SS archive. It includes everything.
+"ModOnly" is ONLY for players who already have UE4SS installed.
+
+You do NOT need Vortex. Do NOT copy files by hand.
+
+--------------------------------------------------------------------
+STEP 1 - EXTRACT THE WHOLE ZIP
+--------------------------------------------------------------------
+Right-click the downloaded ZIP file, choose "Extract All...", and
+extract it to a normal folder (for example Downloads\OutlawMenu).
+Do not run anything from inside the ZIP preview window or from the
+Win64 game folder.
+
+--------------------------------------------------------------------
+STEP 2 - RUN THE INSTALLER
+--------------------------------------------------------------------
+Open the extracted folder and double-click:
+
+    INSTALL-OUTLAW-MENU.bat
+
+- If Windows asks for administrator permission, click Yes.
+- If a blue "Windows protected your PC" notice appears, click
+  "More info", then "Run anyway".
+- The installer finds Far Far West automatically. If the game is
+  open, press Enter or type Y to let it close the game.
+- It backs up existing files first, keeps your settings and other
+  UE4SS mods, installs Outlaw Menu, and verifies the install.
+- When it says SUCCESS, press Enter to close the installer.
+
+--------------------------------------------------------------------
+STEP 3 - OPEN THE MENU IN GAME
+--------------------------------------------------------------------
+1. Launch Far Far West from Steam.
+2. Wait for the notice in the bottom-left corner:
+       OUTLAW MENU v0.5.29 LOADED
+3. Press F8 or Insert to open the menu.
+
+--------------------------------------------------------------------
+IF SOMETHING DOES NOT WORK
+--------------------------------------------------------------------
+Double-click DIAGNOSE-OUTLAW-MENU.bat in the extracted folder.
+It checks the install read-only and creates a ready-to-share ZIP on
+your Desktop (OutlawMenu-Issue-Report-<date>.zip). Share that ZIP on
+GitHub issues or Nexus Mods page 153.
+
+Full guide: README-FIRST.txt and OutlawMenu-Docs\README.md
+====================================================================

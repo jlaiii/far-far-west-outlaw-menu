@@ -96,6 +96,48 @@ come from [halu103/farfarwest-frostburn-modkit](https://github.com/halu103/farfa
 Those files let UE4SS start on Far Far West 0.4.0.2 (executable CL 5353).
 Outlaw Menu itself is not part of that kit.
 
+## Imported mod features (v0.5.25)
+
+The v0.5.25 features were integrated in Outlaw Menu's own Lua modules using the public mod pages and the downloaded packages as implementation references. No files from these mods are bundled or redistributed; the implementations are our own Lua code, and their original authors retain rights to their work.
+
+- **WeaponSHOP - Open the Shop Anywhere** by **MörkBTW** (Nexus Mods 43) — `WeaponShop.lua` direct widget-open, reuse and close behavior.
+- **Basically Free Titles** by **Chivved** (Nexus Mods 36) — `DataTweaks.lua` live title DataTable edits (free gold price, purchase/visibility/challenge unlocks).
+- **Increased Aim FOV** by **NotOfficeChair** (Nexus Mods 35) — `AimFov.lua` aim zoom-loss scaling on `BP_Item.weaponAimFocal`.
+- **Auto Grabber** by **GoldBl4d3** (Nexus Mods 34) — `AutoGrab.lua` nearby chest/ammo/gold-ore interaction, radius and category options.
+- **Speedometer** by **Stormyblade** (Nexus Mods 31) — `Speedometer.lua` mission HUD overlay with current/average/max speed, units and layouts.
+- **More Enemies** by **Ettokun** (Nexus Mods 29) — `MoreEnemies.lua` runtime spawn-count/delay scaling on event and horde blueprints.
+- **Unrestricted Jokers** by **EmoUsedHM01** (Nexus Mods 24) — `DataTweaks.lua` live Joker DataTable edits (shop/Gamba/loot flags and challenge clearing).
+- **Auto Bhop Dash** by **dzhorismo** (Nexus Mods 39) — `AutoBhop.lua` frame-loop ground dash automation with configurable interval.
+- **More Players Mod** by **Ettokun** (Nexus Mods 63) — inspiration for `MorePlayers.lua` host lobby-cap (4/6/8) option and companion detection. Nexus 63's permissions do not allow re-uploading its files, so its DLL/pak are not included; our module does not reproduce its native 5+ mission-objective fixes or native scaling.
+
+Mod pages:
+- https://www.nexusmods.com/farfarwest/mods/43
+- https://www.nexusmods.com/farfarwest/mods/36
+- https://www.nexusmods.com/farfarwest/mods/35
+- https://www.nexusmods.com/farfarwest/mods/34
+- https://www.nexusmods.com/farfarwest/mods/31
+- https://www.nexusmods.com/farfarwest/mods/29
+- https://www.nexusmods.com/farfarwest/mods/24
+- https://www.nexusmods.com/farfarwest/mods/39
+- https://www.nexusmods.com/farfarwest/mods/63
+
+## Imported mod features (v0.5.24)
+
+The v0.5.24 features were integrated in Outlaw Menu's own Lua modules using the public mod pages and the downloaded packages as implementation references:
+
+- **Magic Bullet** by **1Stalk** (Nexus Mods 82) — `Aimbot.lua` Magic Bullet hooks, target selection and hit-result redirection.
+- **No Friendly Fire (Lua Version)** by **RRaccoonO** (Nexus Mods 118) — `NoFriendlyFire.lua` damage-hook and health-restore approach.
+- **Jetpack Deluxe** by **BattleBradley** (Nexus Mods 120) — `Jetpack.lua` implements the C++ mod's horizontal LaunchCharacter movement math and fuel rewind in Lua; the original's Hover Pack bytecode patch and skin swap are not copied.
+- **Exploding Hats** by **Hahagaming** (Nexus Mods 131) — `ExplodingHat.lua` hat watcher, explosion pool selection, ripple and BP_Nuke spawner logic.
+
+Mod pages:
+- https://www.nexusmods.com/farfarwest/mods/82
+- https://www.nexusmods.com/farfarwest/mods/118
+- https://www.nexusmods.com/farfarwest/mods/120
+- https://www.nexusmods.com/farfarwest/mods/131
+
+These are feature adaptations/integrations, not copies of the original mod folders; original authors retain rights to their work.
+
 ## Game content
 
 Far Far West and its assets remain the property of their respective owners.

@@ -12,6 +12,23 @@ $ErrorActionPreference = 'Stop'
 $script:LogFile = Join-Path $env:TEMP 'OutlawMenu-Install.log'
 $script:InstallerTitle = 'OUTLAW MENU - ONE-CLICK INSTALLER / DOCTOR'
 $script:ExpectedBuild = '0.4.0.2 (CL 5353)'
+$script:BackupPath = ''
+$script:InstallStarted = $false
+$script:RequiredModFiles = @(
+    'enabled.txt',
+    'Scripts\main.lua',
+    'Scripts\Util.lua',
+    'Scripts\CanvasView.lua',
+    'Scripts\MousePanel.lua',
+    'Scripts\Cheats.lua',
+    'Scripts\Noclip.lua',
+    'Scripts\World.lua',
+    'Scripts\Teleport.lua',
+    'Scripts\Aimbot.lua',
+    'Scripts\SelfRevive.lua',
+    'Scripts\DropLoop.lua',
+    'Scripts\Players.lua'
+)
 
 function Write-Log([string]$Message, [string]$Level = 'INFO') {
     try {
@@ -102,7 +119,7 @@ if (-not $Diagnose -and -not $GameWin64 -and -not (Test-Admin)) {
         Write-Host ""
         Write-Host "Administrator approval is required to install into the Steam game folder." -ForegroundColor Yellow
         Write-Host "No changes were made. Double-click INSTALL-OUTLAW-MENU.bat and click Yes when Windows asks."
-        if (-not $NoPause) { try { Read-Host "Press Enter to close" | Out-Null } catch { } }
+        if (-not $NoPause) { try { Read-Host "Press Enter to close this window" | Out-Null } catch { } }
         exit 1
     }
 } elseif (-not $Diagnose -and -not $GameWin64 -and (Test-Admin)) {
@@ -320,6 +337,24 @@ function Get-ModVersion([string]$ModDir) {
     return ''
 }
 
+function Assert-PackageComplete([string]$SourceDir, [bool]$Full) {
+    # Preflight the source package before touching the game folder, so a
+    # half-extracted/corrupted ZIP never leaves the game in a partly updated state.
+    $modRoot = Join-Path $SourceDir 'ue4ss\Mods\OutlawMenu'
+    $missing = @()
+    foreach ($item in $script:RequiredModFiles) {
+        if (-not (Test-Path -LiteralPath (Join-Path $modRoot $item) -PathType Leaf)) { $missing += "ue4ss\Mods\OutlawMenu\$item" }
+    }
+    if ($Full) {
+        foreach ($item in @('dwmapi.dll', 'ue4ss\UE4SS.dll', 'ue4ss\UE4SS-settings.ini', 'ue4ss\UE4SS_Signatures\StaticConstructObject.lua')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $SourceDir $item) -PathType Leaf)) { $missing += $item }
+        }
+    }
+    if ($missing.Count -gt 0) {
+        throw ("The Outlaw Menu package looks incomplete (missing: {0}). Right-click the downloaded ZIP, choose Extract All..., open the extracted folder, and run INSTALL-OUTLAW-MENU.bat again. If the problem continues, download the archive again." -f ($missing -join ', '))
+    }
+}
+
 function Show-Doctor([string]$Win64Dir) {
     Say "$($script:InstallerTitle) (doctor)" 'Cyan'
     $report = New-Object System.Collections.Generic.List[string]
@@ -482,6 +517,79 @@ function Show-Doctor([string]$Win64Dir) {
     } catch {
         Write-Host "Could not save diagnostics report: $($_.Exception.Message)" -ForegroundColor Yellow
     }
+
+    # Ready-to-share issue report ZIP: diagnostics + game/mod logs + config +
+    # latest in-game debug report + newest crash dump (if any).
+    $issueZipPath = ''
+    try {
+        $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+        $issueDir = Join-Path $env:TEMP "OutlawMenu-Issue-Report-$stamp"
+        New-Item -ItemType Directory -Path $issueDir -Force | Out-Null
+        if (Test-Path -LiteralPath $reportPath -PathType Leaf) {
+            Copy-Item -LiteralPath $reportPath -Destination (Join-Path $issueDir 'OutlawMenu-Diagnostics.txt') -Force
+        }
+        $copyList = @(
+            @{ Path = (Join-Path $ue4ssDir 'UE4SS.log'); Name = 'UE4SS.log' },
+            @{ Path = (Join-Path $modDir 'actions.log'); Name = 'actions.log' },
+            @{ Path = (Join-Path $modDir 'actions-prev.log'); Name = 'actions-prev.log' },
+            @{ Path = (Join-Path $modDir 'last-crash.txt'); Name = 'last-crash.txt' },
+            @{ Path = (Join-Path $modDir 'diagnostics-last.txt'); Name = 'diagnostics-last.txt' },
+            @{ Path = (Join-Path $modDir 'diagnostics-prev.txt'); Name = 'diagnostics-prev.txt' },
+            @{ Path = (Join-Path $modDir 'config.txt'); Name = 'config.txt' },
+            @{ Path = $script:LogFile; Name = 'OutlawMenu-Install.log' }
+        )
+        foreach ($item in $copyList) {
+            if ($item.Path -and (Test-Path -LiteralPath $item.Path -PathType Leaf)) {
+                try { Copy-Item -LiteralPath $item.Path -Destination (Join-Path $issueDir $item.Name) -Force } catch { }
+            }
+        }
+        try {
+            $debugDir = Join-Path $modDir 'debug-reports'
+            if (Test-Path -LiteralPath $debugDir -PathType Container) {
+                $latestDebug = Get-ChildItem -LiteralPath $debugDir -File -ErrorAction SilentlyContinue |
+                    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+                if ($latestDebug) {
+                    Copy-Item -LiteralPath $latestDebug.FullName -Destination (Join-Path $issueDir $latestDebug.Name) -Force
+                }
+            }
+        } catch { }
+        try {
+            $latestCrash = Get-ChildItem -LiteralPath $ue4ssDir -Filter 'crash_*.dmp' -File -ErrorAction SilentlyContinue |
+                Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($latestCrash) {
+                Copy-Item -LiteralPath $latestCrash.FullName -Destination (Join-Path $issueDir $latestCrash.Name) -Force
+            }
+        } catch { }
+        $issueReadme = @(
+            "Outlaw Menu issue report",
+            "Generated: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')",
+            "Mod version: $modVersion",
+            "Game folder: $Win64Dir",
+            "",
+            "Send this ZIP to the Outlaw Menu developer (GitHub issue or Nexus Mods page 153).",
+            "It contains the doctor report, UE4SS/Outlaw Menu logs, config.txt if present,",
+            "the latest in-game debug report if captured, and the latest crash dump if present.",
+            "Nothing is uploaded automatically."
+        )
+        Set-Content -LiteralPath (Join-Path $issueDir 'HOW-TO-SHARE.txt') -Value $issueReadme -Encoding UTF8
+        $desktopZip = $null
+        try {
+            $desktop = [Environment]::GetFolderPath('Desktop')
+            if ($desktop -and (Test-Path -LiteralPath $desktop)) {
+                $desktopZip = Join-Path $desktop "OutlawMenu-Issue-Report-$stamp.zip"
+            }
+        } catch { }
+        if (-not $desktopZip) { $desktopZip = Join-Path $env:TEMP "OutlawMenu-Issue-Report-$stamp.zip" }
+        Compress-Archive -Path (Join-Path $issueDir '*') -DestinationPath $desktopZip -Force -ErrorAction Stop
+        try { Remove-Item -LiteralPath $issueDir -Recurse -Force -ErrorAction SilentlyContinue } catch { }
+        $issueZipPath = $desktopZip
+        Write-Host ""
+        Write-Host "Issue report ZIP saved to: $desktopZip" -ForegroundColor Cyan
+        Write-Host "Send that ZIP for support - it contains the logs, config, diagnostics and latest crash dump." -ForegroundColor Cyan
+    } catch {
+        Write-Host "Could not create issue report ZIP: $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Log "issue report zip failed: $($_.Exception.Message)" 'WARN'
+    }
     Write-Host ""
     Write-Host "For help: GitHub github.com/jlaiii/far-far-west-outlaw-menu (issues) or Nexus Mods page 153 (comments)."
     if ($issues -gt 0) { return 1 }
@@ -495,12 +603,12 @@ if ($Diagnose) {
     try {
         $win64 = Resolve-GameFolder $GameWin64
         $code = Show-Doctor $win64
-        if (-not $NoPause) { try { Read-Host "Press Enter to close" | Out-Null } catch { } }
+        if (-not $NoPause) { try { Read-Host "Press Enter to close this window" | Out-Null } catch { } }
         exit $code
     } catch {
         Write-Host ""
         Write-Host "DOCTOR FAILED: $($_.Exception.Message)" -ForegroundColor Red
-        if (-not $NoPause) { try { Read-Host "Press Enter to close" | Out-Null } catch { } }
+        if (-not $NoPause) { try { Read-Host "Press Enter to close this window" | Out-Null } catch { } }
         exit 1
     }
 }
@@ -511,6 +619,12 @@ try {
     Write-Host "=====================================================" -ForegroundColor Green
     Write-Host "  OUTLAW MENU - ONE-CLICK INSTALLER" -ForegroundColor Green
     Write-Host "=====================================================" -ForegroundColor Green
+    Write-Host "  Nothing is copied by hand. The installer:"
+    Write-Host "   - finds Far Far West automatically"
+    Write-Host "   - backs up existing files first (and keeps your settings)"
+    Write-Host "   - installs Outlaw Menu and verifies every required file"
+    Write-Host "  If Windows asks for administrator permission, click Yes."
+    Write-Host "=====================================================" -ForegroundColor Green
     if ($SourceDir) { Write-Host "Installer folder: $SourceDir" }
 
     $mainLuaInSource = if ($SourceDir) { Join-Path $SourceDir 'ue4ss\Mods\OutlawMenu\Scripts\main.lua' } else { '' }
@@ -519,9 +633,16 @@ try {
     if (-not $hasFull -and -not $hasMod) {
         throw "This folder does not contain the Outlaw Menu package. Right-click the downloaded ZIP, choose Extract All..., open the extracted folder, then double-click INSTALL-OUTLAW-MENU.bat. (Do not run the installer from inside the ZIP preview window.)"
     }
-    Write-Log "package: full=$hasFull modOnly=$hasMod"
+    $packageVersion = if ($hasMod) { Get-ModVersion (Join-Path $SourceDir 'ue4ss\Mods\OutlawMenu') } else { '' }
+    if ($hasFull) {
+        Say "Package: WithUE4SS (Recommended) - installs UE4SS + Outlaw Menu$(if ($packageVersion) { ' v' + $packageVersion } else { '' })" 'Cyan'
+    } else {
+        Say "Package: ModOnly - installs Outlaw Menu only$(if ($packageVersion) { ' v' + $packageVersion } else { '' }) into your existing UE4SS" 'Cyan'
+    }
+    Assert-PackageComplete $SourceDir $hasFull
+    Write-Log "package: full=$hasFull modOnly=$hasMod version=$packageVersion; preflight OK"
 
-    Step "Finding Far Far West"
+    Step "1 of 5 - Finding Far Far West"
     $win64 = Resolve-GameFolder $GameWin64
     Say "Found game folder: $win64" 'Green'
     $gameVersion = Get-GameVersionInfo $win64
@@ -538,11 +659,11 @@ try {
         throw "Do not extract the package directly into the Win64 game folder and run the installer from there. Extract the ZIP to a separate folder such as Downloads\OutlawMenu, then run INSTALL-OUTLAW-MENU.bat from that folder. (Manual install is still possible; see README-FIRST.txt.)"
     }
 
-    Step "Checking Far Far West is closed"
+    Step "2 of 5 - Closing Far Far West"
     $running = @(Get-Process -Name 'FarFarWest-Win64-Shipping', 'FarFarWest' -ErrorAction SilentlyContinue)
     if ($running.Count -gt 0) {
         Say "Far Far West is currently running." 'Yellow'
-        $answer = Read-Host "Close Far Far West and continue? [Y/n]"
+        $answer = Read-Host "Close Far Far West and continue? [Y/n] (press Enter = yes)"
         if ($answer -and $answer.Trim().ToLower().StartsWith('n')) {
             Say "Install cancelled. Close Far Far West and run INSTALL-OUTLAW-MENU.bat again." 'Yellow'
             exit 0
@@ -559,7 +680,7 @@ try {
         Say "Game is not running."
     }
 
-    Step "Backing up existing files"
+    Step "3 of 5 - Backing up existing files"
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
     $backupRoot = Join-Path $win64 'OutlawMenu-Backups'
     $backup = Join-Path $backupRoot $stamp
@@ -582,6 +703,7 @@ try {
         Copy-Item -LiteralPath $existingDwm -Destination (Join-Path $backup 'dwmapi.dll') -Force
         $hadAnything = $true
     }
+    $script:BackupPath = $backup
     if ($hadAnything) { Say "Backup saved to: $backup" 'Green' }
     else { Say "No previous ue4ss or dwmapi.dll to back up." }
 
@@ -608,8 +730,9 @@ try {
         } catch { }
     }
 
-    Step "Installing Outlaw Menu"
+    Step "4 of 5 - Installing Outlaw Menu"
     $destMod = Join-Path $win64 'ue4ss\Mods\OutlawMenu'
+    $script:InstallStarted = $true
     if ($hasFull) {
         Say "Installing complete package (Outlaw Menu + UE4SS)..."
         if (Test-Path -LiteralPath $existingUe4ss) {
@@ -656,22 +779,8 @@ try {
         }
     } catch { }
 
-    Step "Verifying installation"
-    $required = @(
-        'enabled.txt',
-        'Scripts\main.lua',
-        'Scripts\Util.lua',
-        'Scripts\CanvasView.lua',
-        'Scripts\MousePanel.lua',
-        'Scripts\Cheats.lua',
-        'Scripts\Noclip.lua',
-        'Scripts\World.lua',
-        'Scripts\Teleport.lua',
-        'Scripts\Aimbot.lua',
-        'Scripts\SelfRevive.lua',
-        'Scripts\DropLoop.lua',
-        'Scripts\Players.lua'
-    )
+    Step "5 of 5 - Verifying installation"
+    $required = $script:RequiredModFiles
     $missing = @()
     foreach ($item in $required) {
         if (-not (Test-Path -LiteralPath (Join-Path $destMod $item) -PathType Leaf)) { $missing += $item }
@@ -696,27 +805,50 @@ try {
     Write-Log "Verified Outlaw Menu v$version at $destMod (full=$hasFull)"
     Say "Verified Outlaw Menu v$version at $destMod" 'Green'
     Write-Host ""
-    Write-Host "SUCCESS! Outlaw Menu v$version is installed." -ForegroundColor Green
-    Write-Host "1. Launch Far Far West (Steam)."
-    Write-Host "2. Wait for the bottom-left notice: OUTLAW MENU v$version LOADED."
-    Write-Host "3. Press F8 or Insert to open the menu."
+    Write-Host "=====================================================" -ForegroundColor Green
+    Write-Host "  SUCCESS! Outlaw Menu v$version is installed." -ForegroundColor Green
+    Write-Host "=====================================================" -ForegroundColor Green
+    Write-Host "WHAT TO DO NEXT"
+    Write-Host "  1. Launch Far Far West from Steam (or let this installer launch it)."
+    Write-Host "  2. Wait for the bottom-left notice: OUTLAW MENU v$version LOADED."
+    Write-Host "  3. Press F8 or Insert to open the menu."
+    Write-Host "  Menu not showing? Double-click DIAGNOSE-OUTLAW-MENU.bat and share the ZIP it creates."
     if ($hadAnything) { Write-Host "Previous files backup: $backup" }
     Write-Host "Installer log: $($script:LogFile)"
 
     if (-not $SkipLaunch) {
         Write-Host ""
-        $launch = Read-Host "Launch Far Far West now? [Y/n]"
+        $launch = Read-Host "Launch Far Far West now? [Y/n] (press Enter = yes)"
         if (-not $launch -or -not $launch.Trim().ToLower().StartsWith('n')) {
-            try { Start-Process 'steam://rungameid/3124540' } catch { Write-Host "Could not launch Steam automatically. Launch Far Far West from Steam." }
+            try {
+                Start-Process 'steam://rungameid/3124540'
+                Write-Host "Launching Far Far West through Steam..."
+            } catch {
+                Write-Host "Could not launch Steam automatically. Open Steam and launch Far Far West." 'Yellow'
+            }
+        } else {
+            Write-Host "Okay - launch Far Far West from Steam when you are ready."
         }
+    }
+    if (-not $NoPause) {
+        Write-Host ""
+        try { Read-Host "Press Enter to close this window" | Out-Null } catch { }
     }
     exit 0
 } catch {
     Write-Host ""
     Write-Host "INSTALL FAILED: $($_.Exception.Message)" -ForegroundColor Red
-    Write-Host "Your existing files were backed up first when present; nothing was deleted permanently."
+    if ($script:InstallStarted -and $script:BackupPath -and (Test-Path -LiteralPath $script:BackupPath)) {
+        Write-Host "Your previous files are backed up at: $($script:BackupPath)" -ForegroundColor Yellow
+        Write-Host "Run INSTALL-OUTLAW-MENU.bat again to retry. To restore manually, copy that backup's ue4ss folder and dwmapi.dll back into:" -ForegroundColor Yellow
+        Write-Host "  $win64" -ForegroundColor Yellow
+    } elseif ($script:InstallStarted) {
+        Write-Host "The install did not complete. Run INSTALL-OUTLAW-MENU.bat again." -ForegroundColor Yellow
+    } else {
+        Write-Host "No game files were changed." -ForegroundColor Yellow
+    }
     Write-Host "Installer log: $($script:LogFile)"
-    Write-Log ("FAILED: " + $_.Exception.Message + " | " + $_.ScriptStackTrace) 'ERROR'
-    if (-not $NoPause) { try { Read-Host "Press Enter to close" | Out-Null } catch { } }
+    Write-Log ("FAILED: " + $_.Exception.Message + " | backup=" + $script:BackupPath + " | " + $_.ScriptStackTrace) 'ERROR'
+    if (-not $NoPause) { try { Read-Host "Press Enter to close this window" | Out-Null } catch { } }
     exit 1
 }

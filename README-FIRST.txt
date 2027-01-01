@@ -1,58 +1,84 @@
 ====================================================================
- OUTLAW MENU v0.5.23  -  Far Far West
+ OUTLAW MENU v0.5.29  -  Far Far West
  Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
 ====================================================================
 
- EASIEST INSTALL (ONE CLICK) - DO THIS
- -------------------------------------
- 1. IMPORTANT: download with "Manual Download" on Nexus Mods (not Vortex -
-    Vortex cannot run the installer). Fully EXTRACT this ZIP first.
-    Right-click the downloaded ZIP > "Extract All..." > Extract. Do NOT
-    double-click the installer from inside the ZIP preview window.
- 2. Open the extracted folder and double-click:
+ INSTALL IN 3 EASY STEPS - START HERE
+ ------------------------------------
+ NEW TO MODDING? Use the WithUE4SS archive - it includes everything.
+ "ModOnly" is ONLY for players who already have UE4SS installed.
+ You do NOT need Vortex. Do NOT copy files by hand.
+
+ STEP 1 - EXTRACT THE WHOLE ZIP FIRST
+   On Nexus Mods click "Manual Download" (not Vortex).
+   Right-click the downloaded ZIP > "Extract All..." > extract it to a
+   normal folder such as Downloads\OutlawMenu.
+   Do NOT run anything from inside the ZIP preview window or from the
+   Win64 game folder.
+
+ STEP 2 - RUN INSTALL-OUTLAW-MENU.bat
+   Open the extracted folder and double-click:
        INSTALL-OUTLAW-MENU.bat
-    Use the WithUE4SS archive if you have never installed UE4SS before.
-    (ModOnly only works if UE4SS is already installed in the game folder.)
- 3. Click "Yes" when Windows asks for administrator permission.
- 4. Wait for the green "SUCCESS! Outlaw Menu v0.5.23 is installed."
-    Press Enter to launch Far Far West (or launch it from Steam).
- 5. Wait for the bottom-left notice: "OUTLAW MENU v0.5.23 LOADED".
-    Press F8 or Insert to open the menu.
+   (START-HERE.txt in the ZIP has the same quick steps.)
+
+   - If Windows asks for administrator permission, click "Yes".
+   - If a blue "Windows protected your PC" notice appears, click
+     "More info", then "Run anyway".
+   - If Far Far West is open, press Enter (or type Y) when the installer
+     asks to close it.
+   - The installer shows numbered steps 1 of 5 through 5 of 5. When it
+     finishes it prints in green:
+         SUCCESS! Outlaw Menu v0.5.29 is installed.
+     Press Enter to launch Far Far West now (or launch it from Steam).
+
+ STEP 3 - OPEN THE MENU IN GAME
+   1. Launch Far Far West from Steam.
+   2. Wait for the bottom-left notice:
+          OUTLAW MENU v0.5.29 LOADED
+   3. Press F8 or Insert to open the menu.
 
  The installer is automatic and safe:
+  - shows whether it is installing WithUE4SS (Recommended) or ModOnly;
   - finds Far Far West from Steam (registry, Steam libraries, running game,
     or a folder picker if needed) - folders with spaces, &, apostrophes,
     brackets or other special characters work;
-  - closes the game if needed (asks first) and backs up existing ue4ss +
-    dwmapi.dll to Win64\OutlawMenu-Backups\<date-time>\;
-  - installs the correct package, keeps your OutlawMenu\config.txt and any
-    other UE4SS mods, unblocks downloaded files, and verifies the install;
-  - writes an installer log to %TEMP%\OutlawMenu-Install.log and offers to
-    launch the game. No manual file copying is needed.
+  - checks the package is complete BEFORE changing any game file;
+  - asks before closing the game, and backs up existing ue4ss + dwmapi.dll
+    to Win64\OutlawMenu-Backups\<date-time>\;
+  - keeps your OutlawMenu\config.txt and any other UE4SS mods, unblocks
+    downloaded files, verifies required files, writes a log to
+    %TEMP%\OutlawMenu-Install.log, and offers to launch the game;
+  - if something fails, tells you the backup path and log location.
 
  NOT SEEING THE MENU? DOUBLE-CLICK:  DIAGNOSE-OUTLAW-MENU.bat
  -------------------------------------------------------------
  The doctor is read-only. It checks the game build, UE4SS loader, signatures,
  mod files/version, enabled.txt, UE4SS.log and crash dumps, prints [OK]/[FAIL]
- lines, and saves a report to your Desktop (OutlawMenu-Diagnostics.txt).
+ lines, saves Desktop\OutlawMenu-Diagnostics.txt, and builds a ready-to-share
+ Desktop\OutlawMenu-Issue-Report-<stamp>.zip (diagnostics, UE4SS + actions
+ logs, config.txt, diagnostics-last/prev.txt, latest in-game debug report
+ and newest crash dump).
  If it finds a problem, run INSTALL-OUTLAW-MENU.bat again - it repairs and
  updates automatically (backing up first, keeping your settings).
+ For in-game issues use SETTINGS -> CAPTURE DEBUG REPORT (.ZIP) and share
+ the zip from OutlawMenu\debug-reports\; nothing is uploaded automatically.
 
  Common fixes:
-  - "Illegal characters in path" or installer closes immediately: the old
-    v0.5.7-v0.5.22 installer broke when Windows asked for admin permission.
-    v0.5.23 fixes this - use the new installer from the extracted ZIP.
   - "This folder does not contain the Outlaw Menu package": you ran it from
     inside the ZIP. Extract All first, then run the installer.
   - "UE4SS is not installed": you downloaded the ModOnly file. Download the
     WithUE4SS file (Recommended) instead.
   - Antivirus quarantined dwmapi.dll or ue4ss\UE4SS.dll: allow/restore them
     (or add the Win64 folder as an exclusion) and run the installer again.
-  - Downloaded with Vortex: use Manual Download on Nexus Mods and run the
-    installer from an extracted folder instead.
+  - Downloaded with Vortex: delete it, use Manual Download on Nexus Mods,
+    extract the ZIP, and run INSTALL-OUTLAW-MENU.bat.
+  - "Illegal characters in path": this was an old installer bug fixed in
+    v0.5.23. Make sure you are running the INSTALL-OUTLAW-MENU.bat from
+    this extracted v0.5.29 ZIP.
   - Game updated past 0.4.0.2 (CL 5353): check for a newer Outlaw Menu release.
-  - If the doctor still reports a problem, send UE4SS.log from
-    Win64\ue4ss\ and OutlawMenu-Diagnostics.txt.
+  - If the doctor still reports a problem, share the issue-report ZIP it
+    creates on your Desktop (or send UE4SS.log from Win64\ue4ss\ and
+    OutlawMenu-Diagnostics.txt).
 
  Manual install (optional): extract the WithUE4SS ZIP into the Win64 folder
  next to FarFarWest-Win64-Shipping.exe (so dwmapi.dll and ue4ss are there).
@@ -71,7 +97,10 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
   - COMBAT: WEAPONS & SPELLS ANYWHERE (ON by default — your gun and spells
     work in the saloon and anywhere; turn it OFF to restore saloon
     restrictions), God Mode, Infinite Dash, No Reload, Infinite Ammo, No Recoil,
-    RAPID FIRE, No Spell Cooldown, Freeze Enemies, SELF REVIVE; actions
+    RAPID FIRE, No Spell Cooldown, Freeze Enemies, ENEMIES IGNORE YOU (stops
+    enemies detecting/targeting/attacking you; OFF restores them), SELF REVIVE, NO FRIENDLY
+    FIRE (ON/OFF host-side player damage guard), EXPLODING HAT (OFF / SMALL
+    ripple / NUKE; your Battlecry hat explodes on landing); actions
     Kill All Enemies, Heal to Full, Refill Ammo, Reset Spell Cooldowns.
     RAPID FIRE caps your weapon's shot delay at 0.07 s (about 14 shots
     per second): hold shoot to spray, quick taps fire right away; ammo
@@ -89,7 +118,9 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
     lobby; one small note is shown on SETTINGS and ABOUT).
   - AIM & ESP: aim assist (HOLD AIM / ALWAYS), priority, FOV, smoothing,
     shoot smoothing, switch delay, breakaway, heal-bell HP, filters,
-    ESP overlay, Auto-pause; ALL CRITS and RICOCHET AUTO-AIM work; BOW
+    ESP overlay, Auto-pause; MAGIC BULLET (ON/OFF: silently redirects fired
+    shots to the nearest enemy inside the Aim FOV, without moving the camera;
+    uses the FOV slider); ALL CRITS and RICOCHET AUTO-AIM work; BOW
     HOMING reports unavailable honestly.
   - MOVEMENT: Noclip (free camera) with speed presets 5x (default) / 6x
     / 8x / 10x / 12x / 15x, hold R for 2x boost; COMBAT NOCLIP flies your
@@ -97,8 +128,10 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
     smoothly where you look (W/S fly along full look pitch+yaw including
     up/down, A/D strafe, Space up, Left Ctrl down, R 2x boost; jump is
     suppressed while flying so you cannot fall through the ground);
-    Run Speed, Jump Height (now up to x30), Low Gravity, Slow Motion,
-    You at Normal Speed.
+    JETPACK DELUXE (infinite fuel, momentum kept, 4-way WASD air control,
+    cruise speed 500-3000 adjustable, default 1500; original Hover Pack
+    bytecode extension is not included); Run Speed, Jump Height (now up to
+    x30), Low Gravity, Slow Motion, You at Normal Speed.
   - CHARACTER: Third Person toggle + Third Person Dist, Field of View,
     Damage, Player Size, Giant Heads (honestly unavailable), Rainbow
     Trail (bullet color tint approximation).
@@ -151,9 +184,52 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
    detects Steam libraries, folder picker fallback, keeps other UE4SS mods,
    logs to %TEMP%\OutlawMenu-Install.log) and new read-only doctor
    (DIAGNOSE-OUTLAW-MENU.bat -> Desktop\OutlawMenu-Diagnostics.txt).
-   v0.5.22: boot notice toast at bottom-left for 15 s ("OUTLAW MENU
-   v0.5.22 LOADED - Mod menu ready - press INSERT or F8 to open") and the
-   current mod version shown in the ABOUT tab.
+   v0.5.29: UI readability pass — the whole menu now scales up to 1.35x
+   (body text ~17.5 px, headers ~20 px, tabs ~15 px at 1440p/1080p) and hit
+   boxes scale with it; long notes across all 14 tabs were shortened to
+   short captions, header/footer cleaned up, PLAYERS buttons enlarged. No
+   features, actions or button IDs changed.
+   v0.5.28: fixes from user report — ENEMIES IGNORE YOU now also pauses enemy
+   actor ticks and holds the player invincible while ON (OFF/RESET restores
+   ticks/targets/types/radii and releases invincibility; God Mode stays
+   intact), stopping special Cryptic boss attacks; closing the menu now
+   always restores mouse-look/cursor (viewport focus + GameOnly + release
+   watchdog).
+   v0.5.27: COMBAT -> ENEMIES IGNORE YOU toggle: clears enemy targets and
+   target types and zeroes detection radii so enemies stay alive but stop
+   detecting, chasing and attacking you; OFF/RESET ALL restores them, and new
+   enemies are picked up automatically. Works offline / as session host.
+   v0.5.26: runtime diagnostics (FPS, per-module tick times, errors, Lua
+   memory, module states in OutlawMenu\diagnostics-last.txt every 5 s);
+   crash dumps log the previous diagnostics snapshot as CRASH: DIAG ...;
+   Debug Report includes diagnostics.txt and the doctor issue ZIP includes
+   diagnostics snapshots. Dev-only fast-iteration tools live in tools/ and
+   are not shipped.
+    v0.5.25: nine more mods integrated in existing tabs — WEAPON SHOP (F2;
+    PROGRESS -> SERVICES), BASICALLY FREE TITLES (PROGRESS -> SERVICES),
+    UNRESTRICTED JOKERS (JOKERS), ADS FOV BOOST (AIM & ESP; OFF/-50/-75/-100%),
+    AUTO BHOP DASH (MOVEMENT; hold Left Shift, 0.20 s default), SPEEDOMETER
+    HUD (CHARACTER; mission-only), AUTO GRABBER (WORLD; chests/ammo/gold ore,
+    radius 200-2000)* and MORE ENEMIES (WORLD; x1-x10, host-side),
+    MORE PLAYERS (HOST) lobby cap 4/6/8 and DEBUG & ISSUE CAPTURE (SETTINGS;
+    in-game report zip). The doctor also saves a ready-to-share
+    OutlawMenu-Issue-Report-*.zip on your Desktop.
+    * Auto Grabber is mission-only; More Players is our Lua lobby-cap option
+    only and does not include Nexus 63's native 5+ mission-objective fixes or
+    scaling. All new settings save with SAVE MOD SETTINGS and reset with
+    RESET ALL MOD OPTIONS. Credits: WeaponSHOP by MorkBTW (43), Basically Free
+    Titles by Chivved (36), Increased Aim FOV by NotOfficeChair (35), Auto
+    Grabber by GoldBl4d3 (34), Speedometer by Stormyblade (31), More Enemies
+    by Ettokun (29), Unrestricted Jokers by EmoUsedHM01 (24), Auto Bhop Dash
+    by dzhorismo (39), More Players inspired by Ettokun (63).
+    v0.5.24: imported mod features — MAGIC BULLET, NO FRIENDLY FIRE,
+    EXPLODING HAT (OFF / SMALL / NUKE) and JETPACK DELUXE (infinite fuel,
+    momentum, 4-way control, cruise speed); all four save in the mod profile.
+    Credits: Magic Bullet by 1Stalk, No Friendly Fire by RRaccoonO,
+    Jetpack Deluxe by BattleBradley, Exploding Hats by Hahagaming.
+    v0.5.22: boot notice toast at bottom-left for 15 s ("OUTLAW MENU
+    v0.5.22 LOADED - Mod menu ready - press INSERT or F8 to open") and the
+    current mod version shown in the ABOUT tab.
    v0.5.21: SAVE MOD SETTINGS / saved mod profile (toggles, values, aim,
    world, drop loop, team toggles, KEEP FROZEN names, noclip speed and
    hotkeys in config.txt; loaded at startup and re-applied in new games),

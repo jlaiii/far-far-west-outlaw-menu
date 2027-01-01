@@ -11,22 +11,36 @@ debug, extend or fork the mod. Read it first, then the docs it links to.
 
 | Path | What it is |
 | --- | --- |
-| `OutlawMenu/Scripts/main.lua` | Entry point: menu shell, 14 tabs (draw commands), click routing, actions, hotkeys, runtime loops, startup. |
+| `OutlawMenu/Scripts/main.lua` | Entry point: menu shell, 14 tabs (draw commands), click routing, actions, hotkeys, runtime loops, startup. UI scaling (v0.5.29): layout in 980×740 base coords, uniform `uiScale` up to 1.35 (fit viewport, floor 0.5, centered margins); draw commands + hit boxes scaled after build. |
 | `OutlawMenu/Scripts/DropLoop.lua` | Mission Item Drop Loop (v0.5.7). Good template for a mission-only module. |
 | `OutlawMenu/Scripts/Players.lua` | PLAYERS tab (v0.5.11, expanded v0.5.12–v0.5.14): co-op session player list (names via `PlayerState:GetPlayerName`, health, distance) + player-targeted Server RPC actions (teleport to/bring/heal/revive/freeze/low gravity/speed/voodoo/shroom/clear buffs/launch/spin/bonk/big bonk/drop gold-souls-uranium/Joker/prop/gift pack/spawn boss/explosion FX) + ATTACH TO PLAYER / DETACH (local pawn follows the selected friend's head per frame with Flying mode + collision off, look/shoot kept, movement restored on detach) and team toggles (AUTO REVIVE, AUTO HEAL, Revive All, Heal All, Bring All, Freeze All, Gift 20 Each to All toggle — 20 gold+souls+uranium pickups per friend, auto-repeats every 5 s (300-pickup world cap), Clear Buffs All). Rate-limited; rejects (0,0,*) target positions. |
-| `OutlawMenu/Scripts/Cheats.lua` | COMBAT toggles/actions, movement/character values, fast re-apply tick, reset-all. |
+| `OutlawMenu/Scripts/Cheats.lua` | COMBAT toggles/actions, movement/character values, fast re-apply tick, reset-all. Includes **Enemies Ignore You** (v0.5.27, fixed v0.5.28): zeroes `detectRadius`/`detectRadiusCached`, clears `attackTarget`/`attackTargetTypes`/subclass player-target fields, pauses enemy actor ticks, holds player invincible while ON (owned flag; God Mode preserved); restores originals on OFF/RESET/left world (local-world/offline/session-host; 150 ms tick). Also **menu close mouse restore** (v0.5.28): MousePanel `SetFocusToGameViewport` + main `releaseGameplayInput`/close-watchdog. |
 | `OutlawMenu/Scripts/Noclip.lua` | Free-camera Noclip and Combat Noclip (frame-synced camera-look flight). |
-| `OutlawMenu/Scripts/Aimbot.lua` | Aim assist, All Crits, Ricochet Auto-Aim, Bow Homing probe, ESP. |
+| `OutlawMenu/Scripts/Aimbot.lua` | Aim assist, All Crits, Ricochet Auto-Aim, Bow Homing probe, ESP; **Magic Bullet** (v0.5.24) hooks `BP_PlayerBullet_C:F_StartBullet` + `BP_Item_C:F_TraceBullet` to silently redirect shots to the nearest enemy in the Aim FOV. |
+| `OutlawMenu/Scripts/NoFriendlyFire.lua` | **No Friendly Fire** (v0.5.24): host-side player-vs-player damage guard hooks (`BP_Player_C:F_ServerDamages`, `BP_PlayerState_C:F_ClientDamagesServer`, `F_DamageFeedback`, `OnRep_playerHeal`), brief invincibility + health restore; COMBAT toggle; saved `noFriendlyFire.enabled`. |
+| `OutlawMenu/Scripts/ExplodingHat.lua` | **Exploding Hat** (v0.5.24): watches new physics objects/hat classes near local player; SMALL 18-blast ripple via `F_Explosion_Server` or NUKE `BP_Nuke`; tick-driven delayed queue (never many ExecuteWithDelay callbacks); COMBAT OFF/SMALL/NUKE; saved `explodingHat.mode`. |
+| `OutlawMenu/Scripts/Jetpack.lua` | **Jetpack Deluxe** (v0.5.24): `Character:LaunchCharacter` hook for jetpack momentum, 4-way air control, cruise speed 500–3000, `transitionDuration=0`; rewinds `T_Fuel` for infinite fuel; MOVEMENT toggle + cruise −/+; saved `jetpack.enabled`/`jetpack.cruiseSpeed`; Hover Pack bytecode patch not ported. |
 | `OutlawMenu/Scripts/World.lua` | Time of day / weather / atmosphere snapshot, 14-prop spawner, Rainbow Trail, Giant Heads. |
 | `OutlawMenu/Scripts/Teleport.lua` | Teleport to Look (line trace + safe landing), objective/boss teleport. |
 | `OutlawMenu/Scripts/PlayerProgress.lua` | Resource rows, hero/weapon/magic levels. |
 | `OutlawMenu/Scripts/Jokers.lua`, `JokerData.lua` | 153-Joker catalog and spawner. |
+| `OutlawMenu/Scripts/WeaponShop.lua` | **Weapon Shop** (v0.5.25; Nexus 43): opens/reuses/closes `UI_Equipment_Selection_Weapons_C`, F2 binding, NPC fallback. |
+| `OutlawMenu/Scripts/DataTweaks.lua` | **Basically Free Titles** (Nexus 36) + **Unrestricted Jokers** (Nexus 24): live `DT_PlayerTitles` / `DT_PlayerJokers` row edits with originals saved/restored; safe string `FindRow`. |
+| `OutlawMenu/Scripts/AimFov.lua` | **ADS FOV Boost** (Nexus 35): scales held `BP_Item.weaponAimFocal` per saved original; OFF/-50/-75/-100%; restores on OFF/reset. |
+| `OutlawMenu/Scripts/AutoGrab.lua` | **Auto Grabber** (Nexus 34): mission-only chest/ammo/gold-ore interaction via `F_Interact(controller, 0)`; categories, radius 200–2000 (default 1000), 2 per 0.2 s. |
+| `OutlawMenu/Scripts/MoreEnemies.lua` | **More Enemies** (Nexus 29): x1–x10 runtime spawn-array expansion and √delay scaling on event/horde objects, saved originals, 2 s incremental rescan, host-side only. |
+| `OutlawMenu/Scripts/MorePlayers.lua` | **More Players (Host)** (Nexus 63 inspired): `BP_Manager_Multiplayer_C.MaxPlayers` 4/6/8, restore 4, companion detection; lobby cap only (no native 5+ fixes/scaling). |
+| `OutlawMenu/Scripts/Speedometer.lua` | **Speedometer HUD** (Nexus 31): passive CanvasView overlay in missions; km/h / mph / m/s, 3 layouts, live/average/max; hidden in lobby. |
+| `OutlawMenu/Scripts/AutoBhop.lua` | **Auto Bhop Dash** (Nexus 39): frame-loop Left Shift ground dash automation, interval 0.05–1.0 s (default 0.20), diagnostics. |
+| `OutlawMenu/Scripts/DebugReport.lua` | **Debug & Issue Capture**: timestamped report folder + zip in `OutlawMenu/debug-reports` (module states, logs, config, crash info, `diagnostics.txt`, `diagnostics-prev.txt`; zip helper in `%TEMP%`). |
+| `OutlawMenu/Scripts/Diagnostics.lua` | **Runtime diagnostics** (v0.5.26): FPS/frame timing, 22 wrapped tick/frame functions, errors/slow ticks, Lua memory, module states; writes `diagnostics-last.txt` every 5 s; startup rotates to `diagnostics-prev.txt` and logs `CRASH: DIAG ...` when a newer crash dump exists. |
 | `OutlawMenu/Scripts/Economy.lua`, `Hud.lua` | Gold/Souls inventory rows, game save call, HUD refresh. |
 | `OutlawMenu/Scripts/CheatMenu.lua` | Re-implementations of the game's built-in cheat-menu features (mission controls etc.). |
 | `OutlawMenu/Scripts/SelfRevive.lua` | Self Revive (COMBAT toggle, automatic since v0.5.8): ghost/lethal detection, `F_Revive_Server` revive RPC, health/shield restore, 3 s protection, 0.5 s revive cooldown. No prompt window, no Y/N keys, no time freeze. |
 | `OutlawMenu/Scripts/CanvasView.lua`, `MousePanel.lua`, `Util.lua` | UMG canvas renderer (v0.5.18 always removes valid host on hide/abandon across level changes), mouse hit-testing, reflection helpers (`U.valid`, `U.field`, `U.text`, `U.log`, `U.setJournal` for `actions.log`). |
-| `tools/DevTest.lua` | Development-only command-file test helper and probe console. **Never ship it in a release archive.** |
-| `docs/DEVELOPING.md` | Architecture, module contract, step-by-step "add a feature", conventions and pitfalls. |
+| `tools/DevTest.lua` | Development-only command-file test helper and probe console (`enemyprobe:list|raw|clear|types:<spec>` added for v0.5.27/28); v0.5.26 fast bridge (`@id|command` → `test-result.txt`/`test-status.txt`, ~75 ms poll), `fastboot`/`fastsaloon`/`fastmission[:filter]`, `uiwidgets`/`uiclick`/`uiinvoke`/`diag*`. **Never ship it in a release archive.** |
+| `tools/devctl.py` | Workspace-only CLI for the DevTest bridge: `boot`, `saloon`, `mission`, `cycle`, `cmd`, `diag`, `status`, `log` (not shipped). |
+| `docs/DEVELOPING.md` | Architecture, module contract, step-by-step "add a feature", imported mod module notes (v0.5.24), conventions and pitfalls. |
 | `docs/TESTING.md` | How to install a dev copy, drive the game with DevTest, read the log, clean up. |
 | `README.md` | Short front page: what it is, features table, install, controls, co-op note, links. |
 | `docs/REFERENCE.md` | Full reference: detailed feature behaviour, the game classes/fields/functions behind each feature, limitations, troubleshooting, save safety, screenshots. |

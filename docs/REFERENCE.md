@@ -6,18 +6,27 @@ Detailed feature behaviour, the game classes/functions behind each feature, limi
 
  ---
 
-## Installer, repair and doctor (v0.5.23)
+## UI scaling and menu layout (v0.5.29)
 
-Use the **WithUE4SS (Recommended)** ZIP unless UE4SS is already installed in your game folder; **ModOnly** only replaces `ue4ss\Mods\OutlawMenu`.
+- `main.lua` builds every tab on a fixed **980×740 base canvas**, then scales the entire layout (positions, widths, button heights, text sizes and hit boxes) by `uiScale = math.max(0.5, math.min(1.35, (vpW - 20) / 980, (vpH - 20) / 740))` and centers the result.
+- At **2560×1440** and **1920×1080** the cap applies: `uiScale = 1.35`, giving a **1323×999** menu with body text about 17.5 px, section headers 20 px, the title 35 px and tab labels 15 px. Smaller windows shrink uniformly down to 0.5× so the menu stays on screen.
+- Mouse clicks are matched against the same scaled hit boxes (offset by the centered `scene.marginX/marginY`), so real clicks land on what is drawn; button IDs, tab IDs and actions are unchanged from v0.5.28.
+- Wording on all 14 tabs was shortened to actionable captions in v0.5.29; detailed behaviour remains documented here and in `CHANGELOG.md`.
 
-1. On Nexus Mods choose **Manual Download** (not Vortex — Vortex cannot run the installer). Right-click the downloaded ZIP → **Extract All...** and open the extracted folder (do not run the installer from inside the ZIP preview window).
-2. Double-click **`INSTALL-OUTLAW-MENU.bat`** and approve the Windows administrator prompt.
-3. Wait for **`SUCCESS! Outlaw Menu v0.5.23 is installed.`**, press Enter to launch, wait for the bottom-left **`OUTLAW MENU v0.5.23 LOADED`** notice and press **Insert** or **F8**.
+## Installer, repair and doctor (v0.5.23; polished in v0.5.29)
 
-The installer automatically:
+Use the **WithUE4SS (Recommended)** ZIP unless UE4SS is already installed in your game folder; **ModOnly** only replaces `ue4ss\Mods\OutlawMenu`. You do not need Vortex and never copy files by hand.
+
+1. On Nexus Mods choose **Manual Download** (not Vortex — Vortex cannot run the installer). Right-click the downloaded ZIP → **Extract All...** → extract to a normal folder such as `Downloads\OutlawMenu` (do not run anything from the ZIP preview or the Win64 game folder). Read `START-HERE.txt` for the same 3-step card.
+2. Open the extracted folder and double-click **`INSTALL-OUTLAW-MENU.bat`**. Click **Yes** on the Windows administrator prompt (if a blue SmartScreen notice appears: **More info → Run anyway**). If Far Far West is open, press Enter or type Y to let the installer close it.
+3. Wait for **`SUCCESS! Outlaw Menu v0.5.29 is installed.`**, press Enter to launch (or launch from Steam), wait for the bottom-left **`OUTLAW MENU v0.5.29 LOADED`** notice and press **Insert** or **F8**.
+
+The installer shows numbered steps **1 of 5 … 5 of 5**, prints whether it is installing WithUE4SS or ModOnly, and automatically:
 - finds Far Far West through Steam (registry, all Steam library folders, the running game, and common drive locations; it opens a folder picker if none match);
+- checks the source package is complete **before** changing any game file (a half-extracted/corrupted ZIP stops with a clear message and leaves the game untouched);
 - closes the game if needed (asks first), backs up the existing `ue4ss` folder and `dwmapi.dll` to `Win64\OutlawMenu-Backups\<date-time>\`;
 - installs the full or mod-only package, keeps your `OutlawMenu\config.txt` and any unrelated UE4SS mod folders, clears the Windows downloaded-file block and verifies all required files + the version from `main.lua`;
+- prints clear next steps, the backup path and `%TEMP%\OutlawMenu-Install.log` on success or failure; the PowerShell script owns the single "Press Enter to close this window" prompt (the `.bat` launcher no longer adds a second pause);
 - writes `%TEMP%\OutlawMenu-Install.log`.
 - refuses to run if extracted directly into the Win64 folder (extract to a normal folder such as Downloads instead);
 - supports folder paths containing spaces, `&`, apostrophes, brackets, Unicode and trailing backslashes. **v0.5.23 fixes the old `Illegal characters in path` error**: the v0.5.7–v0.5.22 installer passed the trailing `\` from `%~dp0` inside a quoted self-elevation argument (`-SourceDir "C:\...\folder\"`), so Windows escaped the closing quote and the elevated child received a literal `"` in the path. The new installer trims separators and launches the elevated copy with `-EncodedCommand`, so UAC cannot corrupt the path.
@@ -29,6 +38,174 @@ The installer automatically:
 The menu has fourteen tabs: **RESOURCES, PROGRESS, JOKERS, COMBAT, AIM & ESP, MOVEMENT, CHARACTER, WORLD, MISSION, PLAYERS, PROPS, TELEPORT, SETTINGS, ABOUT**. The original v0.1.0/v0.2.0/v0.3.0 features are preserved, the Nexus 145/149/150 feature sets are combined where the 0.4.0.2 build exposes working mechanics, and the game's built-in cheat-menu features are reimplemented in their proper categories (COMBAT, PROGRESS, WORLD, MISSION). See [Built-in cheat-menu features](#built-in-cheat-menu-features).
 
 Screenshots of every tab are in [`docs/screenshots`](screenshots) (`tab-resources.jpg` through `tab-about.jpg`).
+
+## Diagnostics, crash breadcrumbs and developer fast iteration (v0.5.26)
+
+### Runtime diagnostics (`Scripts/Diagnostics.lua`, public mod)
+
+- Samples FPS/frame time from the per-frame update (`noteFrame`), per-module tick timings/errors through wrappers installed at startup (`Diagnostics.install`), Lua memory (`collectgarbage('count')`), recent errors, and compact module states.
+- Tracked functions: every module `tick` plus `AutoBhop.update`, `Cheats.fastTick`, `Noclip.updateBoost`, `Noclip.updateCombat`, `Jetpack.update`, `Players.attachTick` (22 functions in v0.5.26). Wrapper records count/errors/avg/max/last/slow (>=50 ms) and rethrows errors so existing `reportError` behavior is unchanged.
+- Writes a human-readable snapshot to `ue4ss\Mods\OutlawMenu\diagnostics-last.txt` every 5 seconds. Example live output: `FPS 75.0`, `avg 13.33 ms`, `max 814 ms` (loading spike), `Errors 0`, `Slow module ticks 0`, `Lua memory 6796.5 KB`, `Tracked tick functions 22`, top costs (`World.tick avg 0.757 ms`, `Noclip.updateBoost avg 0.227 ms`, `Cheats.tick avg 0.397 ms`), plus module states.
+- Every `ERROR [key] ...` reported by the mod is counted and added to `RECENT ERRORS` (last 20).
+- `Diagnostics` appears in Debug & Issue Capture module states; its state fields are `fps`, `avgFrameMs`, `maxFrameMs`, `frames`, `uptimeSeconds`, `errors`, `recentErrorCount`, `slowTicks`, `trackedTicks`, `memoryKB`, `lastWriteOk`, `snapshot`, `reason`.
+
+### Crash breadcrumbs
+
+- On startup `main.lua` rotates `diagnostics-last.txt` to `diagnostics-prev.txt` (and `actions.log` to `actions-prev.log` as before).
+- If a newer `ue4ss\crash_*.dmp` is found, startup logs the last 25 action-journal lines and the last 40 previous diagnostics snapshot lines as `CRASH: DIAG ...` in `UE4SS.log`/`actions.log`, then records the dump name in `last-crash.txt`.
+- Verified with a dummy newest `crash_*.dmp`: `CRASH: previous session left a UE4SS crash dump: ...`, `CRASH: diagnostics snapshot before crash (last 40 lines):`, `CRASH: DIAG ...` (the dummy dump and `last-crash.txt` were removed after the test).
+- A real game/UE4SS crash dump is still a binary `.dmp`; the doctor issue ZIP copies the newest dump (along with `diagnostics-last.txt`/`diagnostics-prev.txt`) so it can be shared for analysis. In-game Debug Report includes `diagnostics.txt`, `diagnostics-prev.txt`, `crash-dumps.txt` (names) and logs; it does not embed large `.dmp` files.
+
+### Debug & Issue Capture additions
+
+- `DebugReport.lua` writes `diagnostics.txt` (fresh live snapshot) into the report folder/zip, copies `diagnostics-prev.txt` when present, includes `[Diagnostics]` in `MODULE STATES`, and keeps its PowerShell zip helper in `%TEMP%` so it is not bundled inside the report folder.
+- The doctor (`install-outlaw-menu.ps1 -Diagnose`) adds `diagnostics-last.txt` and `diagnostics-prev.txt` to `Desktop\OutlawMenu-Issue-Report-<stamp>.zip` when present.
+
+### Developer-only fast iteration (workspace `tools/`, never shipped)
+
+- `tools/DevTest.lua` is loaded only when present in the live `Scripts/` folder; `tools/build-release.ps1` rejects it in release archives.
+- **Bridge:** command polling every ~75 ms; writes `test-result.txt` (`id`, `command`, `ok`, `error`, `ms`, `at`) for `@<id>|<command>` messages and `test-status.txt` every 500 ms (`ready`, `time`, `pawn`, `world`, `inLobby`, `inMission`, `menu`, `fastboot`, `fastmission`, `fastmissionPhase`, `fastsaloon`, `startupError`). `tools/devctl.py` speaks this protocol; no foreground window or mouse-coordinate clicks are needed.
+- **`fastboot`:** inside the game, clicks the real UMG template buttons (`F_ClickButton(button)`) through Welcome accept → Create Session → Offline/LAN → waits for `BP_Player_Lobby_C`. Warm run ~3 s; cold launch bridge ready ~9.5 s and fastboot to lobby ~11 s while title UI settles.
+- **`fastsaloon`:** calls `CheatMenu.returnToLobby` in a mission; live return to saloon took **1.31 s**.
+- **`fastmission[:filter]`:** boots if needed → calls `BP_Player_Lobby_C:F_StartMissionPreparation` → waits for visible `UI_StartMission_C` → picks a **visible** contract widget (UMG visibility 0 = visible; collapsed widgets are skipped) → waits for the Wanted panel → calls `UI_StartMission_C:F_ClickStartButton` → waits for `BP_Player_C` in `L_Map_*`. Live run: cold start to mission ~61 s total; from saloon ~40 s (engine load dominated).
+- **Safety rules learned live (do not regress):** never broadcast `UI_Template_LargeButton_C.disp_Click` with no arguments — its bound handler expects `(ID:int, Wildcard:FName)` and a no-arg broadcast crashed UE4SS (`crash_2027_01_01_04_45_05.4417291.dmp`, removed). Click via `F_ClickButton(button)` instead. Never press Start Mission without a selected visible contract — doing so produces a black transition.
+- **Other bridge commands:** `uiwidgets:<Class>[:filter]`, `uiclick:<Class>:<field>`, `uiinvoke:<Class>:<field>:<method>[:argMode]`, `diag`, `diagwrite`, `diagreset`, plus existing probes (`state`, `newmods`, `objrow`, `objprobe`, `objcall`, etc.).
+- **`tools/devctl.py` usage:**
+  ```text
+  python tools/devctl.py status
+  python tools/devctl.py boot          # launch if needed + fastboot -> saloon
+  python tools/devctl.py mission woodlands
+  python tools/devctl.py saloon        # return to saloon (~1.3 s)
+  python tools/devctl.py cycle woodlands
+  python tools/devctl.py diag --full
+  python tools/devctl.py cmd "<DevTest command>"
+  python tools/devctl.py log -n 60
+  ```
+  Use `--mod-dir` or `OUTLAW_MENU_DIR` for a different install path. `tools/devctl.py` and `tools/DevTest.lua` are workspace-only; `.gitignore` keeps them out of normal repo tooling except explicit source tracking if desired.
+
+## Imported mod features (v0.5.25)
+
+Nine more Nexus Far Far West mods were integrated in our own Lua modules inside the existing tabs (no extra mod folders needed). They are feature adaptations/integrations, not copies of the original mod folders; see `THIRD-PARTY-NOTICES.md` for author credits and Nexus links.
+
+### Weapon Shop (PROGRESS → SERVICES; F2)
+
+- Own Lua implementation inspired by Nexus mod 43 **WeaponSHOP** by **MörkBTW**.
+- `Scripts/WeaponShop.lua` opens the game's `UI_Equipment_Selection_Weapons_C` directly with `WidgetBlueprintLibrary:Create(controller, widgetClass, controller)` in the saloon and in missions; reuses an existing widget instance if present, closes with `F_Close`/`F_CloseEquipment`, clears input/visibility state and falls back to the weapons NPC `F_Interact` when direct creation is unavailable.
+- Toggle from PROGRESS → SERVICES or press physical **F2**; the menu key remains Insert/F8. No profile value is needed (the shop is an on-demand window).
+- Live-verified: direct open/close in saloon and in mission (`open=true, visible=true` → `closed, open=false`).
+
+### Basically Free Titles (PROGRESS → SERVICES)
+
+- Own Lua implementation inspired by Nexus mod 36 **Basically Free Titles** by **Chivved**.
+- `Scripts/DataTweaks.lua` edits live rows of `DT_PlayerTitles.DT_PlayerTitles` (40 rows): `goldPrice=0`, `canBeBoughtWithGold=true`, `hiddenIfNotOwned=false`, `requiredChallenge=None`. Originals are saved per field and restored when toggled OFF.
+- Live-verified: `titleSheriff` changed to `goldPrice=0` / `requiredChallenge=None`; OFF restored 160 fields including the original `requiredChallenge`.
+
+### Unrestricted Jokers (JOKERS)
+
+- Own Lua implementation inspired by Nexus mod 24 **Unrestricted Jokers** by **EmoUsedHM01**.
+- `Scripts/DataTweaks.lua` edits live rows of `DT_PlayerJokers.DT_PlayerJokers` (188 rows): sets `isEnabled`, `canBeBought`, `canBeGambled`, `canBeRandomlyLooted`, `canBeLootedInSolo`, `canBeDroppedInGame` to true and clears `associatedChallenge`; OFF restores every saved original.
+- Works in the saloon and alongside the existing JOKERS catalog/spawner. Live-verified: `jokerCdrAcid` flags true + `associatedChallenge=None`; OFF restored 1316 fields (original `canBeDroppedInGame=false`, `associatedChallenge=challengeLvl50Acid`).
+
+### ADS FOV Boost (AIM & ESP)
+
+- Own Lua implementation inspired by Nexus mod 35 **Increased Aim FOV** by **NotOfficeChair**.
+- `Scripts/AimFov.lua` scales each equipped item's `BP_Item.weaponAimFocal` zoom loss from its saved original; cycles **OFF → -50% → -75% → -100%** (the -50% option matches the original mod's halved ADS zoom loss). The held item is patched and kept patched when switching weapons; OFF/reset restores all saved originals.
+- Live-verified: cycling through 50/75/100% then OFF restored 1 weapon and state returned `patched=0`.
+
+### Auto Grabber (WORLD)
+
+- Own Lua implementation inspired by Nexus mod 34 **Auto Grabber** by **GoldBl4d3**.
+- `Scripts/AutoGrab.lua` is mission-only and automatically interacts with nearby loot chests, ammo boxes (`BP_AmmoBox_C`, `BP_AmmoBox_Spell_C`, `BP_AmmoBox_Utility_C`, `BP_AmmoBox_Throw_C`) and gold ore (`BP_GoldOre_C`) using the actor's `F_Interact(controller, 0)` with pawn and chest `F_Open` fallbacks.
+- Independent CHESTS / AMMO / GOLD ORE category toggles; radius 200–2000 in steps of 50 when adjusted, ±100 buttons in the menu, default 1000; throttled to at most 2 interactions per 0.2 s; skips open chests; remembers recent attempts for 1.5 s.
+- Live-verified in a Woodlands mission: 53 chests grabbed; 2 ammo boxes and 2 gold ore grabbed with chests OFF; all via `controller+0`.
+
+### More Enemies (WORLD)
+
+- Own Lua runtime implementation inspired by Nexus mod 29 **More Enemies** by **Ettokun**.
+- `Scripts/MoreEnemies.lua` presets x1/x2/x3/x4/x5/x10. Scans loaded event/horde class default objects and live instances (`Default__BP_Event*`, `Default__BP_Horde*`, `PersistentLevel.BP_Event*`, `PersistentLevel.BP_Horde*`), expands spawn-count arrays (`spawnEasy`, `spawnNormal`, `spawnHard`, `spawnVeryHard`, `Normal`, `hard`, `veryHard`) and speeds up `delayBetweenMobs*` by √multiplier. Originals are saved and restored on change/OFF; already-running live events are skipped.
+- Rescans every 2 s while active so blueprints streamed in after entering a mission are patched automatically (already-saved objects skipped). Host-side only; other players do not need the mod option. Not a pak/blueprint replacement like the original mod, so game updates may change which fields are available.
+- Live-verified: x2 in mission patched 66 objects / 203 arrays; OFF restored 243 fields on 66 objects (state 0/0); x2 re-applied cleanly; saved x2 from the saloon grew from 14/44 to 66/203 after mission load.
+
+### Speedometer (CHARACTER)
+
+- Own Lua implementation inspired by Nexus mod 31 **Speedometer** by **Stormyblade**.
+- `Scripts/Speedometer.lua` draws a passive `CanvasView` HUD overlay at the bottom-right in missions (hidden in the lobby/mission-select screen) — it never injects a game UMG TextBlock. Shows live speed, 5 s rolling average and max speed (max resets after 5 s still); units km/h / mph / m/s; three layouts (Speed / Avg / Max, Speed / Max, Speed / Avg). No game hotkeys are stolen.
+- Live-verified: mph + Speed/Max layout visible in mission; state `inGame=true` in mission and `inGame=false` in lobby; OFF disables display.
+
+### Auto Bhop Dash (MOVEMENT)
+
+- Own Lua implementation inspired by Nexus mod 39 **Auto Bhop Dash** by **dzhorismo**.
+- `Scripts/AutoBhop.lua` runs from the existing per-frame update (no UFunction hook). While enabled, holding **Left Shift** on the ground triggers a dash after the configured interval (0.05–1.0 s, default 0.20, ±0.05) and refills dash cooldown while hopping; only the local player is affected. State reports `dashes`, `ticks`, `heldTicks`, `groundTicks`, `lastBail`.
+- Live-verified: holding physical Left Shift for 1.5 s produced 8 dashes (`ticks=248, heldTicks=113, groundTicks=113`).
+
+### More Players (SETTINGS → MORE PLAYERS (HOST))
+
+- Own Lua option inspired by Nexus mod 63 **More Players Mod** by **Ettokun**. **Not a full port:** Nexus 63 is a companion DLL/pak with bytecode edits for 5+ mission objectives and native scaling, and its permissions forbid re-uploading its files. Outlaw Menu therefore bundles nothing from it.
+- Cycles `BP_Manager_Multiplayer_C.MaxPlayers` between **4 / 6 / 8** for lobbies you host, reapplies it, restores the original 4 on OFF, and detects the original Nexus 63 companion files (`Win64\uiautomationcore.dll` / `Content\Paks\~mods\ZZZ_FFWMorePlayers_P.pak`) to show a note. Full 5+ mission objective fixes, UI expansion and native enemy scaling are not included.
+- Live-verified: 4 → 6 → 8 → OFF (vanilla 4) → 6 with matching `currentCap`; a real multi-player connection was not tested.
+
+### Debug & Issue Capture (SETTINGS) + doctor issue ZIP
+
+- `Scripts/DebugReport.lua` (SETTINGS → **CAPTURE DEBUG REPORT (.ZIP)**) creates `OutlawMenu\debug-reports\OutlawMenu-Debug-YYYYMMDD-HHMMSS\` and `.zip` containing a report with module states, installed scripts, `actions.log`, `actions-prev.log`, `config.txt`, `last-crash.txt` (when present), `UE4SS.log`, install log, crash dump names and a README. The zip path is shown in the menu; nothing is uploaded automatically.
+- `release/install-outlaw-menu.ps1 -Diagnose` writes `Desktop\OutlawMenu-Diagnostics.txt` and now also builds `Desktop\OutlawMenu-Issue-Report-<stamp>.zip` with the doctor report, `UE4SS.log`, actions logs, `config.txt` if present, install log, latest in-game debug report and newest crash dump, plus `HOW-TO-SHARE.txt`.
+- Live-verified: in-game capture produced a 31,408 B zip with report/logs/config; doctor produced a 34 KB issue ZIP with diagnostics/logs/config/HOW-TO-SHARE (no crash dump was present).
+
+### v0.5.25 UI / profile / reset
+
+- New panels: PROGRESS → SERVICES (Weapon Shop + Free Titles); JOKERS → UNRESTRICTED JOKERS; AIM & ESP → ADS FOV BOOST; MOVEMENT → AUTO BHOP DASH; CHARACTER → SPEEDOMETER HUD; WORLD bottom split → AUTO GRABBER + MORE ENEMIES; SETTINGS → MORE PLAYERS (HOST) + DEBUG & ISSUE CAPTURE.
+- Saved profile: `speedometer.enabled/unit/layout`, `autoBhop.enabled/interval`, `aimFov.reduction`, `autoGrab.enabled/radius/chests/ammo/goldOre`, `moreEnemies.multiplier`, `morePlayers.cap`, `dataTweaks.freeTitles/unrestrictedJokers`. Startup logs `saved mod profile loaded: ... speedometer, auto bhop dash, ads fov boost, auto grabber, more enemies, more players, title & joker tweaks`; verified live.
+- `RESET ALL MOD OPTIONS` resets all new modules and saves the cleared profile.
+
+## Imported mod features (v0.5.24)
+
+Four Nexus Far Far West mods were integrated into Outlaw Menu's own Lua modules (no extra mod folders needed):
+
+### Magic Bullet (AIM & ESP → `MAGIC BULLET: ON/OFF`)
+
+- Own integration of Nexus mod 82 **Magic Bullet** by **1Stalk**.
+- Registers hooks on `/Game/Items/Assets/BP_PlayerBullet.BP_PlayerBullet_C:F_StartBullet` and `/Game/Items/BP_Item.BP_Item_C:F_TraceBullet`.
+- Selects the nearest enemy within the AIM & ESP **FOV** slider circle (default 20°, 5–45°), preferring critical/head bones; ignores Cactus and Cryptic Nuker/Saloon. Also scans boss weak points, train sections, saloon planks and cryptic spheres.
+- Hitscan shots have `FHitResult` redirected to the target (actor/point/bone) and the trace rotation updated; projectile shots teleport the spawned bullet to the target point. The camera/crosshair is never moved (silent).
+- Saved in `config.txt` as `aim.magicBullet`.
+- Live-verified in the saloon against a spawned training target: both hitscan and projectile hooks logged redirection.
+
+### No Friendly Fire (COMBAT → `NO FRIENDLY FIRE: ON/OFF`)
+
+- Own host-side integration of Nexus mod 118 **No Friendly Fire (Lua Version)** by **RRaccoonO**.
+- Hooks `BP_Player_C:F_ServerDamages`, `BP_PlayerState_C:F_ClientDamagesServer`, `BP_Player_C:F_DamageFeedback` and `BP_PlayerState_C:OnRep_playerHeal`.
+- If attacker and victim are different player characters, float damage is zeroed; the victim is briefly protected (`invincible`, `jokerDamageReduction`, `invincibleFrame`, `tempoInvicible`, `spawnProtectionInvincible`) and any `playerHeal` drop is restored within 400 ms. Restores original values afterwards.
+- Host-side (the damaged player's client/host path must run the mod). Saved as `noFriendlyFire.enabled`.
+- Live-verified hook registration and profile restore; two-player damage prevention was not live-tested in the local session.
+
+### Exploding Hat (COMBAT → `EXPLODING HAT: OFF / SMALL / NUKE`)
+
+- Own integration of Nexus mod 131 **Exploding Hats** by **Hahagaming**.
+- Click the COMBAT button to cycle **OFF → SMALL BLAST → NUKE**.
+- Watches newly constructed `BP_PhysicObject` actors (with a 1 s backup scan of `BP_PhysicObject_Hat_C` / `_Default_C`), arms hats within 600 cm of the local player, and detonates on impact/stop or fuse (3 s small / 4 s nuke). Destroys the hat after the blast; max 4 tracked hats.
+- **SMALL** uses the game's `F_Explosion_Server` (name discovered from game defaults, display `explosionFire1_noPuddles`) with 2 center + 6@300 cm + 10@600 cm ripple (18 explosions). **NUKE** spawns `/Game/Spells/Explosions/BP_Nuke.BP_Nuke_C` via GameplayStatics and boosts the thrown hat 2×.
+- Delayed ripple/nuke steps use a tick-driven queue (not many `ExecuteWithDelay` Lua callbacks) to avoid UE4SS Lua VM stress.
+- Saved as `explodingHat.mode` (`off`, `small`, `nuke`). `S.ExplodingHat.testBlast()` exists for local DevTest only (not a UI button).
+- Live-verified with `NotifyOnNewObject` + spawned hat detonation (`SMALL blast x18`) and nuke spawn; live Battlecry throw not tested.
+
+### Jetpack Deluxe (MOVEMENT → `JETPACK DELUXE`, Cruise Speed −/+)
+
+- Own Lua implementation of Nexus mod 120 **Jetpack Deluxe** by **BattleBradley** (movement + fuel; original C++ Hover Pack bytecode patch and skin swap are intentionally not included).
+- Hooks `/Script/Engine.Character:LaunchCharacter`. While the local player is flying a held `BP_Item_Jetpack_C` (including skin subclasses) and the call overrides both XY/Z, horizontal launch velocity is rewritten:
+  - keeps existing momentum; WASD adds thrust (4000 cm/s²), cruise cap default **1500** (adjustable 500–3000 in 100 steps), backpedal 0.75×;
+  - no keys = keep current horizontal velocity; large foreign launches (impulse/pad) pass through untouched;
+  - Z velocity is left exactly as the game computed it.
+- Sets `transitionDuration = 0` on the local jetpack while ON (restored when OFF) to disable the vanilla takeoff blend; rewinds `T_Fuel` with `GetPlaybackPosition` / `SetPlaybackPosition(0, false, false)` at 10 Hz for infinite fuel.
+- Saved as `jetpack.enabled` + `jetpack.cruiseSpeed`.
+- Live-verified hook registration and velocity rewrite with a test launch (`gameSpd=200 → ours=0`, movement velocity 0); actual equipped-jetpack flight/fuel not live-tested because the test save had no jetpack equipped. `T_Fuel` function signatures verified.
+
+### Saved profile integration
+
+- `SETTINGS → SAVE MOD SETTINGS` now also writes `aim.magicBullet`, `explodingHat.mode`, `noFriendlyFire.enabled`, `jetpack.enabled`, `jetpack.cruiseSpeed`.
+- Startup logged `saved mod profile loaded: combat, aim, self revive, world, drop loop, players, no friendly fire, exploding hat, jetpack`; all four restored live.
+
+### Credits
+
+Magic Bullet by **1Stalk** (Nexus 82), No Friendly Fire (Lua Version) by **RRaccoonO** (Nexus 118), Jetpack Deluxe by **BattleBradley** (Nexus 120), Exploding Hats by **Hahagaming** (Nexus 131). See `THIRD-PARTY-NOTICES.md`.
 
 ### RESOURCES
 
@@ -80,6 +257,7 @@ Screenshots of every tab are in [`docs/screenshots`](screenshots) (`tab-resource
 | **No Spell Cooldown** | Keeps `cooldownSpellA/B/C` at 0 (re-applied every 33 ms, `fastTick` since v0.5.17) so all spells can be spammed. Verified live: rapid Q×3/E×2/C×2 spawned new spell actors with all cooldowns at 0.0; off restores normal ~89 s cooldown. |
 | **Weapons & Spells Anywhere** | **ON by default (v0.5.19).** Forces the saloon gate fields: `BP_Player_Lobby_C.canUseWeapons = true`, `AC_PlayerItems.isInShootingRange = true`, plus `canUseSpells` / `canUseWepA` / `canUseWepB` / `canUseGrenades = true`; re-applied on the 150 ms cheat tick; originals saved per pawn and restored when switched OFF. Live-verified in `L_Lobby` as guest: default ON gave `canUseWeapons=true` / `isInShootingRange=true`; Q cast Voodoo Heal Area (`BP_Item_SpellCast_Voodoo_HealArea_C` actor spawned 0→1) with no shooting-range message; LMB equipped and fired the Winchester with muzzle flash; OFF restored `canUseWeapons=false` and the empty item, ON again restored it. |
 | **Freeze Enemies** | Equivalent to built-in Enemy AI toggle: sets enemy `CustomTimeDilation` to 0.0001 and restores 1.0. Verified live on 19 mission enemies and saloon training targets. |
+| **Enemies Ignore You** | While ON, every `BP_Enemy_C` / `BP_Enemy_TrainingTarget_C` in the local world gets `detectRadius`/`detectRadiusCached` = 0, `attackTarget` cleared, `attackTargetTypes` emptied and subclass player-target fields (`targetPlayer`, `TwistTarget`, `localHitPlayer`) cleared; its actor tick is paused (`SetActorTickEnabled(false)`, saved per actor); and the local player is held `invincible=true` (owned flag; restored OFF/RESET; God Mode preserved). **v0.5.28 fix:** special Cryptic bosses (`BP_Enemy_Cryptic_Saloon_B_C`, `BP_Enemy_Cryptic_Necromancer_B_C`) use timed Blueprint attack chains and spawned hazards (`BP_NecromancerRotatingWalls_C`, `BP_NecromancerSmash_C`, `BP_CrypticSaloon_Mine_B_C`) that ignored targets/types, `isFrozen`, `CustomTimeDilation=0.0001` and target-field clearing; pausing enemy ticks stops direct attack chains and invincibility blocks all remaining hazard/projectile damage. Verified in FarWest: Saloon_B at 120 units had `invincible=true`, paused tick, `types=[]`, radius 0, cleared target fields and health stayed **130/130 for 18 s with God Mode OFF**; OFF restored `invincible=false`, `IsActorTickEnabled=true`, `types=[6]`, radius 2500, `targetPlayer`/`TwistTarget` and attacks resumed (health 124.75 after 2 s). God+Ignore ON → Ignore OFF kept `invincible=true`; God OFF then `invincible=false`. Emptying `attackTargetTypes` is also required: radius/target-only clearing let Woodlands enemies re-acquire between ticks. **Limitation:** local-world edits and client-side invincibility, so offline/session-host use; in a friend's lobby host-simulated AI/health may still apply. Existing enemy-spawned hazards may remain visible/harmless until they expire; no damage lands while ON. |
 | **Self Revive** | Nexus mod 151 feature, **toggle in COMBAT, off by default**. While **SELF REVIVE: ON**, a lethal hit (the game swaps you to `BP_PlayerGhost_C`, or `playerHeal <= 0` in a mission) is revived **automatically** — no prompt window and no Y/N keys (v0.5.8). Calls the ghost's `F_Revive_Server()`, restores health/shield, and grants **3 seconds of protection** (`invincible=true` unless God Mode already holds it). 0.5 s cooldown between auto revives. Also works as a co-op client: the user's 2026-12-29 matchmade co-op session log shows `F_Revive_Server()` reviving the player repeatedly before v0.5.8. See [Self Revive details](#self-revive-details). |
 
 **Actions (2×2 grid):**
@@ -253,9 +431,9 @@ Co-op session player list and player-targeted actions. Works offline and in co-o
 - **RESET ALL MOD OPTIONS** — resets every tab (Combat, Aim & ESP, Self Revive, World, Drop Loop, PLAYERS team toggles) to defaults and saves the cleared profile; hotkeys/Noclip speed are preserved.
 - **CLIENT-SIDE / CO-OP MOD** note, menu keys, and the version line.
 
-### ABOUT (v0.5.9; current version line v0.5.23)
+### ABOUT (v0.5.9; current version line v0.5.29)
 
-- **About the mod** — shows **`Version <current>`** (e.g. `Version 0.5.23`) and a short description of Outlaw Menu (14-tab mod menu for Far Far West 0.4.0.2).
+- **About the mod** — shows **`Version <current>`** (e.g. `Version 0.5.29`) and a short description of Outlaw Menu (14-tab mod menu for Far Far West 0.4.0.2).
 - **Links** — GitHub (`github.com/jlaiii/far-far-west-outlaw-menu`), website (`jlaiii.github.io/far-far-west-outlaw-menu`) and author (`jlaiii`).
 - **Made with AI** — says plainly that the mod, docs and menu were fully made with AI using **DeepSeek** (DeepSeek Harness, DeepSeek V4.1-Flash) and **OMP** (the coding agent harness), and that this is a test / fun project.
 - **Fan-project disclaimer** — not affiliated with Evil Raptor, Fireshine Games, Nexus Mods or DeepSeek; play offline or co-op with friends, only in friends' lobbies online.
@@ -451,9 +629,12 @@ When the game boots, Outlaw Menu shows a small click-through toast at the bottom
 
 ## Troubleshooting
 
+- **Menu text small / buttons misaligned / clicks off-target (UI scaling, v0.5.29):** the menu scales as one piece from a 980×740 base canvas up to 1.35× (1.35× at 1440p/1080p; down to 0.5× for small windows) and hit boxes scale with it. If text looks wrong after changing game resolution or window mode, reopen the menu; if clicks miss, send your game resolution plus `UE4SS.log`.
+- **Mouse cursor stays visible / mouse-look dead after closing the menu (fixed v0.5.28):** after opening the menu, toggling something and closing it (including F8), `MousePanel:hide` now calls `SetFocusToGameViewport()` after `SetInputMode_GameOnly`, and `main.lua` calls `releaseGameplayInput()` after close/world-change plus a 1.5 s 33 ms watchdog (releases look/move ignore, sets GameOnly + viewport focus, hides cursor, clears `BP_Manager_Menu.isUiMode`; skipped while a native game menu is open). Logs show `menu opened`/`menu closed`, `[MousePanel] hide done ... lookIgnored=false err=nil`, and `menu input release (menu-close): ...`. If it still happens, check that no native game menu/chat is open and send `UE4SS.log` + `actions.log`.
+- **Enemies Ignore You still lets special bosses attack (fixed v0.5.28):** v0.5.27 cleared targets/radii/target types only; Cryptic Saloon_B/Necromancer_B timed attacks and rotating-wall/smash/mine hazards ignored those (and `F_FreezeEnemy`/`CustomTimeDilation` too). v0.5.28 also pauses enemy actor ticks and holds the local player invincible while ON; OFF/RESET restores ticks/targets/types/radii and releases the invincibility (God Mode stays intact). No UE4SS crash dump is generated for these cases; the game process stays alive.
 - **Menu stays open / glitches after the host starts a mission or another level change (fixed v0.5.18):** the game's `PlayerController` survives a lobby → mission transition, and UMG host widgets created with `WidgetBlueprintLibrary.Create(controller, class, controller)` are owned by it. The old renderer discarded its reference on a world change without calling `SetVisibility`/`RemoveFromParent` (`Renderer:hide(abandon=true)` skipped cleanup), so the old menu overlay remained on screen and could not be closed by `DETACH`/Close. v0.5.18 always hides + removes a valid host even when abandoning a stale world, and `updateVisible` detects `renderer:isCurrent() == false` (controller/world changed), logs `world/controller changed while menu open: menu closed`, closes the menu, clears cursor capture and calls `renderer:discard(true)` (which also releases the shared input lock via `MousePanel:hide(true)`). Verified live 2026-12-29 05:37:56 as guest: host started a mission with the menu open → log line present, no leftover overlay in screenshot, menu reopened/closed cleanly afterward.
 - **Crash diagnostics (v0.5.17):** every `[OutlawMenu]` log line is appended to `ue4ss\Mods\OutlawMenu\actions.log` (no timestamp; each launch rotates it to `actions-prev.log`). On startup the mod looks for the newest `ue4ss\crash_*.dmp` (`dir /b /o-d` through `io.popen`) and compares its name with `ue4ss\Mods\OutlawMenu\last-crash.txt`. A newer dump logs `CRASH: previous session left a UE4SS crash dump: <file>` followed by `CRASH: last Outlaw Menu activity before crash (25 lines):` and the tail of `actions-prev.log`. Without a new dump it logs `journal: no new UE4SS crash dump since previous launch (latest ...)`. The journal, `actions-prev.log` and `last-crash.txt` are runtime files and are never packaged in release archives. UE4SS writes `crash_*.dmp` next to `UE4SS.dll` (`ue4ss\`), so include that file plus the `CRASH:` lines when reporting crashes. **The 2026-12-29 05:12 crash dump** (38 MB, access violation `0xc0000005` at `UE4SS.dll+0xc77550`, inside the Lua table lookup path, 1.4 s after spawning a Joker) occurred after 14 gift-all clicks (~840 pickups), two boss spawns, and with infinite ammo / no spell CD / rapid fire / infinite dash / auto heal / auto revive / self revive active; the earlier 03:54 / 04:21 dumps were also inside UE4SS's Lua runtime. **The 2026-12-29 06:23:56 crash dump** hit the identical `UE4SS.dll+0xc77550` Lua-table fault. That session had `giftAll` auto waiting at **506 pickup actors**, then the Mission Item Drop Loop was set to all three items × 10 every 0.30 s and spawned **810 pickups in 8 seconds**, followed by Self Revive firing 17 times in ~8 s on a ghost (auto revived #69–#85) and several Movement slider adjustments before the crash. v0.5.20 adds the DropLoop 300-pickup cap and pauses Self Revive after 3 attempts on the same ghost or 5 revives in 3 s, to cut these triggers; it does not repair UE4SS itself. The new crash journal reported the prior crash's last 25 actions correctly on the next launch.
-- **Menu does not appear:** run `DIAGNOSE-OUTLAW-MENU.bat` first and read `Desktop\OutlawMenu-Diagnostics.txt`. Check that `ue4ss\Mods\OutlawMenu` exists, that UE4SS loaded successfully in `ue4ss\UE4SS.log`, and that the game is the 0.4.0.2 / CL 5353 build. The log should contain `Outlaw Menu v0.5.23 loaded: 14 tabs, mod options, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.` and `menu key bound: Insert`. If the doctor reports missing `dwmapi.dll`, `UE4SS.dll`, settings or signatures, use the **WithUE4SS** ZIP and run `INSTALL-OUTLAW-MENU.bat`.
+- **Menu does not appear:** run `DIAGNOSE-OUTLAW-MENU.bat` first and read `Desktop\OutlawMenu-Diagnostics.txt` (the doctor now also creates `Desktop\OutlawMenu-Issue-Report-<stamp>.zip` with the diagnostics, logs, config, diagnostics-last/prev, latest debug report and crash dump to share for support). Check that `ue4ss\Mods\OutlawMenu` exists, that UE4SS loaded successfully in `ue4ss\UE4SS.log`, and that the game is the 0.4.0.2 / CL 5353 build. The log should contain `Outlaw Menu v0.5.26 loaded: 14 tabs, ... debug capture, diagnostics ready.` and `menu key bound: Insert`. If the doctor reports missing `dwmapi.dll`, `UE4SS.dll`, settings or signatures, use the **WithUE4SS** ZIP and run `INSTALL-OUTLAW-MENU.bat`. For in-game problems, use SETTINGS → **CAPTURE DEBUG REPORT (.ZIP)** and share the zip it creates under `OutlawMenu\debug-reports\`; for crashes also include the newest `ue4ss\crash_*.dmp` (the doctor issue ZIP adds it automatically). The mod writes `diagnostics-last.txt` every 5 s and records the previous session's snapshot on the next launch as `CRASH: DIAG ...`.
 - **Clicking fast / rapid menu clicks crashed the game (fixed v0.5.23):** the old click path called `handleAction` and a full `renderMenu()` synchronously from every left-click callback; a rapid burst could run many heavy action/render callbacks in one frame and hit a UE4SS Lua runtime access violation. v0.5.23 ignores clicks closer than **0.20 s**, prevents re-entrant actions, coalesces redraws onto the 33 ms tick and debounces the Insert/F8 menu keys. Startup logs `menu input guard: 0.20 s click debounce, coalesced render`; ignored bursts log `menu click ignored: 0.20 s guard active (N ignored total)` (throttled to every 2 s). If the menu feels slow to respond after spam-clicking, wait 0.2 s between clicks; normal clicking is unaffected.
 - **Removed from an online session / "The ban hammer has spoken!" / "Connection Lost" while using the drop loop:** that is the game removing your client from someone else's online lobby, not a mod crash (the Far Far West game log shows `kick_received` and `ConnectionLost`; no crash dump is written). The Mission Item Drop Loop spawns pickups with Server RPCs and is meant for offline play or co-op with friends in your own/friends' lobbies only — do not use it in a random matchmade lobby. Since v0.5.10 guests can use it with friends (a small friends-only note sits in SETTINGS); the rest of the mod options follow the same friends-only rule.
 - **Installer did not find the game / failed:** make sure you extracted the whole ZIP (including `INSTALL-OUTLAW-MENU.bat`, `DIAGNOSE-OUTLAW-MENU.bat`, `install-outlaw-menu.ps1` and `ue4ss`), then double-click `INSTALL-OUTLAW-MENU.bat` again. If automatic detection fails, pick your Far Far West folder in the folder window or paste the Win64 folder path (the folder containing `FarFarWest-Win64-Shipping.exe`) when prompted. Previous files are backed up in `Win64\OutlawMenu-Backups\`; details are written to `%TEMP%\OutlawMenu-Install.log`. **"Illegal characters in path"** is an old v0.5.7–v0.5.22 installer bug during UAC elevation (trailing backslash escaped the quote) — use the v0.5.23 installer. **"UE4SS is not installed"** means you downloaded the ModOnly archive without existing UE4SS — use the WithUE4SS archive instead.

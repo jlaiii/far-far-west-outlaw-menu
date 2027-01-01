@@ -1,3 +1,326 @@
+# Outlaw Menu v0.5.29 — test evidence
+
+**Date:** 1 January 2027  
+**Mod:** Outlaw Menu v0.5.29 (local candidate; not yet pushed or uploaded)  
+**Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4  
+**Scope:** UI readability pass — global scaling for larger text/controls, header/footer cleanup, trimmed wording across all 14 tabs, larger PLAYERS buttons. No features, tabs, actions or button IDs changed; v0.5.28 behavior unchanged.
+
+## Results summary (v0.5.29, 2027-01-01 06:00–06:08 local)
+
+| Area | Result |
+| --- | --- |
+| Lua/Python syntax | **Pass** — `tools/check_lua.py OutlawMenu`: 31 scripts OK; `tools/check_lua.py tools`: `DevTest.lua` OK; `python -m py_compile tools/devctl.py` OK. |
+| UI scaling | **Pass** — at 2560×1440 `uiScale = 1.35`, scene 1323×999 centered; body text ~17.5 px, section headers 20 px, title 35 px, tabs ~15 px. All 14 tabs captured in dev (`%TEMP%\ffw-v0529-{resources,progress,jokers,combat,aim,movement,character,world,mission,players,props,teleport,settings,about}.png` + contact sheet `ffw-v0529-sheet.png`); full-size COMBAT (`ffw-v0529-combat.png`), SETTINGS (`ffw-v0529-settings.png`) and PLAYERS (`ffw-v0529-players.png`, buttons/hints at 11 base px) checked for readability/overlaps — none found. |
+| Scaled hit boxes | **Pass** — real mouse clicks on the scaled dev layout: COMBAT tab at (966,323) → `action tab value=combat`; `Enemies Ignore You` at (1497,576) → `action toggleCheat value=enemyIgnore` + `[Cheats] Enemies Ignore You ON`; F8 close → `[MousePanel] hide done sameMenu=true keepUi=false otherUi=false cursor=false menuUi=false lookIgnored=false err=nil`, `menu input release (menu-close): cursor false->false menuUi false->false lookIgnored false->false`, `menu closed`. |
+| Installer UX | **Pass** — PowerShell parser OK; broken-package preflight exited 1 with `The Outlaw Menu package looks incomplete (missing: ...)` and `No game files were changed.` before touching the game. Batch launcher (`INSTALL-OUTLAW-MENU.bat -GameWin64 ... -SkipLaunch -NoPause`) from the temp release build showed numbered steps `1 of 5`–`5 of 5`, `Package: WithUE4SS (Recommended)`, kept `config.txt` and unrelated `TestOtherMod` UE4SS mod, backed up `20270101-061238`, printed `Verified Outlaw Menu v0.5.29` + `SUCCESS!` + `WHAT TO DO NEXT`, exit 0; ModOnly batch install exit 0 (backup `20270101-061241`); `DIAGNOSE-OUTLAW-MENU.bat -NoPause` exit 0 with `[OK]` checks and Desktop diagnostics + issue-report ZIP. BAT launchers no longer add a second pause; PowerShell owns the single close prompt. Interactive UAC/SmartScreen and double-click close prompt were not automated (batch file executed through PowerShell with args). |
+| Clean install | **Pass** — final install run through the updated `INSTALL-OUTLAW-MENU.bat -GameWin64 ... -SkipLaunch -NoPause` from the temp `build-full`: numbered steps, `Package: WithUE4SS (Recommended) - installs UE4SS + Outlaw Menu v0.5.29`, `Backup saved to ...\OutlawMenu-Backups\20270101-061317`, `Verified Outlaw Menu v0.5.29`, `SUCCESS! Outlaw Menu v0.5.29 is installed.`, `WHAT TO DO NEXT`, exit 0. Live folder had `Scripts` (31 `.lua` scripts, no DevTest/test/config files), `enabled.txt` (`OutlawMenu v0.5.29`) and `licenses` only; `diff -rq` against the build's `ue4ss\Mods\OutlawMenu` was empty before launch. |
+| Clean launch | **Pass** — `session start v0.5.29 2027-01-01 06:13:30`; `journal: crash detection active (no crash_*.dmp found in ue4ss folder)`; `[Diagnostics] installed: tracking 22 module tick(s)`; `Outlaw Menu v0.5.29 loaded`; `startup toast shown: Outlaw Menu v0.5.29 loaded (bottom-left, 15 s)` at 06:13:31 and `startup toast hidden after 15 s` at 06:13:46. `diagnostics-last.txt`: `Errors since start: 0`, `Slow module ticks (>=50 ms): 0`, 22 tracked tick functions, FPS 75.0, process alive/responding; no `crash_*.dmp`, no `ERROR`/`CRASH` lines after session start. |
+| Clean real input | **Pass** — clean title screen at 2560×1440 after the final install: real F8 open → click COMBAT tab (966,323) → `action tab value=combat`; F8 close → `[MousePanel] hide done sameMenu=true keepUi=true otherUi=true cursor=true menuUi=true lookIgnored=false err=nil`, `menu input release (menu-close): native UI open, leaving UI input`, `menu closed`. Title native UI keeps its cursor by design. Earlier clean-build run also verified ABOUT tab click and Close-button click; screenshot `%TEMP%\ffw-v0529-clean-combat.png` shows the clean v0.5.29 menu. |
+| Not live-tested | Viewports below 1920×1080 (`uiScale < 1.35`, floor 0.5) and extreme aspect ratios; co-op guest behavior unchanged from v0.5.28. |
+| Local state | **Prepared, not published** — no GitHub push/release or Nexus upload; last published stays v0.5.23. v0.5.28 archives moved to `nexus-upload/archive-v0.5.28/`; live install is clean v0.5.29 left running at the title screen with the menu closed and no crash dump. |
+
+### Key live log lines (2027-01-01 06:07 local, clean v0.5.29)
+
+```
+06:07:16 [OutlawMenu] session start v0.5.29 2027-01-01 06:07:16
+06:07:17 [OutlawMenu] journal: crash detection active (no crash_*.dmp found in ue4ss folder)
+06:07:17 [OutlawMenu] [Diagnostics] installed: tracking 22 module tick(s); crash snapshot -> diagnostics-last.txt
+06:07:17 [OutlawMenu] Outlaw Menu v0.5.29 loaded: 14 tabs, mod options, ...
+06:07:18 [OutlawMenu] startup toast shown: Outlaw Menu v0.5.29 loaded (bottom-left, 15 s)
+06:07:33 [OutlawMenu] startup toast hidden after 15 s
+06:07:51 [OutlawMenu] menu opened
+06:07:52 [OutlawMenu] action tab value=combat
+06:07:53 [OutlawMenu] action tab value=about
+06:07:54 [OutlawMenu] [MousePanel] hide done sameMenu=true keepUi=true otherUi=true cursor=true menuUi=true lookIgnored=false err=nil
+06:07:54 [OutlawMenu] menu input release (menu-close): native UI open, leaving UI input
+06:07:54 [OutlawMenu] menu closed
+06:07:57 [OutlawMenu] action close value=nil
+06:07:57 [OutlawMenu] menu closed
+```
+
+### Scaled dev-build log lines (2027-01-01 06:03 local, 2560×1440)
+
+```
+06:03:55 [OutlawMenu] action tab value=combat
+06:03:56 [OutlawMenu] action toggleCheat value=enemyIgnore
+06:03:56 [OutlawMenu] [Cheats] Enemies Ignore You ON
+06:03:57 [OutlawMenu] [MousePanel] hide done sameMenu=true keepUi=false otherUi=false cursor=false menuUi=false lookIgnored=false err=nil
+06:03:57 [OutlawMenu] menu input release (menu-close): cursor false->false menuUi false->false lookIgnored false->false
+06:03:57 [OutlawMenu] menu closed
+```
+
+---
+
+## Previous release — v0.5.28 test evidence
+
+**Date:** 1 January 2027  
+**Mod:** Outlaw Menu v0.5.28 (local candidate; not yet pushed or uploaded)  
+**Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4  
+**Scope:** fixes after v0.5.27 user report — Enemies Ignore You vs special Cryptic bosses; menu close restores mouse-look/UI input.
+
+## User report evidence (before fix, v0.5.27 clean build)
+
+- No UE4SS `crash_*.dmp` and no game crash existed: process `FarFarWest-Win64-Shipping` stayed alive/responding; `UE4SS.log` had no `ERROR`/`CRASH` after session start. `actions.log` showed the user's `action toggleCheat value=enemyIgnore` ON/OFF activity; live reproduction in FarWest confirmed health dropping while special enemies attacked (`BP_Enemy_Cryptic_Saloon_B_C`/`Necromancer_B` + hazards).
+- **Mouse stuck reproduced** on v0.5.27 in FarWest: real F8 open → real mouse click COMBAT `Enemies Ignore You` → real F8 close left OS cursor visible/free and camera look dead (`mouse_event` moved cursor 1514→1991, camera unchanged; screenshot `%TEMP%\ffw-test-closed2.png`).
+
+## Results summary (v0.5.28, 2027-01-01 ~05:53–05:58 local)
+
+| Area | Result |
+| --- | --- |
+| Lua/Python syntax | **Pass** — `tools/check_lua.py OutlawMenu`: 31 scripts OK; `tools/check_lua.py tools`: `DevTest.lua` OK. |
+| Mouse close fix | **Pass** — `MousePanel.hide` now calls `SetFocusToGameViewport()` after `SetInputMode_GameOnly`; `main.lua` close/world-change calls `releaseGameplayInput()` and runs a 1.5 s watchdog. Real F8 → click toggle → F8 on v0.5.28 logged `[MousePanel] hide done sameMenu=true keepUi=false otherUi=false cursor=nil menuUi=nil lookIgnored=false err=nil`, `menu input release (menu-close): cursor false->false menuUi false->false lookIgnored false->false`, `menu closed`; mouse movement rotated the camera after close (`%TEMP%\ffw-look-after.png`, md5 differs). |
+| Special boss repro (why v0.5.27 failed) | **Confirmed** — FarWest `BP_Enemy_Cryptic_Saloon_B_C` and `BP_Enemy_Cryptic_Necromancer_B_C` still hit with targets/types/radii cleared and player-target fields (`targetPlayer`, `TwistTarget`) cleared. Damage logs: Saloon_B 10.0 ×4 + 1.5 bursts; Necromancer_B 5.0/s + `BP_NecromancerRotatingWalls_C` 10.0 + `BP_NecromancerSmash_C` 5.0 + `BP_CrypticSaloon_Mine_B_C` 8.0. Clearing targets+`isFrozen` (`F_FreezeEnemy`) + `Freeze AI` (`CustomTimeDilation=0.0001`) + disabling spawned hazard ticks did not stop all sources; diagnostic `BP_Player_C:F_ServerDamages` hook logged hits but zeroing the float param did not prevent health loss (130→100→47.5→32.5). |
+| Enemy Ignore fix | **Pass** — while ON, enemy actor ticks paused (`SetActorTickEnabled(false)`) and player held `invincible=true` (owned flag; God Mode preserved) in addition to target/type/radius/target-field clearing. FarWest Saloon_B boss at 120 units with God Mode OFF: ON → `invincible=true`, `IsActorTickEnabled=false`, `attackTargetTypes=[]`, radius/cached 0, cleared target fields; **health stayed 130/130 for 18 s**. OFF → restored `invincible=false`, `IsActorTickEnabled=true`, `attackTargetTypes=[6]`, radius/cached 2500, `targetPlayer`/`TwistTarget` restored and health dropped to 124.75 after 2 s (attacks resumed). |
+| God Mode interaction | **Pass** — God Mode ON + Ignore ON → Ignore OFF kept `invincible=true` (God Mode intact); God Mode OFF then `invincible=false`. God Mode OFF while Ignore ON kept `invincible=true`; Ignore OFF then `invincible=false`. |
+| Clean install + launch | **Pass** — installer from `release/build-full` (backup `Win64\OutlawMenu-Backups\20270101-055838`) logged `Verified Outlaw Menu v0.5.28` and `SUCCESS! Outlaw Menu v0.5.28 is installed.`; live folder had 31 Lua scripts + `enabled.txt` (`OutlawMenu v0.5.28`) + licenses only (no config/test/DevTest/diagnostics/debug-reports), and `diff -rq` against `release/build-full/ue4ss/Mods/OutlawMenu` was empty before launch. Clean launch logged `session start v0.5.28 2027-01-01 05:58:47`, `journal: crash detection active (no crash_*.dmp found)`, `[Diagnostics] installed: tracking 22 module tick(s)`, `Outlaw Menu v0.5.28 loaded`, `startup toast shown` 05:58:48 and `startup toast hidden after 15 s` 05:59:03; `diagnostics-last.txt` created (0 errors, 22 tracked); no crash dumps or OutlawMenu errors. Real-input clean title check: accepted title notice, F8 opened menu, clicked COMBAT tab, F8 closed → `[MousePanel] hide done sameMenu=true keepUi=true otherUi=true cursor=true menuUi=true lookIgnored=false err=nil`, `menu input release (menu-close): native UI open, leaving UI input`, `menu closed`; title-screen native UI legitimately keeps its cursor; mission gameplay restore was verified above in the dev build with the same scripts. |
+| Not live-tested | Co-op guest (enemy AI/health host-controlled), long soak, non-1080p/other resolutions. Existing boss-spawned hazards may remain visible/harmless until expiry. |
+| Local state | **Prepared, not published** — no GitHub push/release or Nexus upload; last published stays v0.5.23. v0.5.27 archived under `nexus-upload/archive-v0.5.27/`; live install reloaded from clean v0.5.28 build and left at the title screen with the menu closed. |
+
+### Key live log lines (2027-01-01 05:56–05:57 local)
+
+```
+05:56:11 [Cheats] Enemies Ignore You ON
+05:56:15 DIAG enemyprobe #1 BP_Enemy_Cryptic_Saloon_B_C ... dist=120 types=[] radius=0.0 cached=0.0
+05:56:16 DIAG instinfo val invincible=true | playerHeal=130.0
+05:56:33 DIAG instinfo val invincible=true | playerHeal=130.0
+05:56:38 [Cheats] enemies ignore restored 34 actors
+05:56:38 [Cheats] Enemies Ignore You OFF
+05:56:39 DIAG instinfo val invincible=false | playerHeal=130.0
+05:56:40 DIAG callfn BP_Enemy_Cryptic_Saloon_B_C.IsActorTickEnabled ... results=1 [true]
+05:56:40 DIAG instinfo val targetPlayer=OBJ[BP_Player_C] ... attackTargetTypes=<array n=1> ... detectRadius=2500.0 ... TwistTarget=OBJ[BP_Player_C]
+05:56:42 DIAG instinfo val invincible=false | playerHeal=124.75
+05:57:01 action toggleCheat value=enemyIgnore / [Cheats] Enemies Ignore You ON
+05:57:02 [MousePanel] hide done sameMenu=true keepUi=false otherUi=false ... lookIgnored=false err=nil
+05:57:02 menu input release (menu-close): cursor false->false menuUi false->false lookIgnored false->false
+05:57:02 menu closed
+05:58:47 session start v0.5.28 2027-01-01 05:58:47
+05:58:47 [Diagnostics] installed: tracking 22 module tick(s); crash snapshot -> diagnostics-last.txt
+05:58:47 Outlaw Menu v0.5.28 loaded: 14 tabs, ...
+05:58:48 startup toast shown: Outlaw Menu v0.5.28 loaded (bottom-left, 15 s)
+05:59:03 startup toast hidden after 15 s
+05:59:47 [MousePanel] show open controller=BP_PlayerController_C ... priorCursor=true priorUi=true ...
+05:59:47 menu opened
+05:59:55 [MousePanel] hide done sameMenu=true keepUi=true otherUi=true cursor=true menuUi=true lookIgnored=false err=nil
+05:59:55 menu input release (menu-close): native UI open, leaving UI input
+05:59:55 menu closed
+```
+
+---
+
+# Outlaw Menu v0.5.27 — test evidence
+
+**Date:** 1 January 2027  
+**Mod:** Outlaw Menu v0.5.27 (local candidate; not yet pushed or uploaded)  
+**Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4  
+**Scope:** COMBAT toggle **Enemies Ignore You** (clear enemy target/target types, zero detection radii, restore originals).
+
+## Results summary (v0.5.27, 2027-01-01 ~05:16–05:29 local)
+
+| Area | Result |
+| --- | --- |
+| Lua/Python syntax | **Pass** — `tools/check_lua.py OutlawMenu`: 31 mod scripts OK; `tools/check_lua.py tools`: `DevTest.lua` OK; `python -m py_compile tools/devctl.py` OK. |
+| Canyon toggle test | **Pass** — 19 enemies; ON cleared Vulture `attackTarget` (`OBJ[BP_Player_C]` → invalid userdata), set `detectRadius` 10000 → 0 and `detectRadiusCached` 65536 → 0; health 130 → 121 during toggle transition, then held at 121 while ON; OFF restored target/radii (10000/65536) and boss attacks resumed. |
+| Woodlands damage-suppression test | **Pass** — with only radii/`attackTarget` cleared (first iteration, 41 enemies), health dropped 130 → 51 while every sampled `attackTarget` was empty; adding `attackTargetTypes` = `{}` gave `types=[]`, `radius=0.0`, `cached=0.0` and cleared targets for all 41 enemies, and health stayed **130/130 for 10 s with God Mode OFF**. OFF restored 41 actors (types `[6]`, radii 10000/65536 boss, 2500 adds, valid player target). |
+| RESET ALL / restore | **Pass** — RESET ALL while ON restored 32 actors to valid targets/types/radii; no stuck immune enemies observed. |
+| Spawn while ON | **Pass** — fresh Woodlands mission: toggled ON first, then `spawnBoss` + `teleportboss`; the newly spawned boss and adds were picked up by the 150 ms tick (sample list count 33; all `types=[]`, radius 0, target cleared) and health stayed 130/130 for ~8 s with God Mode OFF. |
+| UI / interaction | **Pass** — COMBAT tab shows 13 toggles in 7 rows (2 columns) with `Enemies Ignore You: ON/OFF` directly after `Freeze Enemies`; ACTIONS buttons and the updated note do not overlap (`%TEMP%\ffw-v0527-combat.png`). MousePanel `trigger:cheat-enemyIgnore` logged `ok=true`, `[Cheats] Enemies Ignore You ON`, and state `activeTab=combat visible=true message=Enemies Ignore You: ON (5 enemies).` in the saloon (training targets). |
+| Profile save/restore | **Pass** — `modsave` wrote `profileVersion=1` and `cheats.toggles.enemyIgnore=1`; after restart log showed `[Cheats] saved settings restored: 2 toggle(s) ON...` and `saved mod profile loaded: combat, ...`; lobby training target read back `attackTargetTypes=<array n=0> | detectRadius=0.0 | detectRadiusCached=0.0 | isFrozen=false` (restored ON and not frozen). |
+| Clean install + launch | **Pass** — installer from `release/build-full` (backup `Win64\OutlawMenu-Backups\20270101-053016`) logged `Verified Outlaw Menu v0.5.27` and `SUCCESS! Outlaw Menu v0.5.27 is installed.`; live folder had 31 Lua scripts + `enabled.txt` (`OutlawMenu v0.5.27`) + licenses only (no config/test/DevTest/diagnostics/debug-reports), and `diff -rq` against `release/build-full/ue4ss/Mods/OutlawMenu` was empty before launch. Clean launch logged `session start v0.5.27 2027-01-01 05:30:29`, `journal: crash detection active (no crash_*.dmp found)`, `[Diagnostics] installed: tracking 22 module tick(s)`, `Outlaw Menu v0.5.27 loaded`, `startup toast shown` 05:30:30 and `startup toast hidden after 15 s` 05:30:45; `diagnostics-last.txt` created (6,876 B, 0 errors, 22 tracked, max frame 186.00 ms); no crash dumps or OutlawMenu errors. |
+| Not live-tested | Co-op guest behavior (enemy AI is host-simulated; local writes expected to affect only local world), long soak, Cryptic Train boss with the final `attackTargetTypes` change (it was probed during the first iteration; same mechanism covers all `BP_Enemy_C` subclasses), non-1080p/other UI resolutions. |
+| Local state | **Prepared, not published** — no GitHub push/release or Nexus upload; last published remains v0.5.23. v0.5.26 archived in `nexus-upload/archive-v0.5.26/`; v0.5.27 live files reloaded clean from the release build after dev testing; game left running on the clean title screen with docs/evidence updated and final archives rebuilt. |
+
+### Key live log lines (2027-01-01 05:28–05:29 local)
+
+```
+05:28:47 session start v0.5.27 2027-01-01 05:28:47
+05:28:48 Outlaw Menu v0.5.27 loaded: 14 tabs, mod options, ...
+05:28:48 startup toast shown: Outlaw Menu v0.5.27 loaded (bottom-left, 15 s)
+05:29:05 DIAG trigger id=cheat-enemyIgnore ok=true err=nil
+05:29:05 [Cheats] Enemies Ignore You ON
+05:29:06 STATE menu activeTab=combat visible=true ... message=Enemies Ignore You: ON (5 enemies).
+05:29:07 DevTest modsave ok=true message=Mod settings saved to config.txt.
+05:29:31 [Cheats] saved settings restored: 2 toggle(s) ON, 8 value(s) (applied in background)
+05:29:31 saved mod profile loaded: combat, aim, self revive, world, drop loop, players, ...
+05:29:44 DIAG instinfo val attackTargetTypes=<array n=0> | detectRadius=0.0 | detectRadiusCached=0.0 | isFrozen=false
+05:30:29 session start v0.5.27 2027-01-01 05:30:29
+05:30:30 journal: crash detection active (no crash_*.dmp found in ue4ss folder)
+05:30:30 [Diagnostics] installed: tracking 22 module tick(s); crash snapshot -> diagnostics-last.txt
+05:30:30 Outlaw Menu v0.5.27 loaded: 14 tabs, ...
+05:30:30 startup toast shown: Outlaw Menu v0.5.27 loaded (bottom-left, 15 s)
+05:30:45 startup toast hidden after 15 s
+```
+
+---
+
+# Outlaw Menu v0.5.26 — test evidence
+
+**Date:** 1 January 2027  
+**Mod:** Outlaw Menu v0.5.26 (local candidate; not yet pushed or uploaded)  
+**Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4  
+**Scope:** public runtime diagnostics + crash breadcrumbs + diagnostics in debug reports/doctor; dev-only fast control bridge (`tools/DevTest.lua` + `tools/devctl.py`, not shipped).
+
+## Results summary (v0.5.26, 2027-01-01 ~04:57–05:05 local)
+
+| Area | Result |
+| --- | --- |
+| Lua/Python syntax | **Pass** — `tools/check_lua.py OutlawMenu`: 31 mod scripts OK; `tools/check_lua.py tools`: `DevTest.lua` OK; `python -m py_compile tools/devctl.py` OK. |
+| Diagnostics runtime | **Pass (live, Woodlands mission)** — after ~52 s uptime: FPS 75.0, frame avg 13.33 ms / max 814 ms (loading spike), Lua memory 6796.5 KB, Errors 0, Slow ticks 0, **22 tracked functions**. Top costs: `World.tick` count 317 avg 0.757 ms max 11 ms; `Noclip.updateBoost` count 937 avg 0.227 ms max 14 ms; `Cheats.tick` count 317 avg 0.397 ms max 12 ms; `Cheats.fastTick`, `Aimbot.tick`, `Jetpack.update`, `AutoBhop.update`, etc. all 0 errors. Snapshot written to `diagnostics-last.txt` every 5 s. |
+| Diagnostics coverage | **Pass** — wrappers installed for every module `tick` plus `AutoBhop.update`, `Cheats.fastTick`, `Noclip.updateBoost`, `Noclip.updateCombat`, `Jetpack.update`, `Players.attachTick`; `main.reportError` forwards to `noteError`; snapshot includes module states for all public modules incl. `Diagnostics`. |
+| Crash breadcrumbs | **Pass (dummy crash dump)** — created a dummy newest `crash_2027_01_02_00_00_00.0000000.dmp` then restarted; startup logged `CRASH: previous session left a UE4SS crash dump: ...`, `CRASH: diagnostics snapshot before crash (last 40 lines):` and `CRASH: DIAG ...` lines from rotated `diagnostics-prev.txt`; dummy dump and `last-crash.txt` removed after test. |
+| Debug & Issue Capture | **Pass** — report zip `OutlawMenu-Debug-20270101-050349.zip` included `diagnostics.txt` (6,820 B), `diagnostics-prev.txt` (6,885 B), `report.txt` with `[Diagnostics]`, actions logs, config, crash-dumps, UE4SS log; **no `_zip.ps1`** inside the folder/zip (helper moved to `%TEMP%`). |
+| Doctor issue ZIP | **Pass** — `-Diagnose` built `OutlawMenu-Issue-Report-20270101-050351.zip` containing `OutlawMenu-Diagnostics.txt`, `UE4SS.log`, `actions*.log`, `config.txt`, `diagnostics-last.txt`, `diagnostics-prev.txt`, latest `OutlawMenu-Debug-*.zip`, `OutlawMenu-Install.log`, `HOW-TO-SHARE.txt`. |
+| Dev fast loop — boot | **Pass** — `devctl.py boot` warm title→lobby **3.42 s** after command (3.63 s total); cold launch (Steam → bridge ready) **9.5 s**, `fastboot` reached lobby **11.45 s** later while title UI settled. Drives real UMG buttons (`F_ClickButton(button)` on Welcome accept → Create Session → Offline/LAN) inside the game with no foreground window/mouse-coordinate clicks. |
+| Dev fast loop — saloon | **Pass** — `devctl.py saloon` from a Woodlands mission: `returnToLobby ok=true`, in lobby **1.31 s** after command. |
+| Dev fast loop — mission | **Pass** — `devctl.py mission woodlands`: cold start (boot + fastmission) reached a mission **40.11 s** after fastmission (≈61 s total from cold launch); from saloon **39.85 s** (engine level load dominates; UI selection/start ~1 s). `fastmission` selects only visible contract widgets (skips collapsed/locked) and waits for the Wanted panel before pressing Start Mission. |
+| Safety regression | **Pass** — no live crash dumps generated after the fixes. Earlier probing crashes were diagnosed and removed: no-arg `UI_Template_LargeButton_C.disp_Click:Broadcast()` crashed UE4SS (`crash_2027_01_01_04_45_05.4417291.dmp`, handler expects `(ID:int, Wildcard:FName)`; bridge now never does that); pressing Start Mission without selecting a contract caused a black transition (fixed by visible-contract selection). |
+| Release build | **Pass** — `tools/build-release.ps1 -SkipDesktop`: full + modonly mod files match project source (**34 files** = 31 scripts + `enabled.txt` + 2 licenses), no DevTest/config/log/crash artifacts, docs match source including `docs/REFERENCE.md`, installer scripts match, WithUE4SS loader core 18 files match vendor. |
+| Clean install + launch | **Pass** — installer from `release/build-full` (backup `Win64\OutlawMenu-Backups\20270101-050440`) logged `Verified Outlaw Menu v0.5.26` and `SUCCESS! Outlaw Menu v0.5.26 is installed.`; live folder has 31 Lua scripts + `enabled.txt` (`OutlawMenu v0.5.26`) + licenses only, no config/test/DevTest/debug-reports. Clean launch logged `session start v0.5.26 2027-01-01 05:04:52`, `journal: crash detection active (no crash_*.dmp found)`, `[Diagnostics] installed: tracking 22 module tick(s)`, `Outlaw Menu v0.5.26 loaded`, `startup toast shown` 05:04:53 and `startup toast hidden after 15 s` 05:05:08; `diagnostics-last.txt` created (6,876 B); no crash dumps or OutlawMenu errors. |
+| Not live-tested | A genuine game/UE4SS crash dump after the new diagnostics instrumentation (dummy dump verified the report path); multi-hour diagnostics soak; more than one previous-session rotation; dev UMG fastboot on non-English UI/resolutions. |
+| Local state | **Prepared, not published** — workspace + temp repo clone synced; no GitHub push/release or Nexus upload; last published remains v0.5.23. Live install left clean at the title screen; v0.5.25 files archived in `nexus-upload/archive-v0.5.25/`. |
+
+### Key live log lines (2027-01-01 04:57–05:05 local)
+
+```
+04:57:27 [Diagnostics] installed: tracking 17 module tick(s); crash snapshot -> diagnostics-last.txt   (old build; 22 after extra wrappers)
+04:59:54 DIAGSTATE ... avgFrameMs=30.65 errors=0 fps=32.6 ... maxFrameMs=893.0 memoryKB=3990 ...
+05:02:17 CRASH: previous session left a UE4SS crash dump: crash_2027_01_02_00_00_00.0000000.dmp
+05:02:17 CRASH: diagnostics snapshot before crash (last 40 lines):
+05:02:17 CRASH: DIAG ... (previous snapshot lines)
+05:03:09 diagnostics-last.txt: FPS 75.0, frame avg 13.33 ms / max 814 ms, Lua 6796.5 KB, Errors 0, 22 tracked
+05:04:52 session start v0.5.26 2027-01-01 05:04:52
+05:04:52 journal: crash detection active (no crash_*.dmp found in ue4ss folder)
+05:04:52 [Diagnostics] installed: tracking 22 module tick(s); crash snapshot -> diagnostics-last.txt
+05:04:52 Outlaw Menu v0.5.26 loaded: 14 tabs, ... debug capture, diagnostics ready.
+05:04:53 startup toast shown: Outlaw Menu v0.5.26 loaded (bottom-left, 15 s)
+05:05:08 startup toast hidden after 15 s
+```
+
+---
+
+# Outlaw Menu v0.5.25 — test evidence
+
+**Date:** 1 January 2027  
+**Mod:** Outlaw Menu v0.5.25 (local candidate; not yet pushed or uploaded)  
+**Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4  
+**Scope:** nine imported Nexus mods integrated in existing tabs — Weapon Shop (43), Basically Free Titles (36), Increased Aim FOV (35), Auto Grabber (34), Speedometer (31), More Enemies (29), Unrestricted Jokers (24), Auto Bhop Dash (39), More Players (63-inspired) — plus in-game Debug & Issue Capture and the doctor issue ZIP, saved-profile/reset integration and UI layout.
+
+## Results summary (v0.5.25, 2027-01-01 ~04:09–04:28 local)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — `tools/check_lua.py OutlawMenu`: 30 mod scripts OK; `tools/check_lua.py tools`: `DevTest.lua` OK. |
+| Auto Bhop Dash | **Pass (live, saloon)** — toggled ON; held physical Left Shift 1.5 s → 8 dashes, `ticks=248, heldTicks=113, groundTicks=113`; frame-loop update works (no hook). |
+| Speedometer | **Pass (live, mission)** — ON + mph + Speed/Max layout visible bottom-right in mission; `inGame=true` in mission, `inGame=false` in lobby/saloon and overlay hidden on the mission-select map; OFF disables display. |
+| ADS FOV Boost | **Pass (live, mission)** — cycled 50% → 75% → 100% → OFF with a held weapon; OFF logged `[AimFov] restored 1 weapon(s)` and state `patched=0, reduction=0`. |
+| Weapon Shop | **Pass (live)** — direct open in saloon (`opened (1)`) and in mission (`open=true, visible=true`); close logged `[WeaponShop] closed` and state `open=false`. |
+| Auto Grabber | **Pass (live, Woodlands missions)** — chests ON: 53 chests grabbed via `controller+0`; chests OFF + radius 2000: 2 ammo boxes (`BP_AmmoBox_Spell_C`, `BP_AmmoBox_Utility_C`) and 2 gold ore (one spawned 150 cm ahead + one nearby) grabbed; categories counted separately; skipped already-open chests; mission-only. Default radius changed to 1000 after tests; menu shows `Radius: 1000`. |
+| More Enemies | **Pass (live, saloon + mission)** — x2 in mission patched 66 objects / 203 arrays; x1 logged `restored 243 fields on 66 objects`, state returned `applied=false, patchedArrays=0, patchedObjects=0`; x2 re-applied cleanly. Saved x2 loaded in saloon patched 14 objects / 44 arrays and automatically grew to 66 objects / 203 arrays after mission blueprints streamed in (incremental rescan fix); no crash. |
+| More Players | **Pass (live)** — cycled `MaxPlayers` 4 → 6 → 8 → OFF (vanilla 4) → 6; state `currentCap` matched each step; `companionDetected=false`. Actual 5+ player connection not tested. |
+| Basically Free Titles | **Pass (live)** — ON applied to 40 rows; `titleSheriff` read back `goldPrice=0`, `canBeBoughtWithGold=true`, `hiddenIfNotOwned=false`, `requiredChallenge=STR:None`; OFF restored 160 fields with original `requiredChallenge=STR:challengeFinish50Con…`. |
+| Unrestricted Jokers | **Pass (live)** — ON applied to 188 rows; `jokerCdrAcid` read back `canBeBought/canBeGambled/canBeRandomlyLooted/canBeLootedInSolo/canBeDroppedInGame=true`, `associatedChallenge=STR:None`; OFF restored 1316 fields with original `canBeDroppedInGame=false`, `associatedChallenge=STR:challengeLvl50Acid`. |
+| Saved profile | **Pass (live)** — saved Speedometer ON (mph, Speed/Max), AutoBhop 0.30 s, AimFov 50%, AutoGrab ON radius 2000 (chests off, ammo/gold ore on), MoreEnemies x2, MorePlayers 6, Free Titles + Unrestricted Jokers ON; restart logged `saved mod profile loaded: ... speedometer, auto bhop dash, ads fov boost, auto grabber, more enemies, more players, title & joker tweaks` and every module restored the saved values. |
+| Debug & Issue Capture | **Pass (live, mission)** — `CAPTURE DEBUG REPORT (.ZIP)` produced `OutlawMenu-Debug-20270101-042331.zip` (31,408 B) with report + module states, actions logs, config, install log, UE4SS log, README and crash-dump list. |
+| Doctor issue ZIP | **Pass (live)** — `-Diagnose` produced `OutlawMenu-Issue-Report-20270101-041830.zip` (33,937 B) on Desktop containing `OutlawMenu-Diagnostics.txt`, `UE4SS.log`, `actions.log`, `actions-prev.log`, `config.txt`, `OutlawMenu-Install.log`, `HOW-TO-SHARE.txt`; no upload. |
+| UI layout (clean install) | **Pass** — 2560x1440 screenshots show PROGRESS (SERVICES) with no overlap, JOKERS (UNRESTRICTED JOKERS), AIM & ESP (ADS FOV LOSS), MOVEMENT (JETPACK DELUXE + AUTO BHOP DASH), CHARACTER (SPEEDOMETER HUD), WORLD (AUTO GRABBER + MORE ENEMIES) and SETTINGS (MORE PLAYERS (HOST) + DEBUG & ISSUE CAPTURE), all readable and inside the menu. Screenshots `%TEMP%\ffw-final-progress.png`, `ffw-final-jokers.png`, `ffw-final-aim.png`, `ffw-final-move.png`, `ffw-final-char.png`, `ffw-final-world.png`, `ffw-final-settings.png`. |
+| Release build | **Pass** — `tools/build-release.ps1 -SkipDesktop`: full + modonly mod files match project source (33 files each), no DevTest/config/log/crash/dump artifacts, docs match source incl. `docs/REFERENCE.md`, installer scripts match, WithUE4SS loader core 18 files match vendor; zips built with SHA-256 recorded in `nexus-upload/SHA256SUMS.txt`. |
+| Clean install + launch | **Pass** — installer from `release/build-full` (backup `Win64\OutlawMenu-Backups\20270101-042643`) logged `Verified Outlaw Menu v0.5.25` and `SUCCESS! Outlaw Menu v0.5.25 is installed.`; live folder has 30 Lua scripts + `enabled.txt` (`OutlawMenu v0.5.25`) + licenses only, no config/test-command/DevTest/debug-reports. Clean launch logged `session start v0.5.25 2027-01-01 04:26:56`, `saved mod profile: none yet`, `Outlaw Menu v0.5.25 loaded`, `startup toast shown` at 04:26:56 and `startup toast hidden after 15 s` at 04:27:11; no crash dumps, no OutlawMenu errors. |
+| Not tested | Real 5+ player lobby connection; native 5+ mission objective fixes/scaling (not included by design); full mission completion under MoreEnemies x2; non-default AutoBhop intervals other than 0.30 s profile restore; non-16:9 layouts; two-player No Friendly Fire (unchanged from v0.5.24). |
+| Local state | **Prepared, not published** — workspace + temp repo clone synced; no GitHub push/release or Nexus upload performed; waiting for user approval. Live install left clean at the saloon, menu closed; v0.5.24 release zips archived in `nexus-upload/archive-v0.5.24/`. |
+
+### Key live log lines (2027-01-01 04:09–04:27 local)
+
+```
+04:09:58 [AutoBhop] ON (0.20 s) hold Left Shift on the ground
+04:10:01 NEWSTATE AutoBhop ... dashes=8 enabled=true groundTicks=113 heldTicks=113 interval=0.2 ... ticks=248
+04:10:05 [DataTweaks] free titles applied to 40 rows
+04:10:06 [DataTweaks] unrestricted jokers applied to 188 rows
+04:10:10 [DataTweaks] free titles restored (160 fields)
+04:10:11 [DataTweaks] unrestricted jokers restored (1316 fields)
+04:12:05 NEWSTATE AutoGrab ... grabbedChests=3 ... lastVia=controller+0 radius=1150
+04:13:57 [AimFov] reduction 50%        → 04:13:58 reduction 75% → 04:14:23 reduction 100%
+04:14:25 [AimFov] restored 1 weapon(s) / OFF
+04:14:32 [WeaponShop] opened (1)       → 04:14:35 [WeaponShop] closed
+04:15:32 mod settings saved to config.txt
+04:15:49 saved mod profile loaded: ..., speedometer, auto bhop dash, ads fov boost, auto grabber, more enemies, more players, title & joker tweaks
+04:17:03 [AutoGrab] grabbed ammo (1 total) / (2 total)  [BP_AmmoBox_Spell_C, controller+0]
+04:17:48 [AutoGrab] grabbed goldOre (3 total) / (4 total) [spawned BP_GoldOre_C, controller+0]
+04:21:22 [MoreEnemies] multiplier x2 applied to 13 objects (40 arrays) from 15 candidates
+04:21:25 [MoreEnemies] multiplier x2 applied to 14 objects (44 arrays) from 16 candidates
+04:22:38 [MoreEnemies] multiplier x2 applied to 20 objects (65 arrays) from 24 candidates
+04:22:43 [MoreEnemies] multiplier x2 applied to 66 objects (203 arrays) from 162 candidates
+04:23:23 [MoreEnemies] restored 243 fields on 66 objects / OFF
+04:23:26 [MoreEnemies] multiplier x2 applied to 66 objects (203 arrays) from 162 candidates
+04:23:31 [DebugReport] report saved: ...\debug-reports\OutlawMenu-Debug-20270101-042331.zip
+04:26:56 session start v0.5.25 2027-01-01 04:26:56
+04:26:56 saved mod profile: none yet (press SAVE MOD SETTINGS in SETTINGS to save toggles and values)
+04:26:56 Outlaw Menu v0.5.25 loaded: 14 tabs, ... weapon shop, speedometer, auto bhop, ads fov, auto grabber, more enemies, more players, unrestricted jokers, free titles, debug capture ready.
+04:26:56 startup toast shown: Outlaw Menu v0.5.25 loaded (bottom-left, 15 s)
+04:27:11 startup toast hidden after 15 s
+```
+
+### v0.5.25 limitations recorded honestly
+
+- **More Players (Nexus 63):** Lua lobby-cap option only (`BP_Manager_Multiplayer_C.MaxPlayers` 4/6/8); Nexus 63's DLL/pak are not bundled (its permissions forbid re-upload) and its native 5+ mission-objective fixes / UI expansion / native scaling are not reproduced.
+- **Auto Grabber:** mission-only; interacts with nearby loot chests, ammo boxes and gold ore; radius 200–2000 (default 1000), 2 interactions per 0.2 s; actual pickups depend on the game's interaction result.
+- **ADS FOV Boost:** scales `BP_Item.weaponAimFocal` on the currently equipped weapon and remembers each item; cycle is OFF / -50% / -75% / -100% (the -25% step is not exposed in the menu cycle).
+- **More Enemies:** host-side runtime edits to loaded event/horde blueprints (not a pak replacement); rescans every 2 s for newly loaded mission blueprints; running events are skipped; full mission completion under x2 was not run.
+- **Speedometer:** shown only for non-lobby `BP_Player*` pawns (hidden in lobby/mission-select); passive CanvasView overlay; non-16:9 placement untested.
+- **DataTweaks:** live DataTable row edits last for the session and restore on OFF; game updates can rename fields.
+
+---
+
+# Outlaw Menu v0.5.24 — test evidence
+
+**Date:** 1 January 2027  
+**Mod:** Outlaw Menu v0.5.24 (local candidate; not yet pushed or uploaded)  
+**Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4  
+**Scope:** imported mod features — Magic Bullet, No Friendly Fire, Exploding Hat, Jetpack Deluxe — UI layout and saved-profile integration.
+
+## Results summary (v0.5.24 dev build)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 21 mod scripts + `tools/DevTest.lua` pass `tools/check_lua.py`. |
+| COMBAT layout | **Pass** — 12 toggles fit 2 columns; `NO FRIENDLY FIRE: OFF` and `EXPLODING HAT: SMALL` present; actions/note readable; screenshot `%TEMP%\ffw-v0524-combat.png`. |
+| AIM & ESP layout | **Pass** — `MAGIC BULLET: OFF` button at right-column row 7 with explanatory note; screenshot `%TEMP%\ffw-v0524-aim.png`. |
+| MOVEMENT layout | **Pass** — new full-width `JETPACK DELUXE: OFF` panel + `Cruise Speed: 1500` −/+ controls fit under the existing panels; screenshot `%TEMP%\ffw-v0524-move.png`. |
+| Magic Bullet | **Pass (live, saloon + spawned target)** — hooks registered: `F_StartBullet hook registered` and `F_TraceBullet hook registered at /Game/Items/BP_Item.BP_Item_C:F_TraceBullet`. Spawned `BP_Enemy_TrainingTarget_C` 4 m ahead, fired one shot with `MAGIC BULLET: ON`; log: `[Aimbot] Magic Bullet: hitscan shot redirected to Training Target (BP_Enemy_TrainingTarget_C)` and `[Aimbot] Magic Bullet: projectile redirected to Training Target (BP_Enemy_TrainingTarget_C)`. Test scene `%TEMP%\ffw-magic-test.png`. |
+| Magic Bullet saved profile | **Pass** — `aim.magicBullet=1` saved; restart logged `Magic Bullet: F_StartBullet hook registered` + `Magic Bullet ON`; after entering the saloon, deferred `F_TraceBullet` hook registered (`Registered script hook ... BP_Item_C:F_TraceBullet`). |
+| No Friendly Fire | **Partial (hooks only)** — toggling ON logged `[NoFriendlyFire] hooks active (host-side player damage guard)` and `ON (host-side; player damage is blocked and health restored)`; profile restore did the same at startup. Two-player actual damage prevention was **not** live-tested (no second player in the local test session). |
+| Exploding Hat modes | **Pass** — `SMALL` called game `F_Explosion_Server('explosionFire1_noPuddles')` with `SMALL blast x18`; `NUKE` spawned BP_Nuke (`NUKE x1 at 2943 13276 343`) without crashing. `NotifyOnNewObject` registered for `/Game/Meshes/PhysicObjects/BP_PhysicObject.BP_PhysicObject_C`. |
+| Exploding Hat watcher | **Pass after stability fix** — spawned `BP_PhysicObject_Hat_C` in front of the player with SMALL enabled; module armed it (`watching newly thrown hats near the player`) and detonated on fuse (`SMALL blast x18`), remaining responsive. An earlier dev test using 18 `ExecuteWithDelay` Lua callbacks crashed in `UE4SS.dll+0xc77550`; replaced with a tick-driven scheduled queue and reran the 18-explosion ripple twice with no crash. No live Battlecry throw was performed. |
+| Jetpack Deluxe hook | **Pass (hook + movement math)** — `Character:LaunchCharacter hook active`; direct test `LaunchCharacter(X=200,Z=100)` with the forced test state produced `[Jetpack] movement active: currentSpd=0 gameSpd=200 ours=0` and `CharacterMovement.Velocity = 0,0,0` (no horizontal motion), proving the hook rewrote the launch velocity before original execution. `T_Fuel` methods verified: `GetPlaybackPosition` returns float; `SetPlaybackPosition(NewPosition, bFireEvents, bFireUpdate)`. Real equipped-jetpack flight/fuel/hover were **not** live-tested because the test save had no jetpack equipped. |
+| Saved profile | **Pass** — config saved `aim.magicBullet=1`, `noFriendlyFire.enabled=1`, `explodingHat.mode=small`, `jetpack.enabled=1`, `jetpack.cruiseSpeed=1500`; restart logged `saved mod profile loaded: combat, aim, self revive, world, drop loop, players, no friendly fire, exploding hat, jetpack`; `NoFriendlyFire ON`, `Jetpack ON`, `ExplodingHat` watcher active, Magic Bullet hooks active. |
+| Release build | **Pass** — `tools/build-release.ps1 -SkipDesktop`: full + modonly mod files match project source (24 files each), no helper/config/log/crash artifacts, docs match source incl. `docs/REFERENCE.md`, installer scripts match, WithUE4SS loader core 18 files match; final ZIP sizes and SHA-256 hashes are recorded in `nexus-upload/UPLOAD-CHECKLIST.md` and `HANDOFF.md`. |
+| Clean install + launch | **Pass** — installer against the real Steam Win64 folder: backup `OutlawMenu-Backups\20270101-032635`, `Verified Outlaw Menu v0.5.24`, `SUCCESS! Outlaw Menu v0.5.24 is installed.`; live `OutlawMenu` = 21 scripts + `enabled.txt` (`OutlawMenu v0.5.24`) + licenses, no DevTest/config/test-command. Clean launch: `session start v0.5.24`, `journal: crash detection active (no crash_*.dmp found in ue4ss folder)`, hotkeys N/J/H defaults, `saved mod profile: none yet`, `menu input guard: 0.20 s click debounce, coalesced render`, `Outlaw Menu v0.5.24 loaded` with imported mod modules line, `startup toast shown: Outlaw Menu v0.5.24 loaded (bottom-left, 15 s)`, `startup toast hidden after 15 s`. Game left running clean at the title screen. |
+| Not tested | Two-player No Friendly Fire damage prevention; actual Battlecry hat throw (spawned-hat watcher tested); actual equipped jetpack movement/fuel; Hover Pack infinite hover (intentionally not ported); non-16:9. |
+| Local state | **Prepared, not published** — build ZIPs in `release/dist` and `nexus-upload`, docs synced to the temp repo clone if applicable; no GitHub push/release or Nexus upload performed; waiting for user approval. |
+
+### Key live log lines (2027-01-01 03:16–03:21 local)
+
+```
+03:16:43 action aimToggle value=magicBullet
+03:16:43 [Aimbot] Magic Bullet: F_StartBullet hook registered
+03:16:43 [Aimbot] Magic Bullet: F_TraceBullet hook registered at /Game/Items/BP_Item.BP_Item_C:F_TraceBullet
+03:17:51 [Aimbot] Magic Bullet: hitscan shot redirected to Training Target (BP_Enemy_TrainingTarget_C)
+03:17:51 [Aimbot] Magic Bullet: projectile redirected to Training Target (BP_Enemy_TrainingTarget_C)
+03:13:57 [ExplodingHat] explosions use game F_Explosion_Server ('explosionFire1_noPuddles')
+03:13:57 [ExplodingHat] SMALL blast x18 at 70 13276 455
+03:16:14 [ExplodingHat] SMALL blast x18 at 70 13276 455   (tick-queue build, stable)
+03:09:56 [Jetpack] Character:LaunchCharacter hook active
+03:09:56 [Jetpack] movement active: currentSpd=0 gameSpd=200 ours=0
+03:21:17 [NoFriendlyFire] hooks active (host-side player damage guard)
+03:21:17 [Jetpack] Character:LaunchCharacter hook active
+03:21:17 saved mod profile loaded: combat, aim, self revive, world, drop loop, players, no friendly fire, exploding hat, jetpack
+03:26:48 session start v0.5.24 2027-01-01 03:26:48
+03:26:48 journal: crash detection active (no crash_*.dmp found in ue4ss folder)
+03:26:49 Outlaw Menu v0.5.24 loaded: 14 tabs, mod options, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip, magic bullet, no friendly fire, exploding hats, jetpack deluxe ready.
+03:26:49 startup toast shown: Outlaw Menu v0.5.24 loaded (bottom-left, 15 s)
+03:27:04 startup toast hidden after 15 s
+```
+
+---
+
 # Outlaw Menu v0.5.23 — test evidence
 
 **Date:** 1 January 2027  
