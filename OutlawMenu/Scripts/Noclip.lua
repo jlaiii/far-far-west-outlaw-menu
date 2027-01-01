@@ -367,7 +367,8 @@ local function startExitGuard()
     exitGuard.active = true
     local generation = exitGuard.generation
     local handle
-    handle = LoopInGameThreadWithDelay(5, function()
+    handle = LoopInGameThreadWithDelay(33, function()
+        local okGuard, errGuard = pcall(function()
         if generation ~= exitGuard.generation or not exitGuard.active then
             if handle then pcall(CancelDelayedAction, handle) end
             return
@@ -384,6 +385,8 @@ local function startExitGuard()
             log(string.format('exit camera held at player FOV %.2f across the game transition (%d corrections)',
                 targetFov, exitGuard.corrections))
         end
+        end)
+        if not okGuard then log('exit camera guard error: ' .. tostring(errGuard)) end
     end)
     exitGuard.handle = handle
 end
@@ -515,11 +518,11 @@ local function keyDown(controller, key)
 end
 
 function N.updateBoost()
-    -- When freecam is inactive, polling for it every 50 ms costs a controller
-    -- lookup + FindFirstOf scan. Probe 5x/s until a freecam appears, then run
-    -- at full cadence while it is active.
+    -- When freecam is inactive, polling for it costs a controller lookup +
+    -- FindFirstOf scan. Probe twice per second until a freecam appears, then
+    -- run at full cadence while it is active.
     local now = os.clock()
-    if not boost.active and now - (boost.lastProbe or 0) < 0.2 then return end
+    if not boost.active and now - (boost.lastProbe or 0) < 0.5 then return end
     boost.lastProbe = now
     local current = state()
     if not current.active then
@@ -804,24 +807,37 @@ local function enableCombatInternal(pawn)
         speedMultiplier)
 end
 
-function N.enableCombat()
+function N.enableCombat(retryCount)
     if combat.active then return true, 'Combat noclip is already on.' end
     local usable, reason = N.canUseCombat()
     if not usable then return false, reason end
+    retryCount = tonumber(retryCount) or 0
     local controller = localController()
     local pawn = controller and U.field(controller, 'Pawn')
     if U.valid(pawn) and isFreecam(pawn) then
-        local offOk, offMessage = N.disable()
-        if not offOk then return false, offMessage end
+        if retryCount == 0 then
+            local offOk, offMessage = N.disable()
+            if not offOk then return false, offMessage end
+        end
         local after = localController()
         local afterPawn = after and U.field(after, 'Pawn')
         if U.valid(afterPawn) and not isFreecam(afterPawn) then
             return enableCombatInternal(afterPawn)
         end
-        log('freecam exit pending; scheduling combat noclip enable')
-        once(250, function()
-            local ok, message = N.enableCombat()
-            log('scheduled combat enable ok=' .. tostring(ok) .. ' message=' .. tostring(message))
+        if retryCount >= 24 then
+            log('freecam exit pending; giving up combat noclip switch')
+            return false, 'Could not leave freecam yet. Try Combat Noclip again.'
+        end
+        if retryCount == 0 then
+            log('freecam exit pending; waiting for freecam to release')
+        end
+        -- Only poll the controller pawn here; never resend freecam removal or
+        -- restart the exit guard from inside this retry loop.
+        once(150, function()
+            local ok, message = N.enableCombat(retryCount + 1)
+            if not ok or retryCount + 1 >= 24 then
+                log('scheduled combat enable ok=' .. tostring(ok) .. ' message=' .. tostring(message))
+            end
         end)
         return true, 'Noclip off. Switching to Combat Noclip...'
     end

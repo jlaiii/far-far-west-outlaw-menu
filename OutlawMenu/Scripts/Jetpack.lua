@@ -329,7 +329,10 @@ local function ensureHook()
         hookError = 'RegisterHook is not available on this game build.'
         return false
     end
-    local ok, pre, post = pcall(RegisterHook, '/Script/Engine.Character:LaunchCharacter', onLaunch)
+    local ok, pre, post = pcall(RegisterHook, '/Script/Engine.Character:LaunchCharacter', function(...)
+        local okHook, errHook = pcall(onLaunch, ...)
+        if not okHook then logOnce('hook-error', 'LaunchCharacter hook error: ' .. tostring(errHook)) end
+    end)
     if ok and pre ~= false then
         hookInstalled = true
         hookError = nil

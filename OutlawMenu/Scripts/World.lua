@@ -1393,6 +1393,13 @@ end
 -- ---------------------------------------------------------------------------
 
 local function tickInternal()
+    -- Fast idle exit: ordinary gameplay with default weather/time and no
+    -- props or rainbow activity needs no controller/world scans at all.
+    if pendingAtmoUpdates == 0 and weather == 'normal' and timeOfDay == 'default'
+        and not rainbow.on and not pendingRainbow
+        and #tracked == 0 and #pendingSpawns == 0 then
+        return
+    end
     local now = os.clock()
     local c = context()
     local worldKey = c.worldKey

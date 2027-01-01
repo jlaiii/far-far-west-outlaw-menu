@@ -58,14 +58,11 @@ local NAME_SOURCES = {
     '/Game/Enemies/Assets/BP_EnemyProjectile.Default__BP_EnemyProjectile_C',
 }
 local HAT_CLASSES = { 'BP_PhysicObject_Hat_C', 'BP_PhysicObject_Hat_Default_C' }
-local PHYSICS_OBJECT_PATH = '/Game/Meshes/PhysicObjects/BP_PhysicObject.BP_PhysicObject_C'
 local FALLBACK_EXPLOSION = 'explosionIce2_BreakFreeze_Large'
 
 local mode = 'off'
 local seen = {}
 local watchers = {}
-local notifyRegistered = false
-local notifyTriedAt = 0
 local lastScanAt = 0
 local lastBlastAt = -100
 local explosionNames = {}
@@ -398,25 +395,10 @@ local function primeExistingHats()
     end)
 end
 
-local function tryRegisterNotify()
-    if notifyRegistered then return end
-    local now = os.clock()
-    if now - notifyTriedAt < 1.0 then return end
-    notifyTriedAt = now
-    if type(NotifyOnNewObject) ~= 'function' then return end
-    local okClass, cls = pcall(StaticFindObject, PHYSICS_OBJECT_PATH)
-    if not okClass or not U.valid(cls) then return end
-    local ok, err = pcall(NotifyOnNewObject, PHYSICS_OBJECT_PATH, function(obj)
-        if mode == 'off' or not isHat(obj) then return end
-        schedule(40, function() armHat(obj) end)
-    end)
-    if ok then
-        notifyRegistered = true
-        logOnce('notify', 'watching physics objects for thrown hats')
-    else
-        logOnce('notify-fail', 'NotifyOnNewObject unavailable: ' .. tostring(err))
-    end
-end
+-- Exploding Hat intentionally does not use NotifyOnNewObject. That UE4SS
+-- callback can receive UFunction objects while iterating new UObjects, and
+-- constructing the UFunction wrapper crashes the Lua VM. The bounded class scan
+-- in M.tick finds hats without any engine-wide callback.
 
 local function updateWatcher(w, now)
     if w.done then return true end
@@ -502,7 +484,6 @@ local function setModeInternal(newMode, silent)
     primeExistingHats()
     lastScanAt = 0
     if not silent then
-        tryRegisterNotify()
         local label = MODE_LABELS[mode] or mode
         log(label .. ' ON (throw your hat with Battlecry; explodes on impact)')
     end
@@ -561,9 +542,7 @@ function M.tick()
     if mode == 'off' then return end
     local now = os.clock()
     runScheduled(now)
-    tryRegisterNotify()
-    local scanInterval = notifyRegistered and 1.0 or 0.2
-    if now - lastScanAt >= scanInterval then
+    if now - lastScanAt >= 0.5 then
         lastScanAt = now
         forEachKnownHat(armHat)
         local seenCount = 0

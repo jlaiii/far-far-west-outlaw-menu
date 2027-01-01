@@ -88,6 +88,7 @@
         <li><b>TELEPORT</b> Teleport to look (J), objective and boss with safe landing.</li>
         <li><b>SETTINGS</b> Save mod profile (toggles, values, aim, world, drop loop, team toggles, hotkeys — loaded on restart and in new games), clear all hotkeys, rebind Noclip / Combat Noclip / Teleport, reset all mod options, co-op note.</li>
         <li><b>ABOUT</b> Links, author jlaiii, made-with-AI note.</li>
+        <li><b>v0.5.30</b>: stability and input hardening — Weapon Shop / native screen close now restores mouse-look and shooting (stale UI flags cleared, native open→closed transition watchdog, 8 s recovery), unsafe engine-wide object iteration and new-object notifications were removed, hotkey/hook/loop callbacks are pcall-guarded, pooled menu widgets rebuild after level/native-UI transitions, and idle work was reduced. No features, tabs, actions or button IDs changed.</li>
         <li><b>v0.5.29</b>: UI readability pass — the whole menu scales uniformly up to 1.35× for your display (1323×999 with body text ~17.5 px and tabs ~15 px at 1440p/1080p); hit boxes scale with the visuals; long notes on all 14 tabs were shortened, header/footer cleaned up, and PLAYERS buttons enlarged. No features, actions or button IDs changed.</li>
         <li><b>v0.5.28</b>: fixes from user report — <b>Enemies Ignore You</b> now also pauses enemy actor ticks and holds the player invincible while ON (OFF/RESET restores ticks/targets/types/radii and releases invincibility, God Mode stays intact), stopping special Cryptic boss attacks; menu close now always restores mouse-look/cursor (viewport focus + GameOnly + release watchdog).</li>
         <li><b>v0.5.27</b>: COMBAT <b>Enemies Ignore You</b> toggle — clears enemy attack target/target types and zeroes detection radii while ON; OFF, RESET ALL or leaving the world restores saved originals, and newly spawned enemies are picked up automatically. Offline/session-host option; works alongside Freeze Enemies.</li>
@@ -108,13 +109,13 @@
 
     <section id="install">
       <h2>Install (3 easy steps)</h2>
-      <p class="note"><strong>New to modding?</strong> Download <strong>OutlawMenu-v0.5.29-WithUE4SS.zip</strong> — it includes everything. Choose <strong>ModOnly</strong> only if UE4SS is already installed in your game folder. On Nexus Mods use <strong>Manual Download</strong>, not Vortex.</p>
+      <p class="note"><strong>New to modding?</strong> Download <strong>OutlawMenu-v0.5.30-WithUE4SS.zip</strong> — it includes everything. Choose <strong>ModOnly</strong> only if UE4SS is already installed in your game folder. On Nexus Mods use <strong>Manual Download</strong>, not Vortex.</p>
       <ol>
         <li><strong>Extract the whole ZIP first.</strong> Right-click the downloaded ZIP → <strong>Extract All...</strong> → extract to a normal folder such as <code>Downloads\OutlawMenu</code>. Do not run anything from inside the ZIP preview or from the game folder.</li>
         <li><strong>Double-click <code>INSTALL-OUTLAW-MENU.bat</code></strong> in the extracted folder (or read <code>START-HERE.txt</code> first). Click <strong>Yes</strong> on the Windows administrator prompt. If Windows shows a blue <em>"Windows protected your PC"</em> notice, click <strong>More info → Run anyway</strong>. The installer finds Far Far West automatically, asks before closing it if open, backs up existing files, keeps your settings and other UE4SS mods, verifies the install and asks whether to launch the game.</li>
-        <li><strong>Open the menu in game.</strong> Launch Far Far West, wait for the bottom-left <code>OUTLAW MENU v0.5.29 LOADED</code> notice, and press <kbd>Insert</kbd> or <kbd>F8</kbd>.</li>
+        <li><strong>Open the menu in game.</strong> Launch Far Far West, wait for the bottom-left <code>OUTLAW MENU v0.5.30 LOADED</code> notice, and press <kbd>Insert</kbd> or <kbd>F8</kbd>.</li>
       </ol>
-      <p>Nothing is copied by hand and you do <strong>not</strong> need Vortex. The installer prints <strong><code>SUCCESS! Outlaw Menu v0.5.29 is installed.</code></strong> when done.</p>
+      <p>Nothing is copied by hand and you do <strong>not</strong> need Vortex. The installer prints <strong><code>SUCCESS! Outlaw Menu v0.5.30 is installed.</code></strong> when done.</p>
       <p>Not seeing the menu? Run <code>DIAGNOSE-OUTLAW-MENU.bat</code> — it checks everything read-only, writes <code>OutlawMenu-Diagnostics.txt</code> and a ready-to-share <code>OutlawMenu-Issue-Report-&lt;stamp&gt;.zip</code> to your Desktop; run the installer again to repair automatically. In-game, SETTINGS → CAPTURE DEBUG REPORT (.ZIP) saves a report under <code>OutlawMenu\debug-reports\</code>.</p>
     </section>
 
@@ -125,7 +126,7 @@
     </section>
   </main>
   <footer>
-    <p>Outlaw Menu v0.5.29 · Far Far West 0.4.0.2 · Play offline or co-op with friends — online only in friends' lobbies.</p>
+    <p>Outlaw Menu v0.5.30 · Far Far West 0.4.0.2 · Play offline or co-op with friends — online only in friends' lobbies.</p>
   </footer>
 </body>
 </html>

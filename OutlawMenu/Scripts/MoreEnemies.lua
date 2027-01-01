@@ -187,15 +187,36 @@ local function applyMultiplier(mult, incremental)
         restoreAll()
         before = 0
     end
-    local candidates, scanned = {}, 0
-    pcall(function()
-        ForEachUObject(function(object)
-            scanned = scanned + 1
-            if not U.valid(object) then return end
-            local okName, name = pcall(function() return object:GetFullName() end)
-            if okName and isCandidateName(name) then candidates[#candidates + 1] = object end
-        end)
-    end)
+    -- Do not use ForEachUObject or FindAllOf('Object'): they hand every UObject
+    -- (including UFunctions) to Lua, where UE4SS's callback/wrapper path can
+    -- crash the VM. Scan only live actors through one C++-filtered FindAllOf
+    -- call, and resolve each matching actor class's CDO for future spawns.
+    local candidates = {}
+    local function addCandidate(object)
+        if not U.valid(object) then return end
+        local key = keyOf(object)
+        if key and not candidates.seen[key] then
+            candidates.seen[key] = true
+            candidates[#candidates + 1] = object
+        end
+    end
+    candidates.seen = {}
+    local okActors, actors = pcall(FindAllOf, 'Actor')
+    if okActors and type(actors) == 'table' then
+        for _, actor in ipairs(actors) do
+            if U.valid(actor) then
+                local okName, name = pcall(function() return actor:GetFullName() end)
+                if okName and isCandidateName(name) then
+                    addCandidate(actor)
+                    local okCls, cls = pcall(function() return actor:GetClass() end)
+                    if okCls and U.valid(cls) then
+                        local okCdo, cdo = pcall(function() return cls:GetCDO() end)
+                        if okCdo and U.valid(cdo) then addCandidate(cdo) end
+                    end
+                end
+            end
+        end
+    end
     for _, object in ipairs(candidates) do
         pcall(applyToObject, object, mult)
     end
@@ -216,7 +237,7 @@ local function applyMultiplier(mult, incremental)
 end
 
 function M.available()
-    return type(ForEachUObject) == 'function'
+    return type(FindAllOf) == 'function'
 end
 
 function M.state()
@@ -274,7 +295,7 @@ function M.tick()
     -- streamed in after entering a mission are patched too. Already-saved
     -- objects are skipped; only newly loaded candidates are expanded.
     local now = os.clock()
-    if now - lastScanAt < 2.0 then return end
+    if now - lastScanAt < 5.0 then return end
     lastScanAt = now
     pcall(applyMultiplier, mult, applied == true)
 end

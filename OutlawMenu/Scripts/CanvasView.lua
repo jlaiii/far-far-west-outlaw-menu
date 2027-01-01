@@ -84,7 +84,15 @@ function Renderer:_node(pool, index, class)
         widget:SetVisibility(3)
         item = {widget = widget}; pool[index] = item
     end
-    if not item.attached then item.slot, item.attached = self.root:AddChildToCanvas(item.widget), true end
+    if item.attached and not valid(item.slot) then
+        if valid(item.widget) then pcall(function() item.widget:RemoveFromParent() end) end
+        pool[index] = nil
+        return self:_node(pool, index, class)
+    end
+    if not item.attached then
+        assert(valid(self.root), "panel canvas root unavailable")
+        item.slot, item.attached = self.root:AddChildToCanvas(item.widget), true
+    end
     return item
 end
 local function cleanup(self,fn)
@@ -146,8 +154,11 @@ function Renderer:render(model)
         (identity(controller)~=self.controllerKey or world(controller)~=self.worldKey)) then
         self:discard(true)
     end
-    if model == self.lastModel and self.attached and valid(self.host) then return false end
-    if not valid(self.host) then self:_create(controller) end
+    if model == self.lastModel and self.attached and valid(self.host) and valid(self.root) and valid(self.tree) then return false end
+    if not valid(self.host) or not valid(self.root) or not valid(self.tree) then
+        pcall(function() self:discard(true) end)
+        self:_create(controller)
+    end
     local scene = (assert(self.options.layout, "layout required"))(model, self:viewport())
     local scale, texts, bars, buttons = 1 / scene.dpiScale, 0, 0, {}
     local inputs,scrolls={},{}
@@ -162,9 +173,16 @@ function Renderer:render(model)
             local pool=isInput and self.inputs or self.scrolls
             local used=isInput and inputs or scrolls;used[command.id]=true
             local entry=pool[command.id]
+            if entry and not (valid(entry.widget) and valid(entry.slot) and (isInput or valid(entry.text))) then
+                if valid(entry.widget) then cleanup(self,function() entry.widget:RemoveFromParent() end) end
+                entry=nil
+                pool[command.id]=nil
+            end
             if not entry then
+                assert(valid(self.root) and valid(self.tree),"panel canvas root unavailable")
                 local class=StaticFindObject(isInput and '/Script/UMG.EditableTextBox' or '/Script/UMG.ScrollBox')
                 local widget=StaticConstructObject(class,self.tree)
+                assert(valid(widget),"UMG input creation failed")
                 entry={widget=widget,slot=self.root:AddChildToCanvas(widget)};pool[command.id]=entry
                 if isInput then
                     local font=widget.WidgetStyle.TextStyle.Font;font.FontObject=self.font;font.Size=16
@@ -215,28 +233,54 @@ function Renderer:render(model)
             end
             end
         else
-        local item
-        if command.kind == "text" then texts = texts + 1; item = self:_node(self.textPool, texts, self.textClass)
-        else bars = bars + 1; item = self:_node(self.barPool, bars, self.barClass) end
-        local widget = item.widget
-        item.slot:SetPosition({X = command.x * scale, Y = (command.y - (command.kind == "line" and 1 or 0)) * scale})
-        item.slot:SetSize({X = command.width * scale, Y = command.height * scale})
-        item.slot:SetZOrder(order)
+        local pool, cls, index
         if command.kind == "text" then
-            widget:SetText(FText(command.text))
-            widget:SetAutoWrapText(command.wrap==true)
-            widget:SetJustification(command.justification or 0)
-            local fontInfo = widget.Font; fontInfo.FontObject = self.font; fontInfo.Size = math.floor(command.size * scale + 0.5); widget:SetFont(fontInfo)
-            local slateColor = widget.ColorAndOpacity; slateColor.SpecifiedColor = tint(command.color); widget:SetColorAndOpacity(slateColor)
+            texts = texts + 1; pool, cls, index = self.textPool, self.textClass, texts
         else
-            widget:SetPercent(command.fraction or 1); widget:SetFillColorAndOpacity(tint(command.color, command.alpha))
-            widget:SetRenderTransformPivot({X = 0, Y = 0.5})
-            widget:SetRenderTransformAngle(command.kind == "line" and math.deg(math.atan(command.endY - command.y, command.endX - command.x)) or 0)
+            bars = bars + 1; pool, cls, index = self.barPool, self.barClass, bars
+        end
+        local function drawPrimitive()
+            local item = self:_node(pool, index, cls)
+            local widget = item.widget
+            item.slot:SetPosition({X = command.x * scale, Y = (command.y - (command.kind == "line" and 1 or 0)) * scale})
+            item.slot:SetSize({X = command.width * scale, Y = command.height * scale})
+            item.slot:SetZOrder(order)
+            if command.kind == "text" then
+                widget:SetText(FText(command.text))
+                widget:SetAutoWrapText(command.wrap==true)
+                widget:SetJustification(command.justification or 0)
+                local fontInfo = widget.Font; fontInfo.FontObject = self.font; fontInfo.Size = math.floor(command.size * scale + 0.5); widget:SetFont(fontInfo)
+                local slateColor = widget.ColorAndOpacity; slateColor.SpecifiedColor = tint(command.color); widget:SetColorAndOpacity(slateColor)
+            else
+                widget:SetPercent(command.fraction or 1); widget:SetFillColorAndOpacity(tint(command.color, command.alpha))
+                widget:SetRenderTransformPivot({X = 0, Y = 0.5})
+                widget:SetRenderTransformAngle(command.kind == "line" and math.deg(math.atan(command.endY - command.y, command.endX - command.x)) or 0)
+            end
+        end
+        local drawn, drawError = pcall(drawPrimitive)
+        if not drawn then
+            -- Pooled UMG widgets can become stale wrappers after native UMG
+            -- screens or level changes. Drop that entry and rebuild once.
+            local stale = pool[index]
+            pool[index] = nil
+            if stale and valid(stale.widget) then
+                cleanup(self, function() stale.widget:RemoveFromParent() end)
+            end
+            local retried, retryError = pcall(drawPrimitive)
+            if not retried then error(retryError or drawError, 0) end
         end
         end
     end
-    for id,entry in pairs(self.inputs or {}) do if not inputs[id] then entry.widget:SetVisibility(2) end end
-    for id,entry in pairs(self.scrolls or {}) do if not scrolls[id] then entry.widget:SetVisibility(2) end end
+    for id,entry in pairs(self.inputs or {}) do
+        if not inputs[id] then
+            if valid(entry.widget) then cleanup(self,function() entry.widget:SetVisibility(2) end) else self.inputs[id]=nil end
+        end
+    end
+    for id,entry in pairs(self.scrolls or {}) do
+        if not scrolls[id] then
+            if valid(entry.widget) then cleanup(self,function() entry.widget:SetVisibility(2) end) else self.scrolls[id]=nil end
+        end
+    end
     if self.mouse then
         for id,entry in pairs(self.mouse.buttons) do
             if not buttons[id] then entry.visible=false;if valid(entry.host) then entry.host:SetVisibility(2) end end
@@ -249,6 +293,7 @@ function Renderer:render(model)
             item.attached = false
         end
     end
+    if not valid(self.host) then self:discard(true); return nil, "panel host became invalid" end
     self.host:SetDesiredSizeInViewport({X = scene.width * scale, Y = scene.height * scale})
     self.host:SetPositionInViewport({X = scene.marginX or scene.margin or 0, Y = scene.marginY or scene.margin or 0}, true)
     if not self.attached then self.host:AddToViewport(self.options.zOrder or 9900); self.attached = true end

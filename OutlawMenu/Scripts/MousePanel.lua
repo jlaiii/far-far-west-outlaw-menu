@@ -130,6 +130,11 @@ function Panel:isCurrent(controller)
 end
 function Panel:button(id,spec)
     local entry=self.buttons[id]
+    if entry and not (valid(entry.host) and valid(entry.button) and valid(entry.label) and valid(entry.slot)) then
+        cleanup(self,function() if valid(entry.host) then entry.host:RemoveFromParent() end end)
+        entry=nil
+        self.buttons[id]=nil
+    end
     if not entry then
         local class
         if self.externalRouting then
@@ -143,6 +148,7 @@ function Panel:button(id,spec)
         else
             class=install()
         end
+        assert(valid(self.options.controller) and valid(self.options.root),'mouse panel controller or root unavailable')
         local host=self.options.library:Create(self.options.controller,class,self.options.controller)
         assert(valid(host),'mouse control host creation failed')
         host.bHasScriptImplementedPaint=false;host.bHasScriptImplementedTick=false;host.bIsFocusable=false
@@ -193,7 +199,9 @@ function Panel:show(focus)
         -- ordinary refresh must preserve the user's text editing focus.
         if controller.bShowMouseCursor~=true then
             controller.bShowMouseCursor=true
-            self.options.library:SetInputMode_GameAndUIEx(controller,focus or self.options.host,0,false,false)
+            if valid(self.options.library) and valid(focus or self.options.host) then
+                self.options.library:SetInputMode_GameAndUIEx(controller,focus or self.options.host,0,false,false)
+            end
             logMsg(self,'show reacquire cursor controller='..tostring(identity(controller))
                 ..' cursor='..tostring(field(controller,'bShowMouseCursor'))
                 ..' lookIgnored='..tostring(readLookIgnored(controller)))
@@ -221,7 +229,9 @@ function Panel:show(focus)
     focus=focus or self.options.host
     -- Cursor visibility does not establish the current Slate input mode.
     -- Route input to the panel on open, including an already-visible cursor.
-    self.options.library:SetInputMode_GameAndUIEx(controller,focus,0,false,false)
+    if valid(self.options.library) and valid(focus) then
+        self.options.library:SetInputMode_GameAndUIEx(controller,focus,0,false,false)
+    end
     logMsg(self,'show open controller='..tostring(identity(controller))
         ..' menu='..tostring(identity(self.menu))
         ..' priorCursor='..tostring(self.priorCursor)
@@ -229,7 +239,15 @@ function Panel:show(focus)
         ..' cursor='..tostring(field(controller,'bShowMouseCursor'))
         ..' menuUi='..tostring(field(self.menu,'isUiMode'))
         ..' lookIgnored='..tostring(readLookIgnored(controller)))
-    for _,entry in pairs(self.buttons) do entry.host:SetVisibility(entry.visible and 4 or 2) end
+    local stale={}
+    for id,entry in pairs(self.buttons) do
+        if valid(entry.host) then
+            cleanup(self,function() entry.host:SetVisibility(entry.visible and 4 or 2) end)
+        else
+            stale[#stale+1]=id
+        end
+    end
+    for _,id in ipairs(stale) do self.buttons[id]=nil end
 end
 function Panel:hide(abandon)
     if abandon then
@@ -245,13 +263,14 @@ function Panel:hide(abandon)
                 if not sameMenu then keepUi=field(menu,'isUiMode')==true end
                 if sameMenu and valid(menu) then cleanup(self,function() menu.isUiMode=self.priorUiMode or otherUi end) end
                 if self.ownsLook then cleanup(self,function() current:SetIgnoreLookInput(false) end) end
-                cleanup(self,function()
-                    if keepUi or otherUi then self.options.library:SetFocusToGameViewport()
-                    else
-                        self.options.library:SetInputMode_GameOnly(current,false)
-                        self.options.library:SetFocusToGameViewport()
-                    end
-                end)
+                if valid(self.options.library) then
+                    cleanup(self,function()
+                        if keepUi or otherUi then self.options.library:SetFocusToGameViewport()
+                        else self.options.library:SetInputMode_GameOnly(current,false)
+                            self.options.library:SetFocusToGameViewport()
+                        end
+                    end)
+                end
                 cleanup(self,function() current.bShowMouseCursor=self.priorCursor or otherUi or (not sameMenu and keepUi) end)
                 logMsg(self,'hide abandon done sameMenu='..tostring(sameMenu)
                     ..' keepUi='..tostring(keepUi)
@@ -289,13 +308,14 @@ function Panel:hide(abandon)
             end
             if valid(controller) then
                 if self.ownsLook then cleanup(self,function() controller:SetIgnoreLookInput(false) end) end
-                cleanup(self,function()
-                    if keepUi or otherUi then self.options.library:SetFocusToGameViewport()
-                    else
-                        self.options.library:SetInputMode_GameOnly(controller,false)
-                        self.options.library:SetFocusToGameViewport()
-                    end
-                end)
+                if valid(self.options.library) then
+                    cleanup(self,function()
+                        if keepUi or otherUi then self.options.library:SetFocusToGameViewport()
+                        else self.options.library:SetInputMode_GameOnly(controller,false)
+                            self.options.library:SetFocusToGameViewport()
+                        end
+                    end)
+                end
                 cleanup(self,function() controller.bShowMouseCursor=self.priorCursor or otherUi or (not sameMenu and keepUi) end)
                 logMsg(self,'hide done sameMenu='..tostring(sameMenu)
                     ..' keepUi='..tostring(keepUi)

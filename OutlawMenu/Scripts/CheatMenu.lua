@@ -250,13 +250,10 @@ local function discoverModifierNames()
         return modifierCache.names
     end
     local names, seen = {}, {}
-    if type(ForEachUObject) == 'function' then
+    if type(FindAllOf) == 'function' then
         pcall(function()
-            ForEachUObject(function(object)
-                local okClass, clsName = pcall(function() return object:GetClass():GetFName():ToString() end)
-                if okClass and type(clsName) == 'string'
-                    and (clsName == 'Class' or clsName == 'BlueprintGeneratedClass'
-                        or clsName:find('GeneratedClass', 1, true)) then
+            for _, object in ipairs(FindAllOf('Class') or {}) do
+                if U.valid(object) then
                     local okName, full = pcall(function() return object:GetFullName() end)
                     if okName and type(full) == 'string' then
                         local short = full:match('([^%.]+)$') or ''
@@ -270,7 +267,7 @@ local function discoverModifierNames()
                         end
                     end
                 end
-            end)
+            end
         end)
     end
     if not seen['modifierMirage'] then

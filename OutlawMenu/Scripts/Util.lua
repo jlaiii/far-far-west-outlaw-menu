@@ -29,6 +29,45 @@ function U.field(object, key)
     if ok and U.usable(value) then return U.unwrap(value) end
 end
 
+-- Snapshot the native BP_Manager_Menu flags that drive game input. These are
+-- reflected properties; reading them through pcall avoids stale-object errors.
+function U.menuInputFlags(menu)
+    if not U.valid(menu) then return nil end
+    local chat = U.field(menu, 'ref_Chat')
+    return {
+        isUiMode = U.field(menu, 'isUiMode') == true,
+        isMenuOpened = U.field(menu, 'isMenuOpened') == true,
+        isAnySpecialMenuOpened = U.field(menu, 'isAnySpecialMenuOpened') == true,
+        chatOpen = U.field(chat, 'chatOpen') == true,
+    }
+end
+
+-- Force the local controller back to gameplay input. Callers must first make
+-- sure no real native UI or Outlaw Menu panel is still open; this helper does
+-- not decide that and does not clear native menu flags.
+function U.forceGameplayInput(controller)
+    if not U.valid(controller) then return false end
+    pcall(function() controller:SetIgnoreLookInput(false) end)
+    pcall(function() controller:SetIgnoreMoveInput(false) end)
+    pcall(function() controller:ResetIgnoreLookInput() end)
+    pcall(function() controller:ResetIgnoreMoveInput() end)
+    pcall(function() controller:SetShowMouseCursor(false) end)
+    pcall(function() controller.bShowMouseCursor = false end)
+    local okClass, libraryClass = pcall(StaticFindObject, '/Script/UMG.WidgetLayoutLibrary')
+    if okClass and U.valid(libraryClass) then
+        local okCdo, library = pcall(function() return libraryClass:GetCDO() end)
+        if okCdo and U.valid(library) then
+            pcall(function() library:SetInputMode_GameOnly(controller, false) end)
+            pcall(function() library:SetFocusToGameViewport() end)
+        end
+    end
+    pcall(function()
+        local pawn = U.field(controller, 'Pawn')
+        if U.valid(pawn) then pawn:EnableInput(controller) end
+    end)
+    return true
+end
+
 function U.text(value)
     value = U.unwrap(value)
     if type(value) == 'string' then return value end

@@ -672,12 +672,27 @@ local function applyInfiniteDash(on, ctx)
     return true
 end
 
+-- True when any readable weapon slot has missing magazine or reserve ammo.
+local function ammoBelowMax(ps)
+    for _, weaponField in ipairs(WEAPON_DATA_FIELDS) do
+        local slot = ammoSlotState(ps, weaponField)
+        if slot then
+            if slot.magMax > 0 and slot.magCur < slot.magMax then return true end
+            if slot.totMax > 0 and slot.totCur < slot.totMax then return true end
+        end
+    end
+    return false
+end
+
 -- No Reload: BP_PlayerState_C:F_RefillAllAmmo_OwningClient() is verified
 -- 0-parameter (probe fninfo log line 1089; cheat mod C/main:235-239).
+-- Only invoke the game RPC when ammo is actually missing; calling it every
+-- 150 ms while the magazine is already full just adds needless Lua/game calls.
 local function applyNoReload(on, ctx)
     if not on then return true end
     local ps = ctx.playerState
     if not U.valid(ps) then return false, 'Player state is not ready.' end
+    if ammoFieldsAvailable(ps) and not ammoBelowMax(ps) then return true end
     if not callZeroArg(ps, 'F_RefillAllAmmo_OwningClient') then
         return false, 'Ammo refill function failed.'
     end
@@ -718,11 +733,16 @@ local function applyInfiniteAmmo(on, ctx)
     if not on then return true end
     local ps = ctx.playerState
     if not U.valid(ps) then return false, 'Player state is not ready.' end
-    local refilled = callZeroArg(ps, 'F_RefillAllAmmo_OwningClient')
     local pinned, failed = pinAmmoFields(ps)
-    if refilled or pinned > 0 then return true end
+    if pinned > 0 then
+        -- Write succeeded; one refill keeps the game's own ammo UI in sync.
+        callZeroArg(ps, 'F_RefillAllAmmo_OwningClient')
+        return true
+    end
     if failed > 0 then return false, 'Could not write ammo fields.' end
     if ammoFieldsAvailable(ps) then return true end
+    local refilled = callZeroArg(ps, 'F_RefillAllAmmo_OwningClient')
+    if refilled then return true end
     return false, 'Ammo fields not found on this game build.'
 end
 
@@ -1185,6 +1205,7 @@ local function restoreEnemyTick(actor, record)
     if record.tickOriginal == nil then return end
     pcall(function() actor:SetActorTickEnabled(record.tickOriginal == true) end)
     record.tickOriginal = nil
+    record.tickPaused = nil
 end
 
 local function restoreIgnoredAll()
@@ -1238,9 +1259,13 @@ local function pauseEnemyTick(actor, record)
         local ok, enabled = pcall(function() return actor:IsActorTickEnabled() end)
         if ok and type(enabled) == 'boolean' then record.tickOriginal = enabled end
     end
-    if record.tickOriginal == true then
+    if record.tickOriginal == true and not record.tickPaused then
         local ok, err = pcall(function() actor:SetActorTickEnabled(false) end)
-        if not ok then logOnce('ignoreTick', 'Could not pause enemy tick: ' .. tostring(err), 5) end
+        if ok then
+            record.tickPaused = true
+        else
+            logOnce('ignoreTick', 'Could not pause enemy tick: ' .. tostring(err), 5)
+        end
     end
 end
 
@@ -1314,7 +1339,9 @@ local function applyEnemyIgnore(on, ctx)
             restoreEnemyTick(actor, record)
             restoreEnemyTarget(actor, record.attackTarget)
             saved.ignored[key] = nil
-        else
+        elseif not seen[key] then
+            -- Actor was not returned by this tick's class scan; keep its saved
+            -- values neutralized without repeating work already done above.
             if record.detectRadius ~= nil then writeNumber(actor, 'detectRadius', 0.0) end
             if record.detectRadiusCached ~= nil then writeNumber(actor, 'detectRadiusCached', 0.0) end
             clearEnemyTarget(actor)

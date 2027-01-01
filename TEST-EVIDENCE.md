@@ -1,4 +1,43 @@
-# Outlaw Menu v0.5.29 — test evidence
+# Outlaw Menu v0.5.30 — test evidence
+
+**Date:** 1 January 2027  
+**Mod:** Outlaw Menu v0.5.30 (crash-stability + input hardening patch after v0.5.29 publish)  
+**Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4  
+**Scope:** real crash triage + crash/input hardening (`WeaponShop`/native-UI input restore, unsafe object iteration removal, guarded callbacks, stale UMG recovery, idle work trim, bound-only hotkey callbacks, menu-closed mouse early-out, conditional ammo refill RPCs). No UI or feature changes from v0.5.29; 31 scripts.
+
+## Crash triage (v0.5.29, 2027-01-01 06:29:18 local)
+
+- **Dump:** `ue4ss\crash_2027_01_01_06_29_18.1406108.dmp` (38,384,570 B) — `EXCEPTION_ACCESS_VIOLATION` read at `0x2ba000279` from `UE4SS.dll+0xc77550` (`luaH_get` table lookup; same offset as the 2026-12-29 06:23 crash). Exception context: `Rax/Rbx=0x2ba000270`, `Rdi=0x1c918957950`, `Rip=0x7ffa4e867550`.
+- **Mod diagnostics at 06:29:14:** uptime 943 s, FPS 75.0, Lua memory 3308 KB, `Errors since start: 0`, `Slow module ticks (>=50 ms): 0`, 22 tracked ticks; `NoFriendlyFire hooked=false`, `Jetpack on=false`, `ExplodingHat mode=off`, `WeaponShop` closed; game in `L_Lobby` with 4 players (Sentry event `4d023f62…`: `net.players=4`, `net.map=L_Lobby`, session started 12:27:11Z).
+- **Last logged actions (UE4SS.log):** COMBAT toggles No Reload / No Recoil / Rapid Fire / Infinite Ammo / Infinite Dash ON (06:27:51–58); menu close 06:27:58; Combat Noclip ON/OFF 06:28:21–25; menu opens PLAYERS, `freezeHold` chaosgod55 ON/OFF 06:28:33/35, close 06:28:37; WeaponShop open/close ×4 06:28:52–06:29:00; Combat Noclip ON/OFF ×2 06:29:07–13; teleport-to-look ×4 06:29:14.020, 14.420, 15.567, 16.153; crash 06:29:18.47 (~2 s later). No Lua errors/ERROR lines in log; no Windows Application Error event.
+
+## Crash triage (v0.5.30 development dumps, 2027-01-01 06:53–08:00 local)
+
+- **`crash_0653.dmp` + `crash_0705.dmp`:** both in UE4SS Lua/UFunction wrapper paths (`ForEachUObject` trampoline `UE4SS+0x31bff0` → `push_object` → UFunction wrapper; 0705 direct `luaH_getint` on `BP_Manager_Fishes_C:OnFailed`). `MoreEnemies.tick()` used `ForEachUObject` every 2 s and `ExplodingHat` had `NotifyOnNewObject` registered. Fixed by deleting `ForEachUObject`/`FindAllOf('Object')`/`NotifyOnNewObject` from shipped scripts.
+- **`crash_0736.dmp`:** game-exe access violation at `FarFarWest-Win64-Shipping.exe+0x15a53d1` (`cmp eax,[rdx+0x38]`, rdx=0) 8 ms after `tab:settings` during menu render in `L_Map_Canyon`; stale pooled UMG widget passed to a UFunction after a native UI transition. Fixed by CanvasView/MousePanel validity checks + one-time rebuild; identical seed-33 stress sequence re-ran in Woodlands and Canyon without a dump.
+- **`crash_0800.dmp`:** `UE4SS.dll+0xc77550` in `luaL_traceback → pushglobalfuncname → findfield → luaH_next` while tracing an uncaught callback error in Lobby (real W/S/click after freecam Noclip with menu open). Fixed by plain-`pcall` guarding every external callback boundary (`RegisterKeyBind`, `RegisterHook`, delayed/frame loops, Noclip guard/retries) and removing `debug.traceback` handlers; errors are logged via throttled `reportError`. Seed 22 saloon plus 20+ additional rounds ran without a dump or `[Lua::call_function]` error.
+- **Evidence kept outside the repo:** `%TEMP%\ff-crash-evidence\` (`crash_0653/0705/0736/0800.dmp`, matching `UE4SS-*.log`); not shipped.
+
+## Results summary (v0.5.30 development, 2027-01-01 07:30–08:25 local)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass (dev)** — `check_lua.py OutlawMenu` clean after all script edits; final release syntax check runs before build. |
+| WeaponShop / menu input | **Pass** — real F2 open→close with menu open, F8 close: `[WeaponShop] input restore (shop-close): ... special true->false`, `menu closed`; diagnose `visible=false cursor=false menuUi=false special=false lookIgnored=false shopOpen=false`. Real F8/F2/menu click orders verified in Canyon. |
+| Native UI transition | **Pass** — native pause menu open → F8 menu open → F8 close → click Resume: `input recovery active: native UI closed after menu close`, diagnose clean (`cursor=false menuUi=false special=false lookIgnored=false`); WeaponShop open/close + world change + shop→menu→close tested. |
+| UMG stale-widget fix | **Pass** — Seed 33 Canyon settings-tab render (crash_0736 trigger) and all 14 tabs cycled 3× with menu open; no `TrivialObject` error, no crash, 255 pooled buttons. |
+| Key capture / rebind | **Pass** — settings `rebindNoclip` → real `K`: `noclip hotkey set to K`, `config.txt noclipKey=K`, captureKey=false; real `L` ignored; real `K` toggled Noclip; capture again → real `N`: restored `noclipKey=N`; capture then real mouse click: `Noclip key change cancelled.` captureKey=false. |
+| Hooks / toggles | **Pass** — Jetpack `Character:LaunchCharacter hook active` + real Space jump (`calls=1`, OFF), NoFriendlyFire hooks active + ON/OFF, ExplodingHat SMALL/NUKE/OFF, MoreEnemies x10 applied to 34 objects / restored 102 fields, AutoGrab ON/OFF, Speedometer ON/OFF, save settings, Magic Bullet both hooks registered + 6 real shots fired + OFF, ESP + aim assist ON/OFF; no errors. |
+| Stress (post-fix code) | **Pass** — Canyon seed 33 (8 rounds), Canyon seed 46 (8 rounds), Woodlands seed 33 (10 rounds) & 44 (8 rounds), Lobby/saloon seeds 22, 23, 45 (8 rounds each): all alive, `input_bad=[]`, no new crash dumps, no `ERROR` / `stack traceback` / `[Lua::call_function]` lines. Harness now aborts after 3 consecutive command timeouts. |
+| Multiplayer-lite | **Pass (single client)** — LAN lobby via fastboot/fastsaloon, More Players cap cycling 4/6/8/OFF, PLAYERS tab with local player, input recovery after native pause. True online friends co-op and the original 4-player crash trigger not tested (no second client/account). |
+| Known untested | Online co-op/friends session, real 4-player lobby, post-mission cheat map-board button click path (cursor/hover present but buttons inert after forced `endgame`; pause-menu clicks worked normally). |
+| Clean install | **Pass** — built v0.5.30 in a temp release dir (`tools/build-release.ps1`), then installed `release/build-full` via `install-outlaw-menu.ps1 -SourceDir ... -GameWin64 ... -SkipLaunch -NoPause` over a cleaned live folder (DevTest/config/logs/actions/diagnostics/crash dumps removed). Installer printed numbered steps 1 of 5–5 of 5, `Package: WithUE4SS (Recommended) - installs UE4SS + Outlaw Menu v0.5.30`, backup `Win64\OutlawMenu-Backups\20270101-082719`, `Verified Outlaw Menu v0.5.30`, `SUCCESS! Outlaw Menu v0.5.30 is installed.`, exit 0. Live `OutlawMenu` = 31 scripts + `enabled.txt` (`OutlawMenu v0.5.30`) + `licenses` only, `diff -rq` vs `build-full\ue4ss\Mods\OutlawMenu` empty. |
+| Clean launch | **Pass** — launched via Steam: `session start v0.5.30 2027-01-01 08:27:33`, `journal: crash detection active (no crash_*.dmp found in ue4ss folder)`, `[Diagnostics] installed: tracking 22 module tick(s)`, `Outlaw Menu v0.5.30 loaded`, toast shown 08:27:34 and `startup toast hidden after 15 s` 08:27:49. `diagnostics-last.txt` at 16.2 s: FPS 75.0, `Errors since start: 0`, `Slow module ticks (>=50 ms): 0`, 22 tracked ticks; process responding; no `crash_*.dmp` and no `ERROR`/`CRASH` lines after session start. |
+| Clean real input | **Pass** — clean title screen 2560×1440: real F8 open → real click COMBAT tab (966,323) → `action tab value=combat`; F8 close → `[MousePanel] hide done ... keepUi=true otherUi=true cursor=true menuUi=true lookIgnored=false err=nil`, `menu input release (menu-close): native UI open, leaving UI input`, `menu closed`. Screenshot `%TEMP%\ffw-v0530-clean-combat.png`. Title native UI keeps its cursor by design. |
+
+---
+
+# Previous release — v0.5.29 test evidence
 
 **Date:** 1 January 2027  
 **Mod:** Outlaw Menu v0.5.29 (published 2027-01-01 — GitHub commit `859acf8bd0b81710aec0930f85a4f80ad46dcf9c`, Release `v0.5.29`; Nexus Mods page 153 v0.5.29)  

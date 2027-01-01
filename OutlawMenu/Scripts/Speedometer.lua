@@ -160,6 +160,10 @@ function M.toggle()
     return M.setEnabled(not enabled)
 end
 
+function M.isEnabled()
+    return enabled == true
+end
+
 function M.cycleUnit()
     unitIndex = unitIndex + 1
     if unitIndex > #UNITS then unitIndex = 1 end

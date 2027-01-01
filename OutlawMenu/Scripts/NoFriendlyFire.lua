@@ -106,27 +106,10 @@ local function peakHp(key, window)
     return best
 end
 
-local function later(ms, fn)
-    if type(ExecuteWithDelay) == 'function' and type(ExecuteInGameThread) == 'function' then
-        local ok = pcall(ExecuteWithDelay, ms, function()
-            ExecuteInGameThread(function() pcall(fn) end)
-        end)
-        return ok
-    end
-    if type(ExecuteInGameThreadWithDelay) == 'function' then
-        local ok = pcall(ExecuteInGameThreadWithDelay, ms, function() pcall(fn) end)
-        return ok
-    end
-    return false
-end
-
 local function armProtect(selfObj, stateObj, key)
-    if type(ExecuteWithDelay) ~= 'function' and type(ExecuteInGameThreadWithDelay) ~= 'function' then
-        return
-    end
     local p = protect[key]
     if not p then
-        p = { items = {}, count = 0, state = stateObj }
+        p = { items = {}, state = stateObj }
         local function add(obj, prop, temp)
             if obj == nil then return end
             local cur = nil
@@ -148,7 +131,10 @@ local function armProtect(selfObj, stateObj, key)
         end
         protect[key] = p
     end
-    p.count = p.count + 1
+    -- Coalesce protection windows and restore from M.tick (100 ms). Do not
+    -- schedule ExecuteWithDelay/ExecuteInGameThreadWithDelay callbacks on every
+    -- hit: delayed callback storms are a known UE4SS Lua-VM crash vector.
+    p.expiresAt = os.clock() + (RESTORE_MS / 1000.0)
     for _, it in ipairs(p.items) do
         pcall(function() it.obj[it.prop] = it.temp end)
     end
@@ -165,18 +151,8 @@ local function armProtect(selfObj, stateObj, key)
             if p.skey then histAdd(p.skey, target) end
         end
     end
+    p.checkHp = checkHp
     checkHp()
-    later(80, checkHp)
-    later(200, checkHp)
-    later(RESTORE_MS, function()
-        p.count = p.count - 1
-        if p.count > 0 then return end
-        checkHp()
-        for _, it in ipairs(p.items) do
-            pcall(function() it.obj[it.prop] = it.orig end)
-        end
-        protect[key] = nil
-    end)
 end
 
 local function zeroFloats(...)
@@ -294,14 +270,23 @@ local function registerHooks()
         hookError = 'RegisterHook is not available on this game build.'
         return false
     end
-    local ok = pcall(RegisterHook, TARGET_CLASS .. ':' .. DAMAGE_FN, preDamage)
+    local function guarded(name, fn)
+        return function(...)
+            local okCall, errCall = pcall(fn, ...)
+            if not okCall then
+                hookError = 'hook callback ' .. name .. ': ' .. tostring(errCall)
+                logOnce('hook-callback-' .. name, hookError)
+            end
+        end
+    end
+    local ok = pcall(RegisterHook, TARGET_CLASS .. ':' .. DAMAGE_FN, guarded('damage', preDamage))
     if not ok then
         hookError = 'Could not hook ' .. TARGET_CLASS .. ':' .. DAMAGE_FN
         return false
     end
-    pcall(RegisterHook, STATE_CLASS .. ':F_ClientDamagesServer', preClientDamage)
-    pcall(RegisterHook, TARGET_CLASS .. ':F_DamageFeedback', preFeedback)
-    pcall(RegisterHook, STATE_CLASS .. ':OnRep_playerHeal', preOnRepHeal)
+    pcall(RegisterHook, STATE_CLASS .. ':F_ClientDamagesServer', guarded('clientDamage', preClientDamage))
+    pcall(RegisterHook, TARGET_CLASS .. ':F_DamageFeedback', guarded('feedback', preFeedback))
+    pcall(RegisterHook, STATE_CLASS .. ':OnRep_playerHeal', guarded('onRepHeal', preOnRepHeal))
     hooked = true
     hookError = nil
     log('hooks active (host-side player damage guard)')
@@ -377,6 +362,17 @@ function M.tick()
     end
     local ok, err = pcall(pollHp)
     if not ok then logOnce('poll-error', 'health poll error: ' .. tostring(err)) end
+    local now = os.clock()
+    for key, p in pairs(protect) do
+        if p.checkHp then pcall(p.checkHp) end
+        if p.expiresAt and now >= p.expiresAt then
+            if p.checkHp then pcall(p.checkHp) end
+            for _, it in ipairs(p.items or {}) do
+                pcall(function() it.obj[it.prop] = it.orig end)
+            end
+            protect[key] = nil
+        end
+    end
 end
 
 function M.exportSettings()

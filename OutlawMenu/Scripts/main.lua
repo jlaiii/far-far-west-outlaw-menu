@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Client-side mod options for offline play and co-op with friends (host or guest).
 -- Use online only with friends in their lobby. See README.md for details.
-local VERSION = '0.5.29'
+local VERSION = '0.5.30'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -100,6 +100,7 @@ end
 local function start()
     local U = loadModule('Util')
     _G.OutlawMenuUtil = U
+    U.isMenuVisible = function() return S.visible == true end
     local UEHelpers = require('UEHelpers')
     local Economy = loadModule('Economy')
     local Noclip = loadModule('Noclip')
@@ -349,6 +350,24 @@ local function start()
             log('diagnose: stored isUiMode=' .. tostring(U.field(mouse.menu, 'isUiMode'))
                 .. ' priorUi=' .. tostring(mouse.priorUiMode))
         end
+        local diagMenu = U.valid(gameInstanceMenu) and gameInstanceMenu
+            or (managers[1] and U.valid(managers[1]) and managers[1] or nil)
+        local flags = U.menuInputFlags(diagMenu)
+        local lookIgnored, moveIgnored
+        if U.valid(controller) then
+            local okLook, look = pcall(function() return controller:IsLookInputIgnored() end)
+            lookIgnored = okLook and look == true or false
+            local okMove, move = pcall(function() return controller:IsMoveInputIgnored() end)
+            moveIgnored = okMove and move == true or false
+        end
+        local shopState = S.WeaponShop and type(S.WeaponShop.state) == 'function'
+            and select(2, pcall(S.WeaponShop.state)) or nil
+        log(string.format('diagnose: input menuUi=%s menuOpened=%s special=%s chatOpen=%s '
+            .. 'lookIgnored=%s moveIgnored=%s shopOpen=%s',
+            tostring(flags and flags.isUiMode), tostring(flags and flags.isMenuOpened),
+            tostring(flags and flags.isAnySpecialMenuOpened), tostring(flags and flags.chatOpen),
+            tostring(lookIgnored or false), tostring(moveIgnored or false),
+            tostring(type(shopState) == 'table' and shopState.open == true)))
         for index = 1, math.min(#managers, 3) do
             log('diagnose: manager instance=' .. objectName(managers[index]))
         end
@@ -2107,7 +2126,10 @@ local function start()
     end
 
     local inputRecoveryUntil = 0
+    local inputRecoveryWaitingNative = false
     local lastInputRecoveryAt = -100
+    local lastNativeOpen = nil
+    local lastNativeProbeAt = -100
     local function lookInputIgnored(controller)
         if not U.valid(controller) then return nil end
         local ok, value = pcall(function() return controller:IsLookInputIgnored() end)
@@ -2117,14 +2139,31 @@ local function start()
     local function nativeMenuOpenFor(controller)
         local menu = getMenuManager(controller)
         if not U.valid(menu) then return false, menu end
-        local open = U.field(menu, 'isAnySpecialMenuOpened') == true
-            or U.field(menu, 'isMenuOpened') == true
-            or U.field(U.field(menu, 'ref_Chat'), 'chatOpen') == true
-        return open, menu
+        local flags = U.menuInputFlags(menu)
+        local open = flags ~= nil
+            and (flags.isAnySpecialMenuOpened or flags.isMenuOpened or flags.chatOpen)
+        return open == true, menu
+    end
+    local function weaponShopOpen()
+        local shop = S.WeaponShop
+        if shop == nil or type(shop.state) ~= 'function' then return false end
+        local ok, state = pcall(shop.state)
+        return ok and type(state) == 'table' and state.open == true
+    end
+    local function scheduleInputRecovery(seconds)
+        inputRecoveryUntil = math.max(inputRecoveryUntil, os.clock() + (seconds or 8))
+        lastInputRecoveryAt = 0
     end
     local function releaseGameplayInput(reason, quiet)
+        if S.visible then return false end
         local controller = localController()
         if not U.valid(controller) then return false end
+        if weaponShopOpen() then
+            if not quiet then
+                log('menu input release (' .. tostring(reason) .. '): weapon shop open, leaving UI input')
+            end
+            return false
+        end
         local nativeOpen, menu = nativeMenuOpenFor(controller)
         if nativeOpen then
             if not quiet then
@@ -2136,18 +2175,22 @@ local function start()
         local menuUiBefore
         if U.valid(menu) then menuUiBefore = U.field(menu, 'isUiMode') end
         local lookBefore = lookInputIgnored(controller)
-        pcall(function() controller:SetIgnoreLookInput(false) end)
-        pcall(function() controller:SetIgnoreMoveInput(false) end)
-        local libraryClass = StaticFindObject('/Script/UMG.WidgetLayoutLibrary')
-        if U.valid(libraryClass) then
-            local library = libraryClass:GetCDO()
-            if U.valid(library) then
-                pcall(function() library:SetInputMode_GameOnly(controller, false) end)
-                pcall(function() library:SetFocusToGameViewport() end)
-            end
-        end
-        pcall(function() controller.bShowMouseCursor = false end)
         if U.valid(menu) then pcall(function() menu.isUiMode = false end) end
+        if type(U.forceGameplayInput) == 'function' then
+            U.forceGameplayInput(controller)
+        else
+            pcall(function() controller:SetIgnoreLookInput(false) end)
+            pcall(function() controller:SetIgnoreMoveInput(false) end)
+            local libraryClass = StaticFindObject('/Script/UMG.WidgetLayoutLibrary')
+            if U.valid(libraryClass) then
+                local library = libraryClass:GetCDO()
+                if U.valid(library) then
+                    pcall(function() library:SetInputMode_GameOnly(controller, false) end)
+                    pcall(function() library:SetFocusToGameViewport() end)
+                end
+            end
+            pcall(function() controller.bShowMouseCursor = false end)
+        end
         local cursorAfter = U.field(controller, 'bShowMouseCursor')
         local menuUiAfter
         if U.valid(menu) then menuUiAfter = U.field(menu, 'isUiMode') end
@@ -2169,6 +2212,10 @@ local function start()
         S.message = S.economyData and '' or ('Values unavailable: ' .. tostring(S.economyError or 'unknown error'))
         S.messageIsError = S.economyData == nil
         S.visible = true
+        inputRecoveryUntil = 0
+        inputRecoveryWaitingNative = false
+        lastNativeOpen = nil
+        lastNativeProbeAt = 0
         renderMenu()
         log('menu opened')
         refreshHud()
@@ -2183,9 +2230,14 @@ local function start()
         local ok, err = pcall(function() renderer:render(nil) end)
         if not ok then reportError('close', err) end
         releaseGameplayInput('menu-close')
-        inputRecoveryUntil = os.clock() + 1.5
-        lastInputRecoveryAt = 0
-        log('menu closed')
+        local controller = localController()
+        local nativeOpen = false
+        if U.valid(controller) then nativeOpen = nativeMenuOpenFor(controller) == true end
+        inputRecoveryWaitingNative = nativeOpen
+        lastNativeOpen = nativeOpen
+        lastNativeProbeAt = 0
+        scheduleInputRecovery(8)
+        log('menu closed' .. (nativeOpen and ' (native UI still open; input recovery pending)' or ''))
     end
 
     local function toggleMenu()
@@ -2232,6 +2284,11 @@ local function start()
         end
         return tostring(value)
     end
+
+    -- Filled in by the hotkey setup below; called when the user starts a key
+    -- capture so any candidate key can be selected without registering all
+    -- candidate keys during normal gameplay.
+    local registerAllCandidateKeys = nil
 
     local function handleActionInner(action, value)
         log('action ' .. tostring(action) .. ' value=' .. describeActionValue(value))
@@ -2399,6 +2456,7 @@ local function start()
             S.message = S.captureKey and 'Press the key you want for Noclip, or click to cancel.'
                 or 'Noclip key change cancelled.'
             S.messageIsError = false
+            if S.captureKey and registerAllCandidateKeys then registerAllCandidateKeys() end
             return
         end
         if action == 'rebindCombat' then
@@ -2409,6 +2467,7 @@ local function start()
                 and 'Press the key you want for Combat Noclip toggle, or click to cancel.'
                 or 'Combat Noclip key change cancelled.'
             S.messageIsError = false
+            if S.captureKey and registerAllCandidateKeys then registerAllCandidateKeys() end
             return
         end
         if action == 'rebindTeleport' then
@@ -2418,6 +2477,7 @@ local function start()
             S.message = S.captureKey and 'Press the key you want for Teleport-to-Look, or click to cancel.'
                 or 'Teleport key change cancelled.'
             S.messageIsError = false
+            if S.captureKey and registerAllCandidateKeys then registerAllCandidateKeys() end
             return
         end
         if action == 'saveSettings' then
@@ -2795,7 +2855,6 @@ local function start()
     local function handleMouseClick()
         if not S.visible or not S.lastScene then return end
         if S.captureKey then
-            if not clickAllowed(os.clock()) then return end
             local target = S.captureTarget
             S.captureKey = false
             S.captureTarget = nil
@@ -2837,7 +2896,6 @@ local function start()
         end
         if not target then return end
         if target.enabled ~= false then
-            if not clickAllowed(os.clock()) then return end
             local okAction, errAction = pcall(handleAction, target.action, target.value)
             if not okAction then
                 reportError('action ' .. tostring(target.action), errAction)
@@ -2995,11 +3053,16 @@ local function start()
     end
     local function updateSpeedOverlay()
         local spd = S.Speedometer
-        if spd ~= nil and type(spd.tick) == 'function' then
+        if not S.enabled or spd == nil or type(spd.isEnabled) ~= 'function'
+            or not spd.isEnabled() then
+            hideSpeedOverlay()
+            return
+        end
+        if type(spd.tick) == 'function' then
             local okTick, errTick = pcall(spd.tick)
             if not okTick then reportError('speedometer-tick', errTick) end
         end
-        if not S.enabled or spd == nil or type(spd.display) ~= 'function' then
+        if type(spd.display) ~= 'function' then
             hideSpeedOverlay()
             return
         end
@@ -3168,6 +3231,13 @@ local function start()
                 local okDiscard, errDiscard = pcall(function() renderer:discard(true) end)
                 if not okDiscard then reportError('discard', errDiscard) end
                 releaseGameplayInput('world-change')
+                local controller = localController()
+                local nativeOpen = false
+                if U.valid(controller) then nativeOpen = nativeMenuOpenFor(controller) == true end
+                inputRecoveryWaitingNative = nativeOpen
+                lastNativeOpen = nativeOpen
+                lastNativeProbeAt = 0
+                scheduleInputRecovery(8)
             end
             return
         end
@@ -3179,13 +3249,16 @@ local function start()
     local lastMenuToggleAt = -100
     local function bindMenuKey(code, label)
         local ok, result = pcall(RegisterKeyBind, code, function()
-            ExecuteInGameThread(function()
-                local now = os.clock()
-                if now - lastMenuToggleAt < 0.20 then return end
-                lastMenuToggleAt = now
-                local toggled, err = pcall(toggleMenu)
-                if not toggled then reportError('key ' .. label, err) end
+            local okKey, errKey = pcall(function()
+                ExecuteInGameThread(function()
+                    local now = os.clock()
+                    if now - lastMenuToggleAt < 0.20 then return end
+                    lastMenuToggleAt = now
+                    local toggled, err = pcall(toggleMenu)
+                    if not toggled then reportError('key ' .. label, err) end
+                end)
             end)
+            if not okKey then reportError('key ' .. label, errKey) end
         end)
         if ok then log('menu key bound: ' .. label)
         else log('could not bind key ' .. label .. ': ' .. tostring(result)) end
@@ -3588,12 +3661,28 @@ local function start()
         end
         if S.combatKey and S.combatKey.id == def.id then toggleCombatHotkey() end
     end
-    for _, candidate in ipairs(KEY_DEFS) do
-        local def = candidate
-        local ok, result = pcall(RegisterKeyBind, def.vk, function() onCandidateKey(def) end)
+    -- Only bind the keys that are actually in use (default N / H / J). All
+    -- other candidate keys are registered lazily when the user starts a key
+    -- capture, so ordinary gameplay key presses stay out of Lua callbacks.
+    local keyBindRegistered = {}
+    local function registerCandidateKey(def)
+        if def == nil then return true end
+        if keyBindRegistered[def.id] then return keyBindOk[def.id] ~= false end
+        keyBindRegistered[def.id] = true
+        local ok, result = pcall(RegisterKeyBind, def.vk, function()
+            local okKey, errKey = pcall(onCandidateKey, def)
+            if not okKey then reportError('hotkey ' .. tostring(def.id), errKey) end
+        end)
         keyBindOk[def.id] = ok
         if not ok then log('could not register candidate key ' .. def.label .. ': ' .. tostring(result)) end
+        return ok
     end
+    registerAllCandidateKeys = function()
+        for _, candidate in ipairs(KEY_DEFS) do registerCandidateKey(candidate) end
+    end
+    registerCandidateKey(S.noclipKey)
+    registerCandidateKey(S.teleportKey)
+    registerCandidateKey(S.combatKey)
     S.noclipKeyBindOk = keyBindOk
     S.teleportKeyBindOk = keyBindOk
     S.combatKeyBindOk = keyBindOk
@@ -3611,16 +3700,19 @@ local function start()
     hotkeyLog('combat noclip hotkey', S.combatKey, combatKeySource, keyBindOk)
     do
         local okBind, bindResult = pcall(RegisterKeyBind, Key.F2, function()
-            ExecuteInGameThread(function()
-                if S.captureKey then return end
-                local ok, err = pcall(function()
-                    local shopOk, shopMessage = moduleCall(S.WeaponShop, 'Weapon shop', 'toggle')
-                    S.message = tostring(shopMessage or '')
-                    S.messageIsError = not shopOk
-                    if S.visible then renderMenu() end
+            local okKey, errKey = pcall(function()
+                ExecuteInGameThread(function()
+                    if S.captureKey then return end
+                    local ok, err = pcall(function()
+                        local shopOk, shopMessage = moduleCall(S.WeaponShop, 'Weapon shop', 'toggle')
+                        S.message = tostring(shopMessage or '')
+                        S.messageIsError = not shopOk
+                        if S.visible then renderMenu() end
+                    end)
+                    if not ok then reportError('weapon shop key', err) end
                 end)
-                if not ok then reportError('weapon shop key', err) end
             end)
+            if not okKey then reportError('weapon shop key', errKey) end
         end)
         if okBind then
             log('weapon shop hotkey bound: F2')
@@ -3648,10 +3740,19 @@ local function start()
     bindMenuKey(0x77, 'F8')
     do
         local ok, result = pcall(RegisterKeyBind, Key.LEFT_MOUSE_BUTTON, function()
-            ExecuteInGameThread(function()
-                local clicked, err = pcall(handleMouseClick)
-                if not clicked then reportError('click', err) end
+            local okClick, errClick = pcall(function()
+                -- Do not queue a game-thread callback for every gameplay click or
+                -- gunshot while the menu is closed; only menu clicks need routing.
+                -- Consume the debounce here, before queuing, so a rapid click burst
+                -- cannot build up pending game-thread callbacks.
+                if not S.visible then return end
+                if not clickAllowed(os.clock()) then return end
+                ExecuteInGameThread(function()
+                    local clicked, err = pcall(handleMouseClick)
+                    if not clicked then reportError('click', err) end
+                end)
             end)
+            if not okClick then reportError('mouse click key', errClick) end
         end)
         if ok then
             log('mouse click routing bound')
@@ -3689,29 +3790,32 @@ local function start()
     -- character forward in bursts. Falls back to the 16 ms loop when this UE4SS
     -- build has no frame-based delayed actions.
     local function updateCombatNoclip()
-        local diagFrame = S.Diagnostics
-        if diagFrame ~= nil and type(diagFrame.noteFrame) == 'function' then diagFrame.noteFrame() end
-        if not S.enabled then return end
-        if type(Noclip.isCombatActive) ~= 'function' or Noclip.isCombatActive() then
-            local ok, err = pcall(Noclip.updateCombat)
-            if not ok then reportError('combat-noclip', err) end
-        end
-        local players = S.Players
-        if players ~= nil and type(players.attachTick) == 'function'
-            and (type(players.isAttached) ~= 'function' or players.isAttached()) then
-            local okAttach, errAttach = pcall(players.attachTick)
-            if not okAttach then reportError('players-attach', errAttach) end
-        end
-        local jetpack = S.Jetpack
-        if jetpack ~= nil and type(jetpack.update) == 'function' then
-            local okJet, errJet = pcall(jetpack.update)
-            if not okJet then reportError('jetpack-update', errJet) end
-        end
-        local bhop = S.AutoBhop
-        if bhop ~= nil and type(bhop.update) == 'function' then
-            local okBhop, errBhop = pcall(bhop.update)
-            if not okBhop then reportError('autobhop-update', errBhop) end
-        end
+        local okFrame, errFrame = pcall(function()
+            local diagFrame = S.Diagnostics
+            if diagFrame ~= nil and type(diagFrame.noteFrame) == 'function' then diagFrame.noteFrame() end
+            if not S.enabled then return end
+            if type(Noclip.isCombatActive) ~= 'function' or Noclip.isCombatActive() then
+                local ok, err = pcall(Noclip.updateCombat)
+                if not ok then reportError('combat-noclip', err) end
+            end
+            local players = S.Players
+            if players ~= nil and type(players.attachTick) == 'function'
+                and (type(players.isAttached) ~= 'function' or players.isAttached()) then
+                local okAttach, errAttach = pcall(players.attachTick)
+                if not okAttach then reportError('players-attach', errAttach) end
+            end
+            local jetpack = S.Jetpack
+            if jetpack ~= nil and type(jetpack.update) == 'function' then
+                local okJet, errJet = pcall(jetpack.update)
+                if not okJet then reportError('jetpack-update', errJet) end
+            end
+            local bhop = S.AutoBhop
+            if bhop ~= nil and type(bhop.update) == 'function' then
+                local okBhop, errBhop = pcall(bhop.update)
+                if not okBhop then reportError('autobhop-update', errBhop) end
+            end
+        end)
+        if not okFrame then reportError('combat-frame', errFrame) end
     end
     local combatFrameLoop = false
     local engineTickFlag = rawget(_G, 'EngineTickAvailable')
@@ -3734,6 +3838,7 @@ local function start()
     -- dilation). The game eases CineCamera.FieldOfView ~20% back toward 110
     -- every tick, so re-apply close to frame rate while FOV/slow-motion is active.
     LoopInGameThreadWithDelay(33, function()
+        local okLoop, errLoop = pcall(function()
         if not S.enabled then return end
         if menuDirty then
             menuDirty = false
@@ -3742,36 +3847,75 @@ local function start()
                 if not renderOk then reportError('render-loop', renderErr) end
             end
         end
-        if not S.visible and inputRecoveryUntil > 0 then
+        if not S.visible then
             local now = os.clock()
-            if now <= inputRecoveryUntil then
-                if now - lastInputRecoveryAt >= 0.25 then
-                    lastInputRecoveryAt = now
-                    local controller = localController()
-                    if U.valid(controller) then
-                        local nativeOpen, menu = nativeMenuOpenFor(controller)
-                        if not nativeOpen then
-                            local stillActive = renderer and renderer.mouse and renderer.mouse.active == true
-                            if stillActive then
-                                pcall(function() renderer:render(nil) end)
-                            end
-                            if U.field(controller, 'bShowMouseCursor') == true
-                                or (U.valid(menu) and U.field(menu, 'isUiMode') == true)
-                                or lookInputIgnored(controller) == true
-                                or stillActive then
-                                releaseGameplayInput('close-watchdog')
-                            end
+            -- Watch native UI open -> closed transitions even when the menu was
+            -- closed while native UI was still open. The old 1.5 s watchdog
+            -- expired while native UI was open, then never released UI input
+            -- when the shop/native menu closed later.
+            if now - lastNativeProbeAt >= 0.5 then
+                lastNativeProbeAt = now
+                local controller = localController()
+                if U.valid(controller) then
+                    local nativeOpen, menu = nativeMenuOpenFor(controller)
+                    local prev = lastNativeOpen
+                    lastNativeOpen = nativeOpen == true
+                    if prev == true and nativeOpen ~= true and not weaponShopOpen() then
+                        local stillActive = renderer and renderer.mouse and renderer.mouse.active == true
+                        local cursor = U.field(controller, 'bShowMouseCursor') == true
+                        local menuUi = U.valid(menu) and U.field(menu, 'isUiMode') == true
+                        local ignored = lookInputIgnored(controller) == true
+                        if stillActive or cursor or menuUi or ignored then
+                            scheduleInputRecovery(3)
+                            log(string.format('input recovery queued: native UI closed cursor=%s menuUi=%s '
+                                .. 'lookIgnored=%s mouse=%s',
+                                tostring(cursor), tostring(menuUi), tostring(ignored), tostring(stillActive)))
                         end
                     end
                 end
-            else
-                inputRecoveryUntil = 0
+            end
+            if inputRecoveryWaitingNative then
+                local controller = localController()
+                local nativeOpen = false
+                if U.valid(controller) then nativeOpen = nativeMenuOpenFor(controller) == true end
+                if not nativeOpen then
+                    inputRecoveryWaitingNative = false
+                    scheduleInputRecovery(3)
+                    log('input recovery active: native UI closed after menu close')
+                end
+            end
+            if inputRecoveryUntil > 0 and not inputRecoveryWaitingNative then
+                if now <= inputRecoveryUntil then
+                    if now - lastInputRecoveryAt >= 0.25 then
+                        lastInputRecoveryAt = now
+                        local controller = localController()
+                        if U.valid(controller) and not weaponShopOpen() then
+                            local nativeOpen, menu = nativeMenuOpenFor(controller)
+                            if not nativeOpen then
+                                local stillActive = renderer and renderer.mouse and renderer.mouse.active == true
+                                if stillActive then
+                                    pcall(function() renderer:render(nil) end)
+                                end
+                                if U.field(controller, 'bShowMouseCursor') == true
+                                    or (U.valid(menu) and U.field(menu, 'isUiMode') == true)
+                                    or lookInputIgnored(controller) == true
+                                    or stillActive then
+                                    releaseGameplayInput('close-watchdog')
+                                end
+                            end
+                        end
+                    end
+                else
+                    inputRecoveryUntil = 0
+                end
             end
         end
         local cheats = S.Cheats
         if cheats == nil or type(cheats.fastTick) ~= 'function' then return end
         local ok, err = pcall(cheats.fastTick)
         if not ok then reportError('cheats-fast-tick', err) end
+        end)
+        if not okLoop then reportError('menu-loop', errLoop) end
     end)
     LoopInGameThreadWithDelay(150, function()
         if not S.enabled then return end
@@ -3837,7 +3981,8 @@ local function start()
             hideSpeedOverlay()
             return
         end
-        updateSpeedOverlay()
+        local okLoop, errLoop = pcall(updateSpeedOverlay)
+        if not okLoop then reportError('speedometer-loop', errLoop) end
     end)
     -- Auto Grabber (200 ms; module also throttles to 2 interactions per tick).
     LoopInGameThreadWithDelay(200, function()
@@ -3891,7 +4036,8 @@ local function start()
             hideEspOverlay()
             return
         end
-        updateEspOverlay()
+        local okLoop, errLoop = pcall(updateEspOverlay)
+        if not okLoop then reportError('esp-loop', errLoop) end
     end)
     LoopInGameThreadWithDelay(200, function()
         if not S.enabled then

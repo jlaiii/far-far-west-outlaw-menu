@@ -6,7 +6,7 @@ An in-game **14-tab mod menu** for **Far Far West 0.4.0.2** — resources, progr
 
 **Website:** [jlaiii.github.io/far-far-west-outlaw-menu](https://jlaiii.github.io/far-far-west-outlaw-menu/) · **Download:** [GitHub Releases](https://github.com/jlaiii/far-far-west-outlaw-menu/releases) · [Nexus Mods](https://www.nexusmods.com/farfarwest/mods/153)
 
-- **Version:** 0.5.29 (published 2027-01-01: [GitHub Release v0.5.29](https://github.com/jlaiii/far-far-west-outlaw-menu/releases/tag/v0.5.29) + [Nexus Mods page 153](https://www.nexusmods.com/farfarwest/mods/153))
+- **Version:** 0.5.30 (published 2027-01-01: [GitHub Release v0.5.30](https://github.com/jlaiii/far-far-west-outlaw-menu/releases/tag/v0.5.30) + [Nexus Mods page 153](https://www.nexusmods.com/farfarwest/mods/153))
 - **Game:** Far Far West 0.4.0.2 — CL 5353, Steam build 27610343 (UE 5.8.4)
 - **Type:** UE4SS Lua mod (loader: UE4SS v3.0.1-1183 with the 0.4.0.2 signatures)
 - **Made with AI:** fully built with **DeepSeek** (DeepSeek Harness, DeepSeek V4.1-Flash) and the **OMP** coding agent — a test and fun project.
@@ -28,17 +28,17 @@ An in-game **14-tab mod menu** for **Far Far West 0.4.0.2** — resources, progr
 | **PROPS** | 14-prop spawner with quick spawn and Clear. |
 | **TELEPORT** | Teleport to look (default J, rebindable), objective, and boss with safe landing. |
 | **SETTINGS** | **SAVE MOD SETTINGS / saved mod profile** (toggles, values, aim/world/drop/team settings and hotkeys in `config.txt`, loaded on restart and re-applied when joining games), **CLEAR ALL HOTKEYS** (unbinds Noclip, Teleport-to-Look and Combat Noclip; Insert/F8 stay), rebind Noclip / Combat Noclip / Teleport keys, Reset All Mod Options; **More Players (Host)** lobby cap 4/6/8 and **Debug & Issue Capture** (timestamped report + `.zip` in `OutlawMenu/debug-reports`). |
-| **ABOUT** | Current mod version (`Version 0.5.29`), links to GitHub and the website, author **jlaiii**, AI-made note, disclaimer. |
+| **ABOUT** | Current mod version (`Version 0.5.30`), links to GitHub and the website, author **jlaiii**, AI-made note, disclaimer. |
 
 ## Install (3 easy steps)
 
-**New to modding? Download `OutlawMenu-v0.5.29-WithUE4SS.zip` — it includes everything.** Choose **ModOnly** only if UE4SS is already installed in your game folder. On Nexus Mods use **Manual Download** (not Vortex — Vortex cannot run the installer).
+**New to modding? Download `OutlawMenu-v0.5.30-WithUE4SS.zip` — it includes everything.** Choose **ModOnly** only if UE4SS is already installed in your game folder. On Nexus Mods use **Manual Download** (not Vortex — Vortex cannot run the installer).
 
 1. **Extract the whole ZIP first.** Right-click the downloaded ZIP → **Extract All...** → extract it to a normal folder such as `Downloads\OutlawMenu`. Do not run anything from inside the ZIP preview or from the game folder.
 2. **Double-click `INSTALL-OUTLAW-MENU.bat`** in the extracted folder (or read `START-HERE.txt` first). Click **Yes** on the Windows administrator prompt. If Windows shows a blue *"Windows protected your PC"* notice, click **More info → Run anyway**. The installer finds Far Far West automatically, closes it if open (press Enter/Y), backs up existing files, keeps your settings and other UE4SS mods, installs the mod, verifies it and asks whether to launch the game.
-3. **Open the menu in game.** Launch Far Far West and wait for the bottom-left notice **`OUTLAW MENU v0.5.29 LOADED`**, then press **Insert** or **F8**.
+3. **Open the menu in game.** Launch Far Far West and wait for the bottom-left notice **`OUTLAW MENU v0.5.30 LOADED`**, then press **Insert** or **F8**.
 
-The installer shows numbered steps and prints **`SUCCESS! Outlaw Menu v0.5.29 is installed.`** when done. Nothing is copied by hand, and you do **not** need Vortex. If the game was open, the installer asks before closing it.
+The installer shows numbered steps and prints **`SUCCESS! Outlaw Menu v0.5.30 is installed.`** when done. Nothing is copied by hand, and you do **not** need Vortex. If the game was open, the installer asks before closing it.
 
 **Not seeing the menu?** Double-click **`DIAGNOSE-OUTLAW-MENU.bat`** in the extracted folder. It runs read-only checks, writes `OutlawMenu-Diagnostics.txt` to your Desktop, and creates a ready-to-share **`OutlawMenu-Issue-Report-<stamp>.zip`** containing the diagnostics, UE4SS/Outlaw Menu logs, `config.txt`, `diagnostics-last/prev.txt`, latest in-game debug report and latest crash dump. For in-game problems use **SETTINGS → CAPTURE DEBUG REPORT (.ZIP)**; nothing is uploaded automatically. If Windows antivirus quarantined `dwmapi.dll` or `ue4ss\UE4SS.dll`, allow/restore them (or add the game's Win64 folder as an exclusion) and run the installer again. If the doctor reports **UE4SS is not installed**, you downloaded ModOnly — use WithUE4SS instead.
 
@@ -55,6 +55,12 @@ Manual install and dev setup: [docs/TESTING.md](docs/TESTING.md). Full troublesh
 | **J** | Teleport to look (rebindable / unbindable in SETTINGS or TELEPORT) |
 
 **God Mode** sets `invincible=true` and keeps health/shield full; **Self Revive** is a toggle that revives you automatically (3 s protection); **Drop Loop** spawns real pickup actors around you in a mission. All three work offline and in co-op (host or guest).
+
+## Stability and input fixes (v0.5.30)
+
+- **Menu/WeaponShop input restore:** opening/closing the Weapon Shop (F2) or native game screens no longer leaves the cursor visible with dead mouse-look/shooting. The mod restores the pre-shop input state, clears stale UI flags, reacquires gameplay input when no UI owns it, and watches native UI open→close transitions (including long sessions and world changes).
+- **Crash hardening:** removed unsafe engine-wide object iteration and new-object notifications from shipped mods; More Enemies now scans only loaded actors/classes safely; periodic callbacks and hotkey/hook handlers are guarded; persisted Lua errors no longer reach UE4SS's fragile traceback path; pooled UMG widgets recover if a native screen or level transition invalidates them.
+- **Lower idle load:** bound-only hotkey callbacks at startup, early-out mouse routing while closed, lighter idle ticks and conditional ammo-refill RPCs.
 
 ## UI readability (v0.5.29)
 
