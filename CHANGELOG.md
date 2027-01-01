@@ -1,5 +1,42 @@
 # Outlaw Menu changelog
 
+## 0.5.23 — 2027-01-01
+
+Menu click-spam crash guard + dummy-proof installer/doctor.
+
+### Added / changed
+
+- **Click-spam crash guard (`main.lua`):**
+  - `handleMouseClick` now ignores any click closer than **0.20 s** (`CLICK_GUARD_SECONDS = 0.20`) to the previous accepted click. The previous implementation ran `handleAction` + a full `renderMenu()` synchronously from every left-click callback; very rapid clicks queued many `ExecuteInGameThread` callbacks, each running a heavy action and full UMG rebuild in one frame, which could hit a UE4SS Lua runtime access violation. Ignored clicks are throttled in the log: `menu click ignored: 0.20 s guard active (N ignored total)` (at most once every 2 s).
+  - `handleAction` is now a re-entrancy wrapper around `handleActionInner` (`actionBusy`); a menu action never starts while another action is still running in the same callback.
+  - `renderMenu()` gained a re-entrancy guard; clicks set `menuDirty` via `requestMenuRender()` and one redraw is coalesced onto the existing 33 ms fast-tick loop. Menu open/close still render immediately.
+  - `bindMenuKey` (Insert/F8) ignores toggles closer than 0.20 s; `scheduleAction` has a 0.10 s debounce and also coalesces its render.
+  - Startup logs `menu input guard: 0.20 s click debounce, coalesced render`.
+- **One-click installer rewritten (`release/install-outlaw-menu.ps1`, `release/INSTALL-OUTLAW-MENU.bat`):**
+  - **Fixed `Illegal characters in path` on UAC self-elevation.** The old installer passed `%~dp0` (which ends in `\`) as `-SourceDir "C:\...\folder\"`; Windows parsed `\"` as an escaped quote, so the elevated process received a path containing a literal `"` and `Resolve-Path` failed with `Illegal characters in path`. The new installer trims/normalizes `-SourceDir` and launches the elevated copy with `-EncodedCommand` (UTF-16LE base64), so spaces, `&`, apostrophes, brackets, Unicode and trailing slashes survive UAC intact. The `.bat` passes `-SourceDir "%~dp0."` and a clear message if run without extracting the ZIP.
+  - **Robust game detection:** running `FarFarWest-Win64-Shipping` process path, Steam registry (`SteamPath`/`InstallPath`), Steam App 3124540 uninstall entry, every fixed drive's common Steam paths, `libraryfolders.vdf` parsing (including escaped backslashes), bounded folder search, and a Windows folder picker + typed-path fallback.
+  - **Dummy-proof flow:** refuses to run if the package was extracted directly into the Win64 folder; warns if the game build is not CL 5353/0.4.0.2; closes the game only after asking; backs up existing `ue4ss` + `dwmapi.dll` to `Win64\OutlawMenu-Backups\<timestamp>\`; preserves `OutlawMenu\config.txt` and unrelated UE4SS mod folders when doing a full install; refuses ModOnly when UE4SS is missing with a clear "use WithUE4SS" message; calls `Unblock-File` on installed files; verifies all required scripts, `enabled.txt`, mod version, UE4SS.dll and dwmapi.dll; writes `%TEMP%\OutlawMenu-Install.log`; explicit `exit 0`/`exit 1` and pause on failure.
+  - `release/INSTALL-OUTLAW-MENU.bat` forwards optional arguments, checks for a missing `.ps1` (opened inside ZIP), and preserves the PowerShell exit code.
+- **New read-only doctor (`release/DIAGNOSE-OUTLAW-MENU.bat`, `install-outlaw-menu.ps1 -Diagnose`):** checks game folder/build, `dwmapi.dll`, `ue4ss\UE4SS.dll`, `UE4SS-settings.ini`, `StaticConstructObject.lua`, `ue4ss\Mods\OutlawMenu` version + Lua script count, `enabled.txt`, `config.txt`, `UE4SS.log` (OutlawMenu start/loaded lines), latest `crash_*.dmp` and running game; prints `[OK]/[WARN]/[FAIL]/[INFO]` lines and saves `Desktop\OutlawMenu-Diagnostics.txt`; exit code 1 when blocking issues are found. No UAC and no file changes.
+- **Packaging (`tools/build-release.ps1`):** includes and SHA-verifies `INSTALL-OUTLAW-MENU.bat`, `DIAGNOSE-OUTLAW-MENU.bat` and `install-outlaw-menu.ps1` in both ZIPs and the desktop folder. `OutlawMenu/enabled.txt` now reads `OutlawMenu v0.5.23`. README, docs/REFERENCE, site, README-FIRST and README-FIRST-local updated with new install/doctor steps.
+- `VERSION = '0.5.23'`.
+
+### Verified live / tests (2027-01-01)
+
+- **Lua syntax:** all 18 scripts pass `tools/check_lua.py`.
+- **Live rapid-click test (v0.5.23 dev build, 2560×1440):** launched game, opened menu with F8 on the main screen; sent 200 rapid real mouse clicks across the tab bar at 8 ms spacing and 120 rapid clicks on the AIM & ESP `ESP` button at 8 ms spacing. Game stayed alive and responding (`FarFarWest-Win64-Shipping` PID 59460, Responding=True), no new `crash_*.dmp`, no `[OutlawMenu]` errors. Log showed `menu input guard: 0.20 s click debounce, coalesced render`, sparse processed actions (`action tab value=...`, `action aimToggle value=esp`), and throttled `menu click ignored: 0.20 s guard active (N ignored total)` lines; screenshots `%TEMP%\ffw-v0523-menu.png`, `%TEMP%\ffw-v0523-rapid.png`, `%TEMP%\ffw-v0523-combat.png`, `%TEMP%\ffw-v0523-rapid-toggle.png`.
+- **Old installer bug reproduced:** simulated old self-elevation argument with trailing backslash produced a path ending in a literal quote; `Resolve-Path -LiteralPath` threw `Illegal characters in path` (`C:\...\Package" `). New installer avoids this via normalized path + `-EncodedCommand`.
+- **Installer tests in a deliberately nasty temp path (`ffw installer test [weird] & Bob's space`):**
+  - Direct full install (`-GameWin64` temp fake): exit 0, UE4SS.dll/dwmapi.dll/main.lua present, backup created, existing `config.txt` preserved, unrelated UE4SS mod folder `OtherMod` preserved.
+  - Batch launcher from the same weird path (`INSTALL-OUTLAW-MENU.bat -GameWin64 ... -SkipLaunch -NoPause`): exit 0, full install created and recognized.
+  - **Final ZIP end-to-end:** extracted `release/dist/OutlawMenu-v0.5.23-WithUE4SS.zip` with .NET `ZipFile` into `ffw zip test [weird] & Bob's space\Extracted WithUE4SS`; archive contained `INSTALL-OUTLAW-MENU.bat`, `DIAGNOSE-OUTLAW-MENU.bat`, `install-outlaw-menu.ps1`, `README-FIRST.txt`, `OutlawMenu-Docs`, `dwmapi.dll`, `ue4ss`. Running the extracted batch against a fake Win64 exited 0 and installed `Outlaw Menu v0.5.23` (18 scripts, dwmapi.dll, UE4SS.dll); doctor then reported all file checks `[OK]` with only the expected `UE4SS.log not found` warning before first launch.
+  - ModOnly without UE4SS: exit 1, clear message mentioning WithUE4SS package, no mod files installed.
+  - ModOnly with existing UE4SS: exit 0, mod installed, no dwmapi.dll added.
+  - Doctor (`-Diagnose`) on fake full install with fake `UE4SS.log`: all checks OK, exit 0, report saved.
+  - Doctor auto-detection on the real Steam install: found `C:\Program Files (x86)\Steam\steamapps\common\FarFarWest\FarFarWest\Binaries\Win64`, reported game build `++depot+ReleaseEngine_Dev-CL-5353`, UE4SS files/settings/signatures, mod v0.5.22 (before final install), config, log and crash info.
+- **Final real-Steam clean install/launch:** installer ran against the real Far Far West Win64 folder with backup `20270101-021412` (exit 0, `Verified Outlaw Menu v0.5.23`); clean launch logged `session start v0.5.23`, `journal: crash detection active (no crash_*.dmp found in ue4ss folder)`, `menu input guard: 0.20 s click debounce, coalesced render`, `Outlaw Menu v0.5.23 loaded`, `startup toast shown...` / `startup toast hidden after 15 s`; live doctor all `[OK]`.
+- **Not yet tested/published:** real UAC prompt click (elevation mechanism tested via encoded command); Unicode/emoji folder path (spaces, `&`, apostrophes, brackets tested); non-16:9; Windows PowerShell below 5.1; a broken third-party UE4SS install; real-user v0.5.22→v0.5.23 update preserving actual user `config.txt` (tested in temp fake folders). No GitHub push, release or Nexus upload performed for v0.5.23 yet.
+
 ## 0.5.22 — 2026-12-29
 
 Startup loaded notice + current version in ABOUT.

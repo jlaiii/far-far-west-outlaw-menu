@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Client-side mod options for offline play and co-op with friends (host or guest).
 -- Use online only with friends in their lobby. See README.md for details.
-local VERSION = '0.5.22'
+local VERSION = '0.5.23'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -1742,14 +1742,27 @@ local function start()
         return scene
     end
 
+    local menuDirty = false
+    local renderingMenu = false
     local function renderMenu()
         if not S.visible then return end
+        menuDirty = false
+        if renderingMenu then return end
+        renderingMenu = true
         local ok, err = pcall(function() renderer:render(buildModel()) end)
+        renderingMenu = false
         if not ok then
             reportError('render', err)
             S.visible = false
             pcall(function() renderer:render(nil) end)
         end
+    end
+
+    -- Queue one render for the next 33 ms tick instead of rebuilding the whole
+    -- menu synchronously inside every click callback. Rapid clicks cannot pile
+    -- up multiple overlapping full rebuilds in one frame.
+    local function requestMenuRender()
+        if S.visible then menuDirty = true end
     end
 
     local function openMenu()
@@ -1768,6 +1781,7 @@ local function start()
         S.captureKey = false
         S.captureTarget = nil
         S.visible = false
+        menuDirty = false
         local ok, err = pcall(function() renderer:render(nil) end)
         if not ok then reportError('close', err) end
     end
@@ -1817,7 +1831,7 @@ local function start()
         return tostring(value)
     end
 
-    local function handleAction(action, value)
+    local function handleActionInner(action, value)
         log('action ' .. tostring(action) .. ' value=' .. describeActionValue(value))
         local function setResult(ok, message)
             S.message = tostring(message or '')
@@ -2190,18 +2204,36 @@ local function start()
         end
     end
 
+    -- Re-entrancy guard: an action must never start while another action is
+    -- still running inside the same game-thread callback.
+    local actionBusy = false
+    local function handleAction(action, value)
+        if actionBusy then
+            log('action ignored while previous action is running: ' .. tostring(action))
+            return
+        end
+        actionBusy = true
+        local ok, err = pcall(handleActionInner, action, value)
+        actionBusy = false
+        if not ok then error(err, 0) end
+    end
+
+    local lastScheduledActionAt = -100
     local function scheduleAction(action, value)
+        local now = os.clock()
+        if now - lastScheduledActionAt < 0.10 then return end
+        lastScheduledActionAt = now
         local scheduled, scheduleError = pcall(function()
             ExecuteInGameThread(function()
                 local ok, err = pcall(function()
                     handleAction(action, value)
-                    if S.visible then renderMenu() end
+                    requestMenuRender()
                 end)
                 if not ok then
                     reportError('action ' .. tostring(action), err)
                     S.message = 'Menu action failed. See UE4SS.log.'
                     S.messageIsError = true
-                    if S.visible then pcall(renderMenu) end
+                    requestMenuRender()
                 end
             end)
         end)
@@ -2213,9 +2245,34 @@ local function start()
     -- not fire under the 0.4.0.2 signature set. Route clicks ourselves: the
     -- input callback is a native key binding, and the layout above records
     -- each button's absolute viewport rectangle for hit-testing.
+    --
+    -- Click spam guard (v0.5.23): ignore clicks faster than 0.20 s and never
+    -- rebuild the menu synchronously inside the click callback. Without this a
+    -- rapid click burst queued many ExecuteInGameThread callbacks, each running
+    -- an action plus a full UMG render in the same frame, which could crash the
+    -- UE4SS Lua VM.
+    local CLICK_GUARD_SECONDS = 0.20
+    local lastClickAt = -100
+    local ignoredClickCount = 0
+    local lastIgnoredClickLogAt = -100
+    local function clickAllowed(now)
+        if now - lastClickAt < CLICK_GUARD_SECONDS then
+            ignoredClickCount = ignoredClickCount + 1
+            if now - lastIgnoredClickLogAt >= 2 then
+                lastIgnoredClickLogAt = now
+                log(string.format('menu click ignored: %.2f s guard active (%d ignored total)',
+                    CLICK_GUARD_SECONDS, ignoredClickCount))
+            end
+            return false
+        end
+        lastClickAt = now
+        return true
+    end
+
     local function handleMouseClick()
         if not S.visible or not S.lastScene then return end
         if S.captureKey then
+            if not clickAllowed(os.clock()) then return end
             local target = S.captureTarget
             S.captureKey = false
             S.captureTarget = nil
@@ -2229,7 +2286,7 @@ local function start()
                 S.message = 'Key change cancelled.'
             end
             S.messageIsError = false
-            renderMenu()
+            requestMenuRender()
             return
         end
         local controller = localController()
@@ -2257,8 +2314,14 @@ local function start()
         end
         if not target then return end
         if target.enabled ~= false then
-            handleAction(target.action, target.value)
-            if S.visible then renderMenu() end
+            if not clickAllowed(os.clock()) then return end
+            local okAction, errAction = pcall(handleAction, target.action, target.value)
+            if not okAction then
+                reportError('action ' .. tostring(target.action), errAction)
+                S.message = 'Menu action failed. See UE4SS.log.'
+                S.messageIsError = true
+            end
+            requestMenuRender()
         end
     end
 
@@ -2496,9 +2559,13 @@ local function start()
         renderMenu()
     end
 
+    local lastMenuToggleAt = -100
     local function bindMenuKey(code, label)
         local ok, result = pcall(RegisterKeyBind, code, function()
             ExecuteInGameThread(function()
+                local now = os.clock()
+                if now - lastMenuToggleAt < 0.20 then return end
+                lastMenuToggleAt = now
                 local toggled, err = pcall(toggleMenu)
                 if not toggled then reportError('key ' .. label, err) end
             end)
@@ -2931,6 +2998,7 @@ local function start()
             log('could not bind mouse click routing: ' .. tostring(result))
         end
     end
+    log(string.format('menu input guard: %.2f s click debounce, coalesced render', CLICK_GUARD_SECONDS))
 
     LoopInGameThreadWithDelay(500, function()
         if not S.enabled then return end
@@ -2994,6 +3062,13 @@ local function start()
     -- every tick, so re-apply close to frame rate while FOV/slow-motion is active.
     LoopInGameThreadWithDelay(33, function()
         if not S.enabled then return end
+        if menuDirty then
+            menuDirty = false
+            if S.visible then
+                local renderOk, renderErr = pcall(renderMenu)
+                if not renderOk then reportError('render-loop', renderErr) end
+            end
+        end
         local cheats = S.Cheats
         if cheats == nil or type(cheats.fastTick) ~= 'function' then return end
         local ok, err = pcall(cheats.fastTick)

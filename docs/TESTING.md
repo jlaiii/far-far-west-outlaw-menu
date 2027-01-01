@@ -304,6 +304,19 @@ Select-String -Path $log -Pattern 'OutlawMenu\]|\[Cheats\]|\[Aimbot\]|\[DropLoop
   `instinfo:BP_Manager_Buffs_C|BuffList` (`Items=<array n=1>`) after >3 s
   and `n=0` after OFF. `GIFT 20 EACH` toggle drops 20×3 per friend, repeats
   every 5 s, pauses at the 300-pickup cap, and OFF stops future repeats.
+- **Click-spam guard + installer/doctor (v0.5.23):** launch and check
+  `UE4SS.log` for `menu input guard: 0.20 s click debounce, coalesced render`.
+  Open the menu and send rapid real clicks across the tab bar/buttons (e.g.
+  200 clicks at 8 ms); the game must stay responsive with no crash, the log
+  must show sparse `action ...` lines plus throttled
+  `menu click ignored: 0.20 s guard active (N ignored total)`, and normal
+  clicks (>=0.2 s apart) must still switch tabs/toggle options. Installer:
+  run `install-outlaw-menu.ps1 -SourceDir <weird path with spaces & ' [ ]> -GameWin64 <fake Win64> -SkipLaunch -NoPause` and via
+  `INSTALL-OUTLAW-MENU.bat -GameWin64 ...`; verify full install, config
+  preservation, other UE4SS mods kept, backup created, ModOnly refusal
+  without UE4SS, ModOnly success with UE4SS, and the doctor report. The old
+  trailing-backslash `-SourceDir "C:\...\folder\"` self-elevation bug must
+  not return (`Illegal characters in path`).
 - **Startup toast + ABOUT version (v0.5.22):** restart the game and watch
   for `startup toast shown: Outlaw Menu v0.5.22 loaded (bottom-left, 15 s)`
   in `UE4SS.log`; screenshot within 15 s should show the bottom-left panel

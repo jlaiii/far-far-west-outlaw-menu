@@ -1,28 +1,61 @@
 ====================================================================
- OUTLAW MENU v0.5.22  -  Far Far West
+ OUTLAW MENU v0.5.23  -  Far Far West
  Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
 ====================================================================
 
-EASIEST INSTALL (ONE CLICK)
----------------------------
-1. Extract this whole ZIP anywhere (for example Downloads).
-2. Double-click:  INSTALL-OUTLAW-MENU.bat
-3. Click "Yes" when Windows asks for administrator permission.
-4. Wait for "SUCCESS! Outlaw Menu is installed."
-   Press Enter to launch Far Far West (or launch it from Steam).
-5. In game press F8 or Insert to open the menu.
+ EASIEST INSTALL (ONE CLICK) - DO THIS
+ -------------------------------------
+ 1. IMPORTANT: download with "Manual Download" on Nexus Mods (not Vortex -
+    Vortex cannot run the installer). Fully EXTRACT this ZIP first.
+    Right-click the downloaded ZIP > "Extract All..." > Extract. Do NOT
+    double-click the installer from inside the ZIP preview window.
+ 2. Open the extracted folder and double-click:
+       INSTALL-OUTLAW-MENU.bat
+    Use the WithUE4SS archive if you have never installed UE4SS before.
+    (ModOnly only works if UE4SS is already installed in the game folder.)
+ 3. Click "Yes" when Windows asks for administrator permission.
+ 4. Wait for the green "SUCCESS! Outlaw Menu v0.5.23 is installed."
+    Press Enter to launch Far Far West (or launch it from Steam).
+ 5. Wait for the bottom-left notice: "OUTLAW MENU v0.5.23 LOADED".
+    Press F8 or Insert to open the menu.
 
-The installer automatically finds Far Far West through Steam, closes the
-game if needed (asks first), backs up any existing ue4ss folder and
-dwmapi.dll to Win64\OutlawMenu-Backups\<date-time>\, installs the mod,
-keeps your existing OutlawMenu\config.txt settings, verifies the files,
-and offers to launch the game. No manual file copying is needed.
+ The installer is automatic and safe:
+  - finds Far Far West from Steam (registry, Steam libraries, running game,
+    or a folder picker if needed) - folders with spaces, &, apostrophes,
+    brackets or other special characters work;
+  - closes the game if needed (asks first) and backs up existing ue4ss +
+    dwmapi.dll to Win64\OutlawMenu-Backups\<date-time>\;
+  - installs the correct package, keeps your OutlawMenu\config.txt and any
+    other UE4SS mods, unblocks downloaded files, and verifies the install;
+  - writes an installer log to %TEMP%\OutlawMenu-Install.log and offers to
+    launch the game. No manual file copying is needed.
 
-If automatic game detection ever fails, paste the Win64 folder path
-(the folder containing FarFarWest-Win64-Shipping.exe) when prompted.
+ NOT SEEING THE MENU? DOUBLE-CLICK:  DIAGNOSE-OUTLAW-MENU.bat
+ -------------------------------------------------------------
+ The doctor is read-only. It checks the game build, UE4SS loader, signatures,
+ mod files/version, enabled.txt, UE4SS.log and crash dumps, prints [OK]/[FAIL]
+ lines, and saves a report to your Desktop (OutlawMenu-Diagnostics.txt).
+ If it finds a problem, run INSTALL-OUTLAW-MENU.bat again - it repairs and
+ updates automatically (backing up first, keeping your settings).
 
-Manual install (optional): extract this ZIP into the Win64 folder next
-to FarFarWest-Win64-Shipping.exe (so dwmapi.dll and ue4ss are there).
+ Common fixes:
+  - "Illegal characters in path" or installer closes immediately: the old
+    v0.5.7-v0.5.22 installer broke when Windows asked for admin permission.
+    v0.5.23 fixes this - use the new installer from the extracted ZIP.
+  - "This folder does not contain the Outlaw Menu package": you ran it from
+    inside the ZIP. Extract All first, then run the installer.
+  - "UE4SS is not installed": you downloaded the ModOnly file. Download the
+    WithUE4SS file (Recommended) instead.
+  - Antivirus quarantined dwmapi.dll or ue4ss\UE4SS.dll: allow/restore them
+    (or add the Win64 folder as an exclusion) and run the installer again.
+  - Downloaded with Vortex: use Manual Download on Nexus Mods and run the
+    installer from an extracted folder instead.
+  - Game updated past 0.4.0.2 (CL 5353): check for a newer Outlaw Menu release.
+  - If the doctor still reports a problem, send UE4SS.log from
+    Win64\ue4ss\ and OutlawMenu-Diagnostics.txt.
+
+ Manual install (optional): extract the WithUE4SS ZIP into the Win64 folder
+ next to FarFarWest-Win64-Shipping.exe (so dwmapi.dll and ue4ss are there).
 
 WHAT IT IS
 ----------
@@ -98,7 +131,11 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
     processes them and all players see the result (works as host or guest;
     verified as a guest). Actions are rate-limited so rapid clicks cannot
     flood the host.
-  - STABILITY (v0.5.17): actions.log / actions-prev.log hold a per-session
+   - STABILITY (v0.5.23): rapid menu clicks are protected by a 0.20 s click
+     debounce, a re-entrancy guard and coalesced rendering (the menu no longer
+     rebuilds synchronously inside every click callback), preventing the
+     UE4SS Lua crash from very fast clicking. v0.5.17: actions.log /
+     actions-prev.log hold a per-session
     action journal; startup reports a newer ue4ss\crash_*.dmp with the last
    25 journal lines in UE4SS.log. Idle polling was reduced; GIFT 10 EACH ALL
    has a 5 s cooldown and is blocked at 300+ pickup actors in the world.
@@ -109,6 +146,11 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
    v0.5.20: Drop Loop stops automatically at 300 pickup actors in the world
    (refuses to restart while at/over the cap); Self Revive pauses runaway
    revive loops (same ghost 3 attempts / 5 revives in 3 s).
+   v0.5.23: click-spam guard; rewritten one-click installer (fixes "Illegal
+   characters in path" on UAC elevation, works with special-character folders,
+   detects Steam libraries, folder picker fallback, keeps other UE4SS mods,
+   logs to %TEMP%\OutlawMenu-Install.log) and new read-only doctor
+   (DIAGNOSE-OUTLAW-MENU.bat -> Desktop\OutlawMenu-Diagnostics.txt).
    v0.5.22: boot notice toast at bottom-left for 15 s ("OUTLAW MENU
    v0.5.22 LOADED - Mod menu ready - press INSERT or F8 to open") and the
    current mod version shown in the ABOUT tab.
@@ -224,4 +266,14 @@ The OutlawMenu-Docs folder has:
   THIRD-PARTY-NOTICES.md
   LICENSE
   licenses\             third-party license texts
-  screenshots\          tab screenshots plus feature screenshots
+   screenshots\          tab screenshots plus feature screenshots
+
+ HELP / DIAGNOSTICS
+ ------------------
+ - Keep the extracted folder intact; run INSTALL-OUTLAW-MENU.bat to install
+   or repair, and DIAGNOSE-OUTLAW-MENU.bat to check an installation.
+ - Installer log: %TEMP%\OutlawMenu-Install.log
+ - Doctor report: Desktop\OutlawMenu-Diagnostics.txt
+ - UE4SS log: <Win64>\ue4ss\UE4SS.log (look for [OutlawMenu] lines)
+ - GitHub issues: github.com/jlaiii/far-far-west-outlaw-menu
+ - Nexus Mods: www.nexusmods.com/farfarwest/mods/153

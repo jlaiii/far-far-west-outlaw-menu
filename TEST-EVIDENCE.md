@@ -1,3 +1,45 @@
+# Outlaw Menu v0.5.23 — test evidence
+
+**Date:** 1 January 2027  
+**Mod:** Outlaw Menu v0.5.23 (GitHub Release v0.5.23; Nexus Mods page 153)  
+**Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4  
+**Scope:** menu click-spam crash guard; rewritten one-click installer fixing `Illegal characters in path`; new read-only doctor tool.
+
+## Results summary (v0.5.23 dev build + release-installed clean build)
+
+| Area | Result |
+| --- | --- |
+| Lua syntax | **Pass** — all 18 scripts pass `tools/check_lua.py`. |
+| Click-spam guard | **Pass (live)** — v0.5.23 dev build in real game (2560×1440): opened menu F8 on main screen; sent 200 rapid real left-clicks across the tab bar at 8 ms spacing, then 120 rapid clicks on AIM & ESP → `ESP` button at 8 ms spacing. Game responsive throughout and after (PID 59460, `Responding=True`), no new `crash_*.dmp`, no `[OutlawMenu]` errors. Log: `menu input guard: 0.20 s click debounce, coalesced render`; sparse processed `action tab`/`action aimToggle value=esp`; throttled `menu click ignored: 0.20 s guard active (N ignored total)` (e.g. 1, 22, 43, 64, 86, 96 ignored). |
+| Click redraw coalescing | **Pass** — menu actions still apply and the active tab/toggle updates on the next 33 ms tick (screenshots show tab highlight and ESP state changes); no synchronous full rebuild inside click callback. |
+| Installer: path fix | **Pass** — reproduced old bug: trailing backslash in quoted `-SourceDir` during self-elevation ⇒ child saw path ending `"` ⇒ `Resolve-Path -LiteralPath` threw `Illegal characters in path`. New installer normalizes `-SourceDir` and launches elevated copy with `-EncodedCommand`; simulated encoded command preserved `C:\...\ffw installer test [weird] & Bob's space\Package Full` exactly (apostrophe, ampersand, brackets, spaces). |
+| Installer: full install / batch / weird path | **Pass** — temp source + fake Win64 both under `ffw installer test [weird] & Bob's space`; direct PS1 run and batch (`INSTALL-OUTLAW-MENU.bat -GameWin64 ... -SkipLaunch -NoPause`) exited 0; installed UE4SS.dll, dwmapi.dll, OutlawMenu scripts; created backup; preserved existing `config.txt`; preserved unrelated `ue4ss\Mods\OtherMod`. |
+| Installer: ModOnly refusal / success | **Pass** — without UE4SS exit 1 with clear WithUE4SS message and no files changed; with existing UE4SS exit 0, mod installed, no dwmapi.dll added. |
+| Doctor | **Pass** — fake full install + `UE4SS.log` all checks OK exit 0; real clean install: `Game folder`, `Game executable: ++depot+ReleaseEngine_Dev-CL-5353`, `dwmapi.dll`, `UE4SS.dll`, settings, signatures, `Mod files: OutlawMenu v0.5.23 (18 Lua scripts)`, `enabled.txt = 'OutlawMenu v0.5.23'`, UE4SS log start + loaded lines all `[OK]`, exit 0, report saved to Desktop. Fixed doctor to accept the real UE4SS start line (`Mod 'OutlawMenu' has enabled.txt, starting mod.`). |
+| Final ZIP end-to-end | **Pass** — extracted `OutlawMenu-v0.5.23-WithUE4SS.zip` into `ffw zip test [weird] & Bob's space\Extracted WithUE4SS`; archive contained `INSTALL-OUTLAW-MENU.bat`, `DIAGNOSE-OUTLAW-MENU.bat`, `install-outlaw-menu.ps1`, `README-FIRST.txt`, `OutlawMenu-Docs`, `dwmapi.dll`, `ue4ss`; extracted batch installed v0.5.23 into fake Win64 (exit 0, 18 scripts, dwmapi.dll, UE4SS.dll); doctor `[OK]` all file checks + expected `UE4SS.log not found` warning. |
+| Final live installer run | **Pass** — ran `release\build-full\install-outlaw-menu.ps1 -SourceDir release\build-full -GameWin64 "C:\Program Files (x86)\Steam\steamapps\common\FarFarWest\FarFarWest\Binaries\Win64" -SkipLaunch -NoPause`: backup `OutlawMenu-Backups\20270101-021412`, `Verified Outlaw Menu v0.5.23`, `SUCCESS! Outlaw Menu v0.5.23 is installed.` |
+| Clean v0.5.23 launch | **Pass** — live `OutlawMenu` = 18 scripts + enabled.txt (v0.5.23) + licenses, no DevTest/config/test-command; launched game: `session start v0.5.23`, `journal: crash detection active (no crash_*.dmp found in ue4ss folder)`, hotkeys N/J/H defaults, `menu input guard: 0.20 s click debounce, coalesced render`, `Outlaw Menu v0.5.23 loaded`, `startup toast shown: Outlaw Menu v0.5.23 loaded (bottom-left, 15 s)`, `startup toast hidden after 15 s`; doctor all OK; game running. |
+| Release build | **Pass** — `tools/build-release.ps1`: all 9 PASS lines (full + modonly 21 mod files, docs + REFERENCE match, installer scripts match incl. new `DIAGNOSE-OUTLAW-MENU.bat`, loader core 18 files); final package hashes and sizes recorded in `nexus-upload/UPLOAD-CHECKLIST.md`. |
+| Not tested | Real UAC prompt mouse click (requires interactive desktop approval; elevation mechanism unit-tested via encoded command); Unicode/emoji folder path (spaces, `&`, apostrophes, brackets tested); Windows PowerShell below 5.1; non-16:9; a malicious/broken third-party UE4SS install; legacy v0.5.22→v0.5.23 in-place update preserving a real user `config.txt` was tested only in temp fake game folders. |
+| Publishing | **Published** — GitHub `main` / Release `v0.5.23` and Nexus Mods page 153 updated after user approval. |
+
+### Key live log lines (2027-01-01 02:10–02:14 local)
+
+```
+02:10:33 session start v0.5.23 2027-01-01 02:10:33
+02:10:33 menu input guard: 0.20 s click debounce, coalesced render
+02:10:33 Outlaw Menu v0.5.23 loaded. Insert or F8 opens the menu.
+02:10:33 startup toast shown: Outlaw Menu v0.5.23 loaded (bottom-left, 15 s)
+02:10:48 startup toast hidden after 15 s
+02:11:26 menu click ignored: 0.20 s guard active (22 ignored total)
+02:11:53 action aimToggle value=esp
+02:11:58 action aimToggle value=esp
+02:14:26 [clean install] menu input guard: 0.20 s click debounce, coalesced render
+02:14:26 [clean install] Outlaw Menu v0.5.23 loaded: 14 tabs, mod options, self revive, progress, jokers, aimbot, world, mission controls, players, teleport, combat noclip ready.
+```
+
+---
+
 # Outlaw Menu v0.5.22 — test evidence
 
 **Date:** 29 December 2026  

@@ -82,6 +82,7 @@
         <li><b>v0.5.20</b>: Mission Item Drop Loop 300-pickup world cap (auto-stops; blocks restart at cap) and Self Revive rapid-loop guard after the 06:23 UE4SS crash.</li>
         <li><b>v0.5.21</b>: Mod-menu theming (MOD MENU header, mod-option wording), SAVE MOD SETTINGS saved profile (Combat/Aim/Self Revive/World/Drop Loop/PLAYERS team toggles + KEEP FROZEN names + noclip speed + hotkeys in config.txt; loads on restart and re-applies when joining games), CLEAR ALL HOTKEYS, RESET ALL MOD OPTIONS saves the cleared profile.</li>
         <li><b>v0.5.22</b>: bottom-left startup toast for 15 seconds (<code>OUTLAW MENU v0.5.22 LOADED - Mod menu ready - press INSERT or F8 to open</code>) so you know the mod loaded at boot, and the current mod version shown in ABOUT.</li>
+        <li><b>v0.5.23</b>: click-spam protection (0.20 s debounce, no re-entrant actions, coalesced redraws) so rapid menu clicking cannot crash the game; rewritten one-click installer that fixes the <code>Illegal characters in path</code> UAC error and handles special-character folders, Steam libraries, config + other UE4SS mod preservation and an install log; new <code>DIAGNOSE-OUTLAW-MENU.bat</code> doctor writes <code>OutlawMenu-Diagnostics.txt</code> to the Desktop.</li>
         <li><b>PROPS</b> 14-prop spawner with quick spawn and Clear.</li>
         <li><b>TELEPORT</b> Teleport to look (J), objective and boss with safe landing.</li>
         <li><b>SETTINGS</b> Save mod profile (toggles, values, aim, world, drop loop, team toggles, hotkeys — loaded on restart and in new games), clear all hotkeys, rebind Noclip / Combat Noclip / Teleport, reset all mod options, co-op note.</li>
@@ -102,9 +103,10 @@
     <section id="install">
       <h2>Install</h2>
       <ol>
-        <li>Download <strong>WithUE4SS</strong> (no UE4SS yet) or <strong>ModOnly</strong> from GitHub Releases or Nexus Mods.</li>
-        <li>Run <code>INSTALL-OUTLAW-MENU.bat</code> — it copies into the game folder and backs up existing files.</li>
-        <li>Launch Far Far West and press <kbd>Insert</kbd> or <kbd>F8</kbd>.</li>
+        <li>Download <strong>WithUE4SS (Recommended)</strong> from GitHub Releases or Nexus Mods — on Nexus use <strong>Manual Download</strong>, not Vortex. Use <strong>ModOnly</strong> only if UE4SS is already installed in the game folder.</li>
+        <li><strong>Extract the whole ZIP first</strong>, open the extracted folder, and double-click <code>INSTALL-OUTLAW-MENU.bat</code>. Approve the Windows administrator prompt — it finds the game, backs up existing files, keeps your settings and other UE4SS mods, verifies the install and logs to <code>%TEMP%\OutlawMenu-Install.log</code>.</li>
+        <li>Launch Far Far West, wait for the bottom-left <code>OUTLAW MENU v0.5.23 LOADED</code> notice, and press <kbd>Insert</kbd> or <kbd>F8</kbd>.</li>
+        <li>Not seeing the menu? Run <code>DIAGNOSE-OUTLAW-MENU.bat</code> — it checks everything read-only and writes <code>OutlawMenu-Diagnostics.txt</code> to your Desktop; run the installer again to repair automatically.</li>
       </ol>
     </section>
 
@@ -115,7 +117,7 @@
     </section>
   </main>
   <footer>
-    <p>Outlaw Menu v0.5.22 · Far Far West 0.4.0.2 · Play offline or co-op with friends — online only in friends' lobbies.</p>
+    <p>Outlaw Menu v0.5.23 · Far Far West 0.4.0.2 · Play offline or co-op with friends — online only in friends' lobbies.</p>
   </footer>
 </body>
 </html>

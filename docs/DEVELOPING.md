@@ -392,22 +392,26 @@ is the knowledge base for everyone after you.
 Official release archives are built outside this repository; the layout is:
 
 ```
-OutlawMenu-vX.Y.Z-WithUE4SS.zip          OutlawMenu-vX.Y.Z-ModOnly.zip
-  ue4ss/... (UE4SS v3.0.1-1183 + 0.4.0.2     ue4ss/Mods/OutlawMenu/... (same mod files)
-    settings + signatures + Mods/OutlawMenu/   README-FIRST.txt
-    (the files in this repo's OutlawMenu/))    INSTALL-OUTLAW-MENU.bat
-  dwmapi.dll                                    install-outlaw-menu.ps1
-  README-FIRST.txt                              OutlawMenu-Docs/ (README, CHANGELOG,
-  INSTALL-OUTLAW-MENU.bat                        TEST-EVIDENCE, THIRD-PARTY-NOTICES, LICENSE,
-  install-outlaw-menu.ps1                        licenses/, screenshots/)
-  OutlawMenu-Docs/ (same docs folder)
+ OutlawMenu-vX.Y.Z-WithUE4SS.zip          OutlawMenu-vX.Y.Z-ModOnly.zip
+   ue4ss/... (UE4SS v3.0.1-1183 + 0.4.0.2     ue4ss/Mods/OutlawMenu/... (same mod files)
+     settings + signatures + Mods/OutlawMenu/   README-FIRST.txt
+     (the files in this repo's OutlawMenu/))    INSTALL-OUTLAW-MENU.bat
+   dwmapi.dll                                    DIAGNOSE-OUTLAW-MENU.bat
+   README-FIRST.txt                              install-outlaw-menu.ps1
+   INSTALL-OUTLAW-MENU.bat                      OutlawMenu-Docs/ (README, CHANGELOG,
+   DIAGNOSE-OUTLAW-MENU.bat                     TEST-EVIDENCE, THIRD-PARTY-NOTICES, LICENSE,
+   install-outlaw-menu.ps1                      licenses/, screenshots/)
+   OutlawMenu-Docs/ (same docs folder)
 ```
 
 `OutlawMenu/` in this repo mirrors `ue4ss/Mods/OutlawMenu/`: `enabled.txt`,
 `licenses/` and `Scripts/*.lua`. A release archive must **not** contain
 - `DevTest.lua`, `test-command.txt`, `config.txt`, `*.log` or `crash_*.dmp`.
-- **Menu host lifetime (v0.5.18):** `WidgetBlueprintLibrary.Create(controller, class, controller)` ties the UMG host to the `PlayerController`, which survives level travel. `CanvasView.Renderer:hide(abandon)` must always `SetVisibility(2)` + `RemoveFromParent` a valid host even when abandoning a stale controller/world; `main.lua` `updateVisible` checks `renderer:isCurrent()` and closes + `renderer:discard(true)` on mismatch. Never restore the old `if not abandon` guard around host cleanup.
-- **Crash journal (v0.5.17):** `Util.lua` has `U.setJournal(path)`; once set, every `U.log` line is appended to `actions.log`. `main.lua` rotates it to `actions-prev.log` at startup and uses `io.popen('dir /b /o-d "...\\crash_*.dmp"')` to compare the newest dump name with `last-crash.txt`; a new dump emits `CRASH:` lines with the last 25 journal lines. Do not add these runtime files or `last-crash.txt` to releases or the live clean folder.
+ - **Menu host lifetime (v0.5.18):** `WidgetBlueprintLibrary.Create(controller, class, controller)` ties the UMG host to the `PlayerController`, which survives level travel. `CanvasView.Renderer:hide(abandon)` must always `SetVisibility(2)` + `RemoveFromParent` a valid host even when abandoning a stale controller/world; `main.lua` `updateVisible` checks `renderer:isCurrent()` and closes + `renderer:discard(true)` on mismatch. Never restore the old `if not abandon` guard around host cleanup.
+- **Menu click guard (v0.5.23):** every UI click goes through `handleMouseClick` (registered on `Key.LEFT_MOUSE_BUTTON`). Do not call `handleAction` + `renderMenu` directly in rapid bursts. Keep the 0.20 s `clickAllowed` debounce, the `actionBusy` re-entrancy wrapper around `handleActionInner`, and `requestMenuRender()` (coalesced onto the 33 ms tick) so clicks never stack overlapping full UMG rebuilds in one frame. The Insert/F8 `bindMenuKey` handler also has a 0.20 s guard. Startup logs `menu input guard: 0.20 s click debounce, coalesced render`.
+- **Installer / doctor (v0.5.23):** `release/install-outlaw-menu.ps1` is both the installer and `-Diagnose` doctor. Never pass a trailing backslash inside a quoted PowerShell argument when self-elevating: normalize `-SourceDir` with `Normalize-Dir` and launch the elevated copy with `-EncodedCommand` (the old v0.5.7-v0.5.22 trailing `%~dp0\` escaped the closing quote and caused `Illegal characters in path`). `tools/build-release.ps1` packages and SHA-verifies `INSTALL-OUTLAW-MENU.bat`, `DIAGNOSE-OUTLAW-MENU.bat` and `install-outlaw-menu.ps1` in both archives and the desktop folder.
+ - **Crash journal (v0.5.17):** `Util.lua` has `U.setJournal(path)`; once set, every `U.log` line is appended to `actions.log`. `main.lua` rotates it to `actions-prev.log` at startup and uses `io.popen('dir /b /o-d "...\\crash_*.dmp"')` to compare the newest dump name with `last-crash.txt`; a new dump emits `CRASH:` lines with the last 25 journal lines. Do not add these runtime files or `last-crash.txt` to releases or the live clean folder.
+- **Installer / doctor (v0.5.23):** `release/install-outlaw-menu.ps1` installs + verifies + backs up, preserves `config.txt` and unrelated UE4SS mod folders, handles special-character paths and self-elevates via `-EncodedCommand`; `DIAGNOSE-OUTLAW-MENU.bat` runs the read-only doctor and writes `Desktop\OutlawMenu-Diagnostics.txt`. Both archives and the desktop package must include `INSTALL-OUTLAW-MENU.bat`, `DIAGNOSE-OUTLAW-MENU.bat` and `install-outlaw-menu.ps1`; `tools/build-release.ps1` verifies their hashes.
 
 To try your own build without packaging, copy `OutlawMenu/` into
 `<FarFarWest>\Binaries\Win64\ue4ss\Mods\OutlawMenu\` (see
