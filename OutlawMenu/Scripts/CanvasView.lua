@@ -46,6 +46,7 @@ function Canvas.new(options)
     return setmetatable({options = options, textPool = {}, barPool = {}, attached = false}, Renderer)
 end
 function Renderer:_create(controller)
+    if self.options.onLog then self.options.onLog('[CanvasView] _create started') end
     for _, path in ipairs(requiredFunctions) do assert(valid(StaticFindObject(path)), "missing UMG binding " .. path) end
     controller = controller or self.options.getController()
     assert(valid(controller), "local controller unavailable")
@@ -79,6 +80,7 @@ end
 function Renderer:_node(pool, index, class)
     local item = pool[index]
     if not item or not valid(item.widget) then
+        if self.options.onLog then self.options.onLog('[CanvasView] new pooled widget index='..tostring(index)..' class='..tostring(class and class:GetFullName() or class)) end
         local widget = StaticConstructObject(class, self.tree)
         assert(valid(widget), "UMG primitive creation failed")
         widget:SetVisibility(3)
@@ -104,18 +106,30 @@ function Renderer:hide(abandon)
         abandon=not (ok and current)
     end
     local attached=self.attached
-    self.attached,self.lastModel=false,nil
+    if self.focusedInput then
+        local entry=self.inputs and self.inputs[self.focusedInput]
+        self.focusedInput=nil
+        if entry and valid(entry.widget) then pcall(function() entry.widget:ClearKeyboardFocus() end) end
+    end
+    self.lastModel=nil
+    if abandon then
+        self.attached=false
+    end
     if self.mouse then
         cleanup(self,function() self.mouse:hide(abandon) end)
         self.cleanupError=self.mouse.cleanupError or self.cleanupError
     end
-    -- Always detach/hide the existing host when it is still a valid UObject,
-    -- even when the controller/world changed (abandon=true). UUserWidget hosts
-    -- are owned by the PlayerController, which survives level travel, so an
-    -- old world's host otherwise stays on screen after the host starts a mission.
+    -- Normal close: keep the host in the viewport, hidden. Detaching it let
+    -- the engine GC the widget tree while Lua still held widget/class
+    -- wrappers; the next open then rebuilt the pooled widgets via
+    -- StaticConstructObject on stale objects and crashed inside UE4SS
+    -- (v0.5.31 stress crash 2027-01-01 21:39:21, F8 toggle storm). The host
+    -- is only detached when the controller/world changed (abandon=true):
+    -- UUserWidget hosts are owned by the PlayerController, which survives
+    -- level travel, so an old world's host must be removed.
     if valid(self.host) then
         cleanup(self,function() self.host:SetVisibility(2) end)
-        if attached then cleanup(self,function() self.host:RemoveFromParent() end) end
+        if attached and abandon then cleanup(self,function() self.host:RemoveFromParent() end) end
     end
     return abandon
 end
@@ -156,6 +170,7 @@ function Renderer:render(model)
     end
     if model == self.lastModel and self.attached and valid(self.host) and valid(self.root) and valid(self.tree) then return false end
     if not valid(self.host) or not valid(self.root) or not valid(self.tree) then
+        if self.options.onLog then self.options.onLog('[CanvasView] host invalid host='..tostring(valid(self.host))..' root='..tostring(valid(self.root))..' tree='..tostring(valid(self.tree))) end
         pcall(function() self:discard(true) end)
         self:_create(controller)
     end
@@ -309,9 +324,27 @@ function Renderer:input(id)
     local read,value=pcall(function() return entry.widget:GetText() end)
     if not read then self.inputError=tostring(value);return nil,self.inputError end
     if type(value)=='string' then return value end
-    local ok,text=pcall(function() return value:ToString() end)
-    if ok and type(text)=='string' then return text end
-    self.inputError=ok and 'Input text conversion did not return a string' or tostring(text)
+    local text
+    local U=_G.OutlawMenuUtil
+    if U and U.safeString then text=U.safeString(value) end
+    if type(text)=='string' then return text end
+    self.inputError='Input text conversion did not return a string'
     return nil,self.inputError
+end
+function Renderer:focusInput(id)
+    if not self.attached or not self:isCurrent() then return false end
+    local entry=self.inputs and self.inputs[id]
+    if not entry or not valid(entry.widget) then return false end
+    local ok=pcall(function() entry.widget:SetKeyboardFocus() end)
+    if ok then self.focusedInput=id end
+    return ok
+end
+function Renderer:clearInputFocus()
+    if not self.focusedInput then return false end
+    local entry=self.inputs and self.inputs[self.focusedInput]
+    self.focusedInput=nil
+    if entry and valid(entry.widget) then pcall(function() entry.widget:ClearKeyboardFocus() end) end
+    if self.mouse and self.mouse.refocusHost then pcall(self.mouse.refocusHost,self.mouse) end
+    return true
 end
 return Canvas

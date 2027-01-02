@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Client-side mod options for offline play and co-op with friends (host or guest).
 -- Use online only with friends in their lobby. See README.md for details.
-local VERSION = '0.5.31'
+local VERSION = '0.5.32'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -641,8 +641,23 @@ local function start()
         if not combatNoclip then
             combatNoclipAvailable, combatNoclipReason = Noclip.canUseCombat()
         end
+        local profilesInfo = nil
+        local profileState = S.modProfiles
+        if type(profileState) == 'table' and type(profileState.list) == 'table' then
+            local count = #profileState.list
+            local index = math.max(1, math.min(count > 0 and count or 1, tonumber(profileState.selected) or 1))
+            local current = profileState.list[index]
+            profilesInfo = {
+                count = count,
+                index = index,
+                name = current and tostring(current.name or '') or 'Default',
+                active = profileState.active == index,
+                isDefault = profileState.defaultIndex == index,
+            }
+        end
         return {
             version = VERSION,
+            profiles = profilesInfo,
             valuesReady = S.economyData ~= nil,
             gold = S.values.gold,
             souls = S.values.souls,
@@ -762,6 +777,12 @@ local function start()
         end
         local function panel(x, y, pw, ph, color)
             bar(x, y, pw, ph, color or '#211C25')
+        end
+        local function input(id, value, x, y, width, height, hint, resetKey, size)
+            c[#c + 1] = { kind = 'input', id = id, text = value or '', x = x, y = y, width = width,
+                height = height, hint = hint or '', resetKey = resetKey, size = size or 15 }
+            scene.hits[#scene.hits + 1] = { kind = 'input', id = id, action = 'focusInput',
+                value = id, x = x, y = y, width = width, height = height }
         end
         local function fmtValue(value)
             if type(value) ~= 'number' then
@@ -964,7 +985,7 @@ local function start()
                 local statsEntry = cheatToggles.stats60
                 local statsOn = type(statsEntry) == 'table' and statsEntry.on == true
                 local statsEnabled = cheatAvail and type(statsEntry) == 'table' and statsEntry.available ~= false
-                button('cheat-stats60', 'STATS CAP +60' .. (statsOn and ': ON' or ': OFF'),
+                button('cheat-stats60', 'MAX UPGRADE POINTS' .. (statsOn and ': ON' or ': OFF'),
                     rx + 14, ey + 164, inner, 34, 'toggleCheat', 'stats60', statsOn, statsEnabled,
                     statsEnabled and (statsOn and '#B48B49' or '#44363B') or '#2E2930',
                     statsEnabled and (statsOn and '#17141D' or '#F4E7CA') or '#6D6470', 12)
@@ -1457,7 +1478,7 @@ local function start()
 
 
         elseif activeTab == 'character' then
-            -- CHARACTER: third-person camera, FOV, damage, size and visual effects.
+            -- CHARACTER: camera/player values, appearance, skins & titles, speedometer.
             local cheats = m.cheats
             local values = (cheats and type(cheats.values) == 'table') and cheats.values or {}
             local cheatsToggles = (cheats and type(cheats.toggles) == 'table') and cheats.toggles or {}
@@ -1471,7 +1492,7 @@ local function start()
             local inner = colW - 28
 
             -- Left: camera and player combat values.
-            panel(lx, 100, colW, 380)
+            panel(lx, 100, colW, 244)
             text('CAMERA & PLAYER', lx + 14, 108, inner, 15, '#E2B969')
             local function adjustRow(baseX, y, prefix, label, valueText, key, delta, rowEnabled)
                 text(label .. ': ' .. valueText, baseX + 14, y + 8, inner - 160, 12, '#F4E7CA')
@@ -1487,38 +1508,38 @@ local function start()
             local tpOn = type(tpToggle) == 'table' and tpToggle.on == true
             local tpEnabled = cheatsAvail and type(tpToggle) == 'table' and tpToggle.available ~= false
             button('cheat-thirdPerson', 'THIRD PERSON' .. (tpOn and ': ON' or ': OFF'),
-                lx + 14, 134, inner, 36, 'toggleCheat', 'thirdPerson', tpOn, tpEnabled,
+                lx + 14, 132, inner, 34, 'toggleCheat', 'thirdPerson', tpOn, tpEnabled,
                 tpEnabled and (tpOn and '#B48B49' or '#44363B') or '#2E2930',
                 tpEnabled and (tpOn and '#17141D' or '#F4E7CA') or '#6D6470', 12)
 
             local tpDist = values.thirdPersonDistance
             local tpText = type(tpDist) == 'number' and (fmtTrim(tpDist, 1) .. ' m') or '-'
-            adjustRow(lx, 180, 'fun-tpdist', 'Third Person Dist', tpText, 'thirdPersonDistance', 0.5,
+            adjustRow(lx, 174, 'fun-tpdist', 'Third Person Dist', tpText, 'thirdPersonDistance', 0.5,
                 cheatsAvail and type(tpDist) == 'number')
 
             local fov = values.fov
             local fovText = type(fov) == 'number' and (fmtTrim(fov, 0) .. '\194\176') or '-'
-            adjustRow(lx, 226, 'fun-fov', 'Field of View', fovText, 'fov', 5,
+            adjustRow(lx, 216, 'fun-fov', 'Field of View', fovText, 'fov', 5,
                 cheatsAvail and type(fov) == 'number')
 
             local damage = values.damage
             local damageText = type(damage) == 'number' and ('x' .. fmtTrim(damage, 2)) or '-'
-            adjustRow(lx, 272, 'fun-damage', 'Damage', damageText, 'damage', 0.5,
+            adjustRow(lx, 258, 'fun-damage', 'Damage', damageText, 'damage', 0.5,
                 cheatsAvail and type(damage) == 'number')
 
             text('Third Person, FOV and Damage apply live.',
-                lx + 14, 324, inner, 12, '#BCB1A3', { wrap = true, height = 24 })
+                lx + 14, 304, inner, 11, '#BCB1A3', { wrap = true, height = 22 })
             if not cheatsAvail then
-                text(m.cheatsReason or 'Mod options are not available right now.', lx + 14, 374, inner, 11,
-                    '#F28B82', { wrap = true, height = 30 })
+                text(m.cheatsReason or 'Mod options are not available right now.', lx + 14, 322, inner, 10,
+                    '#F28B82', { wrap = true, height = 20 })
             end
 
             -- Right: appearance and visual effects.
-            panel(rx, 100, colW, 380)
+            panel(rx, 100, colW, 244)
             text('APPEARANCE & EFFECTS', rx + 14, 108, inner, 15, '#E2B969')
             local size = values.size
             local sizeText = type(size) == 'number' and ('x' .. fmtTrim(size, 2)) or '-'
-            adjustRow(rx, 134, 'char-size', 'Player Size', sizeText, 'size', 0.25,
+            adjustRow(rx, 132, 'char-size', 'Player Size', sizeText, 'size', 0.25,
                 cheatsAvail and type(size) == 'number')
 
             local function charWorldToggle(id, label, y)
@@ -1527,47 +1548,88 @@ local function start()
                 local isAvailable = worldAvail and info ~= nil and info.available ~= false
                 local on = info ~= nil and info.on == true
                 local caption = label .. (isAvailable and (on and ': ON' or ': OFF') or ': N/A')
-                button('cheat-' .. id, caption, rx + 14, y, inner, 36, 'worldToggle', id,
+                button('cheat-' .. id, caption, rx + 14, y, inner, 34, 'worldToggle', id,
                     on, isAvailable, isAvailable and (on and '#B48B49' or '#44363B') or '#2E2930',
                     isAvailable and (on and '#17141D' or '#F4E7CA') or '#6D6470', 12)
                 if info and info.available == false and info.reason and info.reason ~= '' then
-                    text(info.reason, rx + 14, y + 38, inner, 10, '#8F8595', { wrap = true, height = 24 })
+                    text(info.reason, rx + 14, y + 36, inner, 10, '#8F8595', { wrap = true, height = 22 })
                 end
             end
-            charWorldToggle('giantHeads', 'GIANT HEADS', 186)
-            charWorldToggle('rainbowTrail', 'RAINBOW TRAIL', 262)
-            text('Rainbow Trail tints bullets. Giant Heads unavailable.',
-                rx + 14, 328, inner, 12, '#BCB1A3', { wrap = true, height = 24 })
+            charWorldToggle('giantHeads', 'GIANT HEADS', 174)
+            charWorldToggle('rainbowTrail', 'RAINBOW TRAIL', 242)
+            text('Rainbow Trail tints bullets. Giant Heads unavailable on this build.',
+                rx + 14, 310, inner, 10, '#BCB1A3', { wrap = true, height = 22 })
 
-            -- SPEEDOMETER HUD (imported mod 31, own passive overlay)
+            -- COSMETICS: unlock character skins, mount skins and titles; browse names.
+            local dt = type(m.dataTweaks) == 'table' and m.dataTweaks or {}
+            local dtAvail = dt.available ~= false
+            local skinsOn = dt.unlockSkins == true
+            local mountsOn = dt.unlockMounts == true
+            local titlesOn = dt.freeTitles == true
+            local skinNames = type(dt.skinNames) == 'table' and dt.skinNames or {}
+            local mountNames = type(dt.mountNames) == 'table' and dt.mountNames or {}
+            local titleNames = type(dt.titleNames) == 'table' and dt.titleNames or {}
+            local browse = type(S.cosmeticBrowse) == 'table' and S.cosmeticBrowse or {}
+            local function cosmeticRow(y, kind, label, on, names, countLabel)
+                button('cosmetic-' .. kind, label .. ': ' .. (on and 'ON' or 'OFF'),
+                    cx + 14, y, 252, 32, 'cosmeticToggle', kind, on, dtAvail,
+                    dtAvail and (on and '#B48B49' or '#44363B') or '#2E2930',
+                    dtAvail and (on and '#17141D' or '#F4E7CA') or '#6D6470', 12)
+                local listOk = dtAvail and #names > 0
+                std('cosmetic-' .. kind .. '-prev', '<', cx + 274, y, 32, 32, 'cosmeticBrowse',
+                    { kind = kind, delta = -1 }, listOk and #names > 1, false, 14, '#352C31')
+                std('cosmetic-' .. kind .. '-next', '>', cx + cw - 46, y, 32, 32, 'cosmeticBrowse',
+                    { kind = kind, delta = 1 }, listOk and #names > 1, false, 14, '#352C31')
+                local caption
+                if listOk then
+                    local index = math.max(1, math.min(#names, tonumber(browse[kind]) or 1))
+                    caption = string.format('%d/%d  %s', index, #names, tostring(names[index]))
+                else
+                    caption = countLabel .. ' - list loads when the game data is ready'
+                end
+                text(caption, cx + 314, y + 8, cw - 314 - 60, 12, '#F4E7CA')
+            end
+            panel(cx, 354, cw, 216)
+            text('CHARACTER SKINS, MOUNTS & TITLES', cx + 14, 360, cw - 28, 14, '#E2B969')
+            cosmeticRow(384, 'skins', 'UNLOCK ALL SKINS', skinsOn, skinNames, 'Character skins')
+            cosmeticRow(424, 'mounts', 'UNLOCK ALL MOUNT SKINS', mountsOn, mountNames, 'Mount skins')
+            cosmeticRow(464, 'titles', 'FREE TITLES', titlesOn, titleNames, 'Titles')
+            if dtAvail then
+                text('Unlocks are free to claim in the game menus (customization / titles). Use < > to browse names.',
+                    cx + 14, 504, cw - 28, 11, '#BCB1A3', { wrap = true, height = 20 })
+            else
+                text(dt.reason ~= '' and tostring(dt.reason)
+                    or (m.dataTweaksReason or 'Cosmetic data is not available right now.'),
+                    cx + 14, 504, cw - 28, 11, '#F28B82', { wrap = true, height = 32 })
+            end
+
+            -- SPEEDOMETER HUD (own passive overlay)
             local spd = type(m.speedometer) == 'table' and m.speedometer or nil
             local spdAvail = spd ~= nil and spd.available ~= false
             local spdOn = spd ~= nil and spd.enabled == true
             local spdUnit = spd and tostring(spd.unitLabel or 'km/h') or 'km/h'
             local spdLayout = spd and tostring(spd.layoutLabel or 'Speed / Avg / Max') or 'Speed / Avg / Max'
-            panel(cx, 492, cw, 126)
-            text('SPEEDOMETER HUD', cx + 14, 500, cw - 28, 15, '#E2B969')
+            panel(cx, 578, cw, 92)
+            text('SPEEDOMETER HUD', cx + 14, 584, cw - 28, 14, '#E2B969')
             button('speedometer-toggle', 'SPEEDOMETER: ' .. (spdOn and 'ON' or 'OFF'),
-                cx + 14, 528, 250, 36, 'speedometerToggle', nil, spdOn, spdAvail,
+                cx + 14, 606, 250, 32, 'speedometerToggle', nil, spdOn, spdAvail,
                 spdAvail and (spdOn and '#B48B49' or '#44363B') or '#2E2930',
-                spdAvail and (spdOn and '#17141D' or '#F4E7CA') or '#6D6470', 13)
-            std('speedometer-unit', 'UNITS: ' .. spdUnit, cx + 278, 528, 160, 36,
-                'speedometerUnit', nil, spdAvail, false, 12, '#352C31')
-            std('speedometer-layout', 'LAYOUT: ' .. spdLayout, cx + 452, 528, 280, 36,
-                'speedometerLayout', nil, spdAvail, false, 12, '#352C31')
+                spdAvail and (spdOn and '#17141D' or '#F4E7CA') or '#6D6470', 12)
+            std('speedometer-unit', 'UNITS: ' .. spdUnit, cx + 278, 606, 160, 32,
+                'speedometerUnit', nil, spdAvail, false, 11, '#352C31')
+            std('speedometer-layout', 'LAYOUT: ' .. spdLayout, cx + 452, 606, 280, 32,
+                'speedometerLayout', nil, spdAvail, false, 11, '#352C31')
             local spdMult = spd and tonumber(spd.unitMultiplier) or 1
             local spdCur = spd and tonumber(spd.currentSpeed) or 0
             local spdAvg = spd and tonumber(spd.averageSpeed) or spdCur
             local spdMax = spd and tonumber(spd.maxSpeed) or 0
-            text(string.format('Current: %.0f %s  |  Avg: %.0f  |  Max: %.0f',
-                spdCur * spdMult, spdUnit, spdAvg * spdMult, spdMax * spdMult),
-                cx + 14, 574, cw - 28, 13, '#F4E7CA')
             if spdAvail then
-                text('Shows your speed in missions (bottom-right).',
-                    cx + 14, 594, cw - 28, 11, '#BCB1A3', { wrap = true, height = 20 })
+                text(string.format('Current: %.0f %s  |  Avg: %.0f  |  Max: %.0f  (shown in missions, bottom-right)',
+                    spdCur * spdMult, spdUnit, spdAvg * spdMult, spdMax * spdMult),
+                    cx + 14, 644, cw - 28, 12, '#F4E7CA')
             else
                 text(m.speedometerReason or 'Speedometer is not available right now.',
-                    cx + 14, 594, cw - 28, 10, '#F28B82', { wrap = true, height = 28 })
+                    cx + 14, 644, cw - 28, 10, '#F28B82', { wrap = true, height = 22 })
             end
 
         elseif activeTab == 'world' then
@@ -2155,44 +2217,67 @@ local function start()
                     '#F28B82', { wrap = true, height = 50 })
             end
 
-            panel(rx, 100, colW, 190)
-            text('SAVE & LOAD MOD PROFILE', rx + 14, 108, inner, 15, '#E2B969')
-            text('Saves toggles, values and hotkeys to config.txt.',
-                rx + 14, 130, inner, 12, '#BCB1A3', { wrap = true, height = 24 })
-            button('save-settings', 'SAVE MOD SETTINGS', rx + 14, 196, inner, 38, 'saveSettings', nil,
-                false, true, '#B48B49', '#17141D', 14)
-            button('clear-keybinds', 'CLEAR ALL HOTKEYS', rx + 14, 240, inner, 34, 'clearKeybinds', nil,
+            -- MOD PROFILES: named setups (save / load / new / rename / delete /
+            -- startup default). Names are typed in the input box.
+            local pf = type(m.profiles) == 'table' and m.profiles or { index = 1, count = 1, name = 'Default' }
+            local pfCount = tonumber(pf.count) or 1
+            local pfIndex = tonumber(pf.index) or 1
+            panel(rx, 100, colW, 242)
+            text('MOD PROFILES', rx + 14, 108, inner, 15, '#E2B969')
+            std('profile-prev', '<', rx + 14, 134, 34, 34, 'profilePrev', nil, pfCount > 1, false, 16)
+            input('profileName', pf.name, rx + 54, 134, inner - 80, 34, 'Profile name',
+                'profile:' .. tostring(pfIndex) .. ':' .. tostring(pf.name), 14)
+            std('profile-next', '>', rx + colW - 48, 134, 34, 34, 'profileNext', nil, pfCount > 1, false, 16)
+            text(string.format('Profile %d of %d%s%s', pfIndex, pfCount,
+                    pf.active and '  -  ACTIVE' or '  -  not loaded',
+                    pf.isDefault and '  -  STARTS AT LAUNCH' or ''),
+                rx + 14, 174, inner, 11, pf.isDefault and '#E2B969' or '#BCB1A3')
+            local half = math.floor((inner - 8) / 2)
+            button('profile-save', 'SAVE CURRENT', rx + 14, 194, half, 32, 'profileSave', nil,
+                false, true, '#B48B49', '#17141D', 12)
+            button('profile-load', 'LOAD', rx + 14 + half + 8, 194, inner - half - 8, 32, 'profileLoad', nil,
+                pf.active == true, true, pf.active and '#44363B' or '#3A5A40', '#F4E7CA', 12)
+            local third = math.floor((inner - 12) / 3)
+            button('profile-new', 'NEW', rx + 14, 232, third, 30, 'profileNew', nil,
+                false, true, '#44363B', '#F4E7CA', 11)
+            button('profile-rename', 'RENAME', rx + 14 + third + 6, 232, third, 30, 'profileRename', nil,
+                false, true, '#44363B', '#F4E7CA', 11)
+            button('profile-delete', 'DELETE', rx + 14 + (third + 6) * 2, 232, inner - (third + 6) * 2, 30,
+                'profileDelete', nil, false, pfCount > 1, '#5A3C2F', '#F4E7CA', 11)
+            button('profile-default', pf.isDefault and 'STARTUP DEFAULT: ON' or 'SET AS STARTUP DEFAULT',
+                rx + 14, 268, inner, 30, 'profileDefault', nil, pf.isDefault, true,
+                pf.isDefault and '#B48B49' or '#44363B', pf.isDefault and '#17141D' or '#F4E7CA', 12)
+            text('Click the name box to type a new name, then SAVE / NEW / RENAME.',
+                rx + 14, 306, inner, 10, '#8F8595')
+
+            panel(rx, 354, colW, 96)
+            text('CLIENT-SIDE / CO-OP MOD', rx + 14, 360, inner, 14, '#E2B969')
+            text('Use online only with friends in their lobby.', rx + 14, 382, inner, 11, '#F4E7CA')
+            text('Other players may not see your changes.', rx + 14, 402, inner, 11, '#BCB1A3')
+            button('clear-keybinds', 'CLEAR ALL HOTKEYS', rx + 14, 418, inner, 26, 'clearKeybinds', nil,
+                false, true, '#5A3C2F', '#F4E7CA', 11)
+
+            panel(rx, 462, colW, 100)
+            text('RESET', rx + 14, 468, inner, 14, '#E2B969')
+            button('reset-cheats', 'RESET ALL MOD OPTIONS', rx + 14, 490, inner, 34, 'resetCheats', nil,
                 false, true, '#5A3C2F', '#F4E7CA', 13)
-
-            panel(rx, 300, colW, 120)
-            text('CLIENT-SIDE / CO-OP MOD', rx + 14, 308, inner, 15, '#E2B969')
-            text('Use online only with friends in their lobby.', rx + 14, 332, inner, 12, '#F4E7CA',
-                { wrap = true, height = 22 })
-            text('Other players may not see your changes.', rx + 14, 360, inner, 12, '#BCB1A3',
-                { wrap = true, height = 22 })
-
-            panel(rx, 430, colW, 112)
-            text('RESET', rx + 14, 438, inner, 15, '#E2B969')
-            button('reset-cheats', 'RESET ALL MOD OPTIONS', rx + 14, 464, inner, 38, 'resetCheats', nil,
-                false, true, '#5A3C2F', '#F4E7CA', 14)
-            text('Resets toggles and values.', rx + 14, 508, inner, 12, '#8F8595',
-                { wrap = true, height = 24 })
+            text('Resets toggles and values.', rx + 14, 530, inner, 11, '#8F8595')
 
             -- DEBUG CAPTURE (in-game issue report collector)
             local dr = type(m.debugReport) == 'table' and m.debugReport or nil
             local drAvail = dr ~= nil and dr.available ~= false
-            panel(rx, 552, colW, 92)
-            text('DEBUG & ISSUE CAPTURE', rx + 14, 558, inner, 14, '#E2B969')
-            button('capture-debug', 'CAPTURE DEBUG REPORT (.ZIP)', rx + 14, 580, inner, 32,
+            panel(rx, 574, colW, 92)
+            text('DEBUG & ISSUE CAPTURE', rx + 14, 580, inner, 14, '#E2B969')
+            button('capture-debug', 'CAPTURE DEBUG REPORT (.ZIP)', rx + 14, 602, inner, 30,
                 'captureDebugReport', nil, false, drAvail,
                 drAvail and '#44363B' or '#2E2930',
                 drAvail and '#F4E7CA' or '#6D6470', 12)
             if dr and dr.lastPath then
-                text('Last report: ' .. tostring(dr.lastPath), rx + 14, 616, inner, 10, '#7BC47F',
+                text('Last report: ' .. tostring(dr.lastPath), rx + 14, 636, inner, 10, '#7BC47F',
                     { wrap = true, height = 26 })
             else
                 text('Saves logs, diagnostics and settings to OutlawMenu/debug-reports.',
-                    rx + 14, 616, inner, 10, '#8F8595', { wrap = true, height = 26 })
+                    rx + 14, 636, inner, 10, '#8F8595', { wrap = true, height = 26 })
             end
 
         elseif activeTab == 'about' then
@@ -2464,6 +2549,7 @@ local function start()
     local saveModSettings
     local clearAllKeybinds
     local applySavedProfile
+    local PF = {}
 
     local function describeActionValue(value)
         if type(value) == 'table' then
@@ -2684,6 +2770,54 @@ local function start()
         if action == 'saveSettings' then
             local ok, message = saveModSettings()
             setResult(ok, message)
+            return
+        end
+        if action == 'profilePrev' then
+            local ok, message = PF.prev()
+            setResult(ok, message)
+            requestMenuRender()
+            return
+        end
+        if action == 'profileNext' then
+            local ok, message = PF.next()
+            setResult(ok, message)
+            requestMenuRender()
+            return
+        end
+        if action == 'profileSave' then
+            local ok, message = PF.save()
+            setResult(ok, message)
+            requestMenuRender()
+            return
+        end
+        if action == 'profileLoad' then
+            local ok, message = PF.load()
+            setResult(ok, message)
+            requestMenuRender()
+            return
+        end
+        if action == 'profileNew' then
+            local ok, message = PF.new(type(value) == 'string' and value or nil)
+            setResult(ok, message)
+            requestMenuRender()
+            return
+        end
+        if action == 'profileRename' then
+            local ok, message = PF.rename(type(value) == 'string' and value or nil)
+            setResult(ok, message)
+            requestMenuRender()
+            return
+        end
+        if action == 'profileDelete' then
+            local ok, message = PF.delete()
+            setResult(ok, message)
+            requestMenuRender()
+            return
+        end
+        if action == 'profileDefault' then
+            local ok, message = PF.default()
+            setResult(ok, message)
+            requestMenuRender()
             return
         end
         if action == 'clearKeybinds' then
@@ -2965,6 +3099,46 @@ local function start()
             setResult(ok, message)
             return
         end
+        if action == 'cosmeticToggle' then
+            local kind = tostring(value or '')
+            local mod = S.DataTweaks
+            local st = (mod and type(mod.state) == 'function') and select(2, pcall(mod.state)) or nil
+            st = type(st) == 'table' and st or {}
+            local ok, message
+            if kind == 'skins' then
+                ok, message = moduleCall(mod, 'Cosmetics', 'setUnlockSkins', st.unlockSkins ~= true)
+            elseif kind == 'mounts' then
+                ok, message = moduleCall(mod, 'Cosmetics', 'setUnlockMounts', st.unlockMounts ~= true)
+            elseif kind == 'titles' then
+                ok, message = moduleCall(mod, 'Cosmetics', 'setFreeTitles', st.freeTitles ~= true)
+            else
+                ok, message = false, 'Unknown cosmetic group.'
+            end
+            setResult(ok, message)
+            return
+        end
+        if action == 'cosmeticBrowse' then
+            local spec = type(value) == 'table' and value or {}
+            local kind = tostring(spec.kind or 'skins')
+            local delta = tonumber(spec.delta) or 0
+            if type(S.cosmeticBrowse) ~= 'table' then S.cosmeticBrowse = { skins = 1, mounts = 1, titles = 1 } end
+            local names = {}
+            local mod = S.DataTweaks
+            if mod and type(mod.catalog) == 'function' then
+                local okCat, list = pcall(mod.catalog, kind)
+                if okCat and type(list) == 'table' then names = list end
+            end
+            local count = #names
+            if count < 1 then
+                setResult(false, 'No entries loaded for that list yet.')
+                return
+            end
+            local index = math.max(1, math.min(count, tonumber(S.cosmeticBrowse[kind]) or 1))
+            index = ((index - 1 + delta) % count) + 1
+            S.cosmeticBrowse[kind] = index
+            setResult(true, '')
+            return
+        end
         if action == 'worldPropNav' then
             local delta = tonumber(value)
             if not delta then
@@ -3103,15 +3277,23 @@ local function start()
         local scene = S.lastScene
         local dpi = tonumber(scene.dpiScale) or 1
         local x, y = mx * dpi, my * dpi
-        local target
+        local target, inputHit
         for index = #scene.hits, 1, -1 do
             local hit = scene.hits[index]
-            if hit.kind == 'button' and x >= hit.x and x <= hit.x + hit.width
+            if (hit.kind == 'button' or hit.kind == 'input') and x >= hit.x and x <= hit.x + hit.width
                 and y >= hit.y and y <= hit.y + hit.height then
-                target = hit
-                break
+                if hit.kind == 'button' then target = hit else inputHit = hit end
+                if target or inputHit then
+                    -- Topmost hit wins; a button drawn above an input takes priority.
+                    if target or hit.kind == 'input' then break end
+                end
             end
         end
+        if not target and inputHit then
+            if renderer and renderer.focusInput then renderer:focusInput(inputHit.id) end
+            return
+        end
+        if renderer and renderer.clearInputFocus then renderer:clearInputFocus() end
         if not target then return end
         if target.enabled ~= false then
             local okAction, errAction = pcall(handleAction, target.action, target.value)
@@ -3466,19 +3648,52 @@ local function start()
         renderMenu()
     end
 
+    -- UE4SS RegisterKeyBind callbacks can run nested inside UE4SS's Lua
+    -- bridge. Doing menu work there (and especially calling
+    -- ExecuteInGameThread, which re-enters Lua from C++) corrupted the Lua
+    -- VM under rapid F8 toggles ("UFunction expected 1 parameters, received
+    -- 2", "Ref was not function", then an AV inside UE4SS; v0.5.31 stress
+    -- crash 2027-01-01 21:41:47). Input callbacks now only record an
+    -- intent; the 33 ms menu loop performs the work as a top-level callback.
+    local pendingInputs = {}
+    local pendingMenuToggle = false
+    local pendingClick = false
+    local clickPending = false
     local lastMenuToggleAt = -100
+    local processQueuedInput
+    local function queueInput(kind, value)
+        if #pendingInputs >= 12 then return false end
+        pendingInputs[#pendingInputs + 1] = { kind = kind, value = value }
+        return true
+    end
+    local function drainPendingInputs()
+        if pendingMenuToggle then
+            pendingMenuToggle = false
+            local now = os.clock()
+            if now - lastMenuToggleAt >= 0.20 then
+                lastMenuToggleAt = now
+                local toggled, err = pcall(toggleMenu)
+                if not toggled then reportError('key menu', err) end
+            end
+        end
+        if pendingClick then
+            pendingClick = false
+            clickPending = false
+            local clicked, err = pcall(handleMouseClick)
+            if not clicked then reportError('click', err) end
+        end
+        if #pendingInputs > 0 then
+            local batch = pendingInputs
+            pendingInputs = {}
+            for _, item in ipairs(batch) do
+                local ok, err = pcall(processQueuedInput, item.kind, item.value)
+                if not ok then reportError('input ' .. tostring(item.kind), err) end
+            end
+        end
+    end
     local function bindMenuKey(code, label)
         local ok, result = pcall(RegisterKeyBind, code, function()
-            local okKey, errKey = pcall(function()
-                ExecuteInGameThread(function()
-                    local now = os.clock()
-                    if now - lastMenuToggleAt < 0.20 then return end
-                    lastMenuToggleAt = now
-                    local toggled, err = pcall(toggleMenu)
-                    if not toggled then reportError('key ' .. label, err) end
-                end)
-            end)
-            if not okKey then reportError('key ' .. label, errKey) end
+            pendingMenuToggle = true
         end)
         if ok then log('menu key bound: ' .. label)
         else log('could not bind key ' .. label .. ': ' .. tostring(result)) end
@@ -3574,17 +3789,141 @@ local function start()
         if ok and type(data) == 'table' then return data end
         return nil
     end
+    do -- profile helpers and actions (scoped to stay under Lua's local limit)
+    PF.sections = { 'cheats', 'aim', 'selfRevive', 'world', 'drop', 'players',
+        'noFriendlyFire', 'explodingHat', 'jetpack', 'speedometer', 'autoBhop', 'aimFov',
+        'autoGrab', 'moreEnemies', 'morePlayers', 'dataTweaks' }
+    PF.keyFields = { 'noclipKey', 'noclipSpeed', 'teleportKey', 'combatKey' }
+    local MAX_PROFILES = 12
+
+    local function sanitizeProfileName(text)
+        text = tostring(text or ''):gsub('[%c]', ' '):gsub('%s+', ' ')
+        text = text:gsub('^%s+', ''):gsub('%s+$', '')
+        if #text > 28 then text = text:sub(1, 28):gsub('%s+$', '') end
+        return text
+    end
+
+    local function cleanProfileSettings(raw)
+        local out = {}
+        if type(raw) ~= 'table' then return out end
+        for _, name in ipairs(PF.sections) do
+            if type(raw[name]) == 'table' then out[name] = raw[name] end
+        end
+        for _, key in ipairs(PF.keyFields) do
+            if raw[key] ~= nil and raw[key] ~= '' then out[key] = raw[key] end
+        end
+        return out
+    end
+
+    local function ensureProfileState()
+        local st = S.modProfiles
+        if type(st) ~= 'table' then
+            st = { list = {}, active = 1, selected = 1, defaultIndex = nil }
+            S.modProfiles = st
+        end
+        if type(st.list) ~= 'table' or #st.list == 0 then
+            st.list = { { name = 'Default', settings = {} } }
+            st.active, st.selected, st.defaultIndex = 1, 1, nil
+        end
+        st.active = math.max(1, math.min(#st.list, tonumber(st.active) or 1))
+        st.selected = math.max(1, math.min(#st.list, tonumber(st.selected) or st.active))
+        if st.defaultIndex ~= nil and not st.list[tonumber(st.defaultIndex) or 0] then
+            st.defaultIndex = nil
+        end
+        return st
+    end
+
+    local function exportCurrentProfileSettings()
+        local settings = {}
+        local function grab(name, module) settings[name] = exportModuleSettings(module) end
+        grab('cheats', S.Cheats)
+        grab('aim', S.Aimbot)
+        grab('selfRevive', S.SelfRevive)
+        grab('world', S.World)
+        grab('drop', S.DropLoop)
+        grab('players', S.Players)
+        grab('noFriendlyFire', S.NoFriendlyFire)
+        grab('explodingHat', S.ExplodingHat)
+        grab('jetpack', S.Jetpack)
+        grab('speedometer', S.Speedometer)
+        grab('autoBhop', S.AutoBhop)
+        grab('aimFov', S.AimFov)
+        grab('autoGrab', S.AutoGrab)
+        grab('moreEnemies', S.MoreEnemies)
+        grab('morePlayers', S.MorePlayers)
+        grab('dataTweaks', S.DataTweaks)
+        settings.noclipKey = S.noclipKey and S.noclipKey.id or 'none'
+        settings.teleportKey = S.teleportKey and S.teleportKey.id or 'none'
+        settings.combatKey = S.combatKey and S.combatKey.id or 'none'
+        settings.noclipSpeed = tostring(S.noclipSpeed or Noclip.getSpeedMultiplier())
+        return settings
+    end
+
+    PF.build = function(data)
+        local list = {}
+        local active, defaultIndex = 1, nil
+        local migrated = false
+        local pdata = type(data) == 'table' and data.profile or nil
+        local count = type(pdata) == 'table' and tonumber(pdata.count) or nil
+        if type(pdata) == 'table' and count and count >= 1 then
+            for i = 1, count do
+                local raw = pdata[i]
+                if type(raw) == 'table' then
+                    local name = type(raw.name) == 'string' and sanitizeProfileName(raw.name) or ''
+                    if name == '' then name = 'Profile ' .. i end
+                    list[#list + 1] = { name = name, settings = cleanProfileSettings(raw.settings) }
+                end
+            end
+            active = tonumber(pdata.active) or 1
+            local d = pdata.default
+            if d ~= nil and d ~= 'none' and d ~= '' then
+                local n = tonumber(d)
+                if n and list[n] then defaultIndex = n end
+            end
+        end
+        if #list == 0 then
+            local legacy = {}
+            local any = false
+            for _, name in ipairs(PF.sections) do
+                if type(data) == 'table' and type(data[name]) == 'table' then
+                    legacy[name] = data[name]
+                    any = true
+                end
+            end
+            if any and type(data) == 'table' then
+                for _, key in ipairs(PF.keyFields) do
+                    if data[key] ~= nil then legacy[key] = data[key] end
+                end
+                list[1] = { name = 'Default', settings = legacy }
+                active, defaultIndex, migrated = 1, 1, true
+            else
+                list[1] = { name = 'Default', settings = {} }
+                active = 1
+            end
+        end
+        if active < 1 or active > #list then active = 1 end
+        if defaultIndex and not list[defaultIndex] then defaultIndex = nil end
+        S.modProfiles = { list = list, active = active, selected = active, defaultIndex = defaultIndex }
+        return S.modProfiles, migrated
+    end
+
     writeConfig = function()
         local handle = io and io.open and io.open(configPath, 'w')
         if not handle then return false end
+        local st = ensureProfileState()
         local lines = {}
         lines[#lines + 1] = '# Outlaw Menu settings'
         lines[#lines + 1] = 'noclipKey=' .. encodeConfigText(S.noclipKey and S.noclipKey.id or 'none')
         lines[#lines + 1] = 'noclipSpeed=' .. tostring(S.noclipSpeed or Noclip.getSpeedMultiplier())
         lines[#lines + 1] = 'teleportKey=' .. encodeConfigText(S.teleportKey and S.teleportKey.id or 'none')
         lines[#lines + 1] = 'combatKey=' .. encodeConfigText(S.combatKey and S.combatKey.id or 'none')
-        lines[#lines + 1] = 'profileVersion=1'
+        lines[#lines + 1] = 'profileVersion=2'
+        lines[#lines + 1] = 'profile.count=' .. tostring(#st.list)
+        lines[#lines + 1] = 'profile.active=' .. tostring(st.active or 1)
+        lines[#lines + 1] = 'profile.default=' .. (st.defaultIndex and tostring(st.defaultIndex) or 'none')
         local body = {}
+        -- Legacy top-level sections mirror the current live settings so an
+        -- older Outlaw Menu version can still read this config.txt.
         flattenConfig('cheats', exportModuleSettings(S.Cheats), body)
         flattenConfig('aim', exportModuleSettings(S.Aimbot), body)
         flattenConfig('selfRevive', exportModuleSettings(S.SelfRevive), body)
@@ -3601,6 +3940,21 @@ local function start()
         flattenConfig('moreEnemies', exportModuleSettings(S.MoreEnemies), body)
         flattenConfig('morePlayers', exportModuleSettings(S.MorePlayers), body)
         flattenConfig('dataTweaks', exportModuleSettings(S.DataTweaks), body)
+        -- Hotkeys and Noclip speed save immediately, so keep the active
+        -- profile's copies in sync with the live values.
+        local activeProfile = st.list[st.active or 1]
+        if activeProfile and type(activeProfile.settings) == 'table' then
+            activeProfile.settings.noclipKey = S.noclipKey and S.noclipKey.id or 'none'
+            activeProfile.settings.teleportKey = S.teleportKey and S.teleportKey.id or 'none'
+            activeProfile.settings.combatKey = S.combatKey and S.combatKey.id or 'none'
+            activeProfile.settings.noclipSpeed = tostring(S.noclipSpeed or Noclip.getSpeedMultiplier())
+        end
+        for i, prof in ipairs(st.list) do
+            flattenConfig('profile.' .. i, {
+                name = prof.name or ('Profile ' .. i),
+                settings = prof.settings or {},
+            }, body)
+        end
         table.sort(body)
         for _, line in ipairs(body) do lines[#lines + 1] = line end
         handle:write(table.concat(lines, '\n') .. '\n')
@@ -3611,13 +3965,17 @@ local function start()
         return writeConfig()
     end
     saveModSettings = function()
+        local st = ensureProfileState()
+        local sel = st.list[st.selected]
+        sel.settings = exportCurrentProfileSettings()
+        st.active = st.selected
         local saved = writeConfig()
         if saved then
-            log('mod settings saved to config.txt')
-            return true, 'Mod settings saved to config.txt.'
+            log('profile saved: ' .. tostring(sel.name) .. ' (config.txt)')
+            return true, 'Profile "' .. tostring(sel.name) .. '" saved to config.txt.'
         end
-        log('mod settings save failed: config.txt is not writable')
-        return false, 'Could not save mod settings (config.txt not writable).'
+        log('profile save failed: config.txt is not writable')
+        return false, 'Could not save profile (config.txt not writable).'
     end
     clearAllKeybinds = function()
         S.noclipKey = nil
@@ -3625,6 +3983,14 @@ local function start()
         S.combatKey = nil
         S.captureKey = false
         S.captureTarget = nil
+        local st = ensureProfileState()
+        for _, prof in ipairs(st.list) do
+            if type(prof.settings) == 'table' then
+                prof.settings.noclipKey = 'none'
+                prof.settings.teleportKey = 'none'
+                prof.settings.combatKey = 'none'
+            end
+        end
         local saved = writeConfig()
         log('all mod hotkeys unbound (noclip/teleport/combat)')
         if saved then
@@ -3670,6 +4036,148 @@ local function start()
         return false
     end
 
+    local function profileReadNameInput()
+        local text = ''
+        if renderer and type(renderer.input) == 'function' then
+            local ok, value = pcall(function() return renderer:input('profileName') end)
+            if ok and type(value) == 'string' then text = value end
+        end
+        return sanitizeProfileName(text)
+    end
+
+    local function profileNameTaken(name, exceptIndex)
+        local st = ensureProfileState()
+        local lower = tostring(name):lower()
+        for i, prof in ipairs(st.list) do
+            if i ~= exceptIndex and tostring(prof.name):lower() == lower then return true end
+        end
+        return false
+    end
+
+    PF.prev = function()
+        local st = ensureProfileState()
+        local n = #st.list
+        if n <= 1 then return true, 'Only one profile - click NEW to add another.' end
+        st.selected = ((st.selected - 2) % n) + 1
+        return true, 'Selected profile: ' .. tostring(st.list[st.selected].name)
+    end
+    PF.next = function()
+        local st = ensureProfileState()
+        local n = #st.list
+        if n <= 1 then return true, 'Only one profile - click NEW to add another.' end
+        st.selected = (st.selected % n) + 1
+        return true, 'Selected profile: ' .. tostring(st.list[st.selected].name)
+    end
+    PF.save = function()
+        local st = ensureProfileState()
+        local sel = st.list[st.selected]
+        local typed = profileReadNameInput()
+        if typed ~= '' and typed ~= sel.name then
+            if profileNameTaken(typed, st.selected) then
+                return false, 'A profile named "' .. typed .. '" already exists.'
+            end
+            log('profile renamed: ' .. tostring(sel.name) .. ' -> ' .. typed)
+            sel.name = typed
+        end
+        sel.settings = exportCurrentProfileSettings()
+        st.active = st.selected
+        local ok = writeConfig()
+        if ok then
+            log('profile saved: ' .. tostring(sel.name) .. ' (config.txt)')
+            return true, 'Profile "' .. tostring(sel.name) .. '" saved to config.txt.'
+        end
+        return false, 'Could not save profile (config.txt not writable).'
+    end
+    PF.load = function()
+        local st = ensureProfileState()
+        local sel = st.list[st.selected]
+        local applied = false
+        if PF.applyRuntime then
+            applied = PF.applyRuntime(sel.settings)
+        else
+            applied = applySavedProfile(sel.settings)
+        end
+        st.active = st.selected
+        writeConfig()
+        log('profile loaded: ' .. tostring(sel.name))
+        if applied then
+            return true, 'Profile "' .. tostring(sel.name) .. '" loaded.'
+        end
+        return true, 'Profile "' .. tostring(sel.name) .. '" loaded (no saved options in it yet).'
+    end
+    PF.new = function(value)
+        local st = ensureProfileState()
+        if #st.list >= MAX_PROFILES then
+            return false, 'Profile limit reached (' .. MAX_PROFILES .. '). Delete one first.'
+        end
+        local name = sanitizeProfileName(type(value) == 'string' and value or profileReadNameInput())
+        if name == '' then
+            local i = #st.list + 1
+            repeat
+                name = 'Profile ' .. i
+                i = i + 1
+            until not profileNameTaken(name, nil)
+        end
+        if profileNameTaken(name, nil) then
+            return false, 'A profile named "' .. name .. '" already exists.'
+        end
+        st.list[#st.list + 1] = { name = name, settings = exportCurrentProfileSettings() }
+        st.selected = #st.list
+        st.active = st.selected
+        local ok = writeConfig()
+        log('profile created: ' .. name)
+        if ok then
+            return true, 'Profile "' .. name .. '" created from current settings.'
+        end
+        return false, 'Profile "' .. name .. '" created for this session (config.txt not writable).'
+    end
+    PF.rename = function(value)
+        local st = ensureProfileState()
+        local sel = st.list[st.selected]
+        local name = sanitizeProfileName(type(value) == 'string' and value or profileReadNameInput())
+        if name == '' then return false, 'Type a profile name in the name box first.' end
+        if name == sel.name then return true, 'Profile name unchanged.' end
+        if profileNameTaken(name, st.selected) then
+            return false, 'A profile named "' .. name .. '" already exists.'
+        end
+        local old = tostring(sel.name)
+        sel.name = name
+        writeConfig()
+        log('profile renamed: ' .. old .. ' -> ' .. name)
+        return true, 'Profile renamed to "' .. name .. '".'
+    end
+    PF.delete = function()
+        local st = ensureProfileState()
+        if #st.list <= 1 then return false, 'Cannot delete the only profile.' end
+        local removed = st.selected
+        local sel = st.list[removed]
+        table.remove(st.list, removed)
+        if st.defaultIndex == removed then st.defaultIndex = nil
+        elseif st.defaultIndex and st.defaultIndex > removed then st.defaultIndex = st.defaultIndex - 1 end
+        if st.active == removed then st.active = 1
+        elseif st.active > removed then st.active = st.active - 1 end
+        st.selected = math.min(removed, #st.list)
+        writeConfig()
+        log('profile deleted: ' .. tostring(sel.name))
+        return true, 'Profile "' .. tostring(sel.name) .. '" deleted.'
+    end
+    PF.default = function()
+        local st = ensureProfileState()
+        local sel = st.list[st.selected]
+        if st.defaultIndex == st.selected then
+            st.defaultIndex = nil
+            writeConfig()
+            log('startup default profile cleared')
+            return true, 'Startup default cleared (no profile loads automatically at launch).'
+        end
+        st.defaultIndex = st.selected
+        writeConfig()
+        log('startup default profile: ' .. tostring(sel.name))
+        return true, 'Startup default set to "' .. tostring(sel.name) .. '" - it loads automatically each launch.'
+    end
+
+    end -- profile helpers scope
+
     local function pickTeleportDefault(avoidId)
         for _, id in ipairs({ 'J', 'K', 'L', 'B', 'H', 'O', 'P', 'U', 'Z' }) do
             if keyById[id] and id ~= avoidId then return keyById[id] end
@@ -3684,6 +4192,23 @@ local function start()
     end
 
     local savedConfig = readConfigFile()
+    do
+        local stateAtBoot, migrated = PF.build(savedConfig)
+        local bootIndex = stateAtBoot.defaultIndex or stateAtBoot.active
+        local bootProfile = stateAtBoot.list[bootIndex]
+        local bootSettings = bootProfile and bootProfile.settings or nil
+        if migrated then
+            log('legacy saved settings migrated to profile "Default" (startup default)')
+        end
+        if bootSettings then
+            for _, key in ipairs(PF.keyFields) do
+                if bootSettings[key] ~= nil then savedConfig[key] = bootSettings[key] end
+            end
+        end
+        PF.bootSettings = bootSettings
+        PF.bootName = bootProfile and bootProfile.name or 'Default'
+        PF.bootIsDefault = stateAtBoot.defaultIndex ~= nil
+    end
     local savedKey, noclipKeySource
     if savedConfig.noclipKey == nil then
         savedKey, noclipKeySource = keyById[NOCLIP_KEY_DEFAULT], 'default'
@@ -3823,52 +4348,43 @@ local function start()
         if S.visible then renderMenu() end
     end
     local function toggleNoclipHotkey()
-        ExecuteInGameThread(function()
-            if S.captureKey then return end
-            local ok, err = pcall(function()
-                handleAction('toggleNoclip')
-                if S.visible then renderMenu() end
-            end)
-            if not ok then reportError('noclip key', err) end
+        if S.captureKey then return end
+        local ok, err = pcall(function()
+            handleAction('toggleNoclip')
+            if S.visible then renderMenu() end
         end)
+        if not ok then reportError('noclip key', err) end
     end
     local function toggleCombatHotkey()
-        ExecuteInGameThread(function()
-            if S.captureKey then return end
-            local ok, err = pcall(function()
-                handleAction('toggleNoclipCombat')
-                if S.visible then renderMenu() end
-            end)
-            if not ok then reportError('combat noclip key', err) end
+        if S.captureKey then return end
+        local ok, err = pcall(function()
+            handleAction('toggleNoclipCombat')
+            if S.visible then renderMenu() end
         end)
+        if not ok then reportError('combat noclip key', err) end
     end
     local function triggerTeleportHotkey()
-        ExecuteInGameThread(function()
-            if S.captureKey then return end
-            local ok, err = pcall(function()
-                local teleOk, message = moduleCall(S.Teleport, 'Teleport', 'teleportToLook')
-                S.message = tostring(message or '')
-                S.messageIsError = not teleOk
-                if S.visible then renderMenu() end
-            end)
-            if not ok then reportError('teleport key', err) end
+        if S.captureKey then return end
+        local ok, err = pcall(function()
+            local teleOk, message = moduleCall(S.Teleport, 'Teleport', 'teleportToLook')
+            S.message = tostring(message or '')
+            S.messageIsError = not teleOk
+            if S.visible then renderMenu() end
         end)
+        if not ok then reportError('teleport key', err) end
     end
     local function onCandidateKey(def)
         if S.captureKey then
-            ExecuteInGameThread(function()
-                if not S.captureKey then return end
-                local target = S.captureTarget
-                if target == 'teleport' then
-                    setTeleportKey(def)
-                elseif target == 'noclip' then
-                    setNoclipKey(def)
-                elseif target == 'combat' then
-                    setCombatToggleKey(def)
-                else
-                    setNoclipKey(def)
-                end
-            end)
+            local target = S.captureTarget
+            if target == 'teleport' then
+                setTeleportKey(def)
+            elseif target == 'noclip' then
+                setNoclipKey(def)
+            elseif target == 'combat' then
+                setCombatToggleKey(def)
+            else
+                setNoclipKey(def)
+            end
             return
         end
         if S.teleportKey and S.teleportKey.id == def.id then
@@ -3881,6 +4397,17 @@ local function start()
         end
         if S.combatKey and S.combatKey.id == def.id then toggleCombatHotkey() end
     end
+    processQueuedInput = function(kind, value)
+        if kind == 'key' then
+            onCandidateKey(value)
+        elseif kind == 'shop' then
+            if S.captureKey then return end
+            local shopOk, shopMessage = moduleCall(S.WeaponShop, 'Weapon shop', 'toggle')
+            S.message = tostring(shopMessage or '')
+            S.messageIsError = not shopOk
+            if S.visible then renderMenu() end
+        end
+    end
     -- Only bind the keys that are actually in use (default N / H / J). All
     -- other candidate keys are registered lazily when the user starts a key
     -- capture, so ordinary gameplay key presses stay out of Lua callbacks.
@@ -3890,8 +4417,10 @@ local function start()
         if keyBindRegistered[def.id] then return keyBindOk[def.id] ~= false end
         keyBindRegistered[def.id] = true
         local ok, result = pcall(RegisterKeyBind, def.vk, function()
-            local okKey, errKey = pcall(onCandidateKey, def)
-            if not okKey then reportError('hotkey ' .. tostring(def.id), errKey) end
+            -- While the profile name box has keyboard focus, letters belong
+            -- to the text field - do not also trigger a mod hotkey.
+            if renderer and renderer.focusedInput ~= nil then return end
+            queueInput('key', def)
         end)
         keyBindOk[def.id] = ok
         if not ok then log('could not register candidate key ' .. def.label .. ': ' .. tostring(result)) end
@@ -3918,21 +4447,33 @@ local function start()
     hotkeyLog('noclip hotkey', S.noclipKey, noclipKeySource, keyBindOk)
     hotkeyLog('teleport hotkey', S.teleportKey, teleportKeySource, keyBindOk)
     hotkeyLog('combat noclip hotkey', S.combatKey, combatKeySource, keyBindOk)
+
+    PF.applyRuntime = function(settings)
+        if type(settings) ~= 'table' then return false end
+        local applied = applySavedProfile(settings)
+        local function keyFromId(id)
+            if id == nil then return nil end
+            local name = tostring(id)
+            if name == 'none' or name == '' then return nil end
+            return keyById[name]
+        end
+        if settings.noclipKey ~= nil then S.noclipKey = keyFromId(settings.noclipKey) end
+        if settings.teleportKey ~= nil then S.teleportKey = keyFromId(settings.teleportKey) end
+        if settings.combatKey ~= nil then S.combatKey = keyFromId(settings.combatKey) end
+        if settings.noclipSpeed ~= nil then
+            local speed = tonumber(settings.noclipSpeed)
+            if speed and Noclip.setSpeedMultiplier(speed) then
+                S.noclipSpeed = Noclip.getSpeedMultiplier()
+            end
+        end
+        if S.noclipKey then registerCandidateKey(S.noclipKey) end
+        if S.teleportKey then registerCandidateKey(S.teleportKey) end
+        if S.combatKey then registerCandidateKey(S.combatKey) end
+        return applied
+    end
     do
         local okBind, bindResult = pcall(RegisterKeyBind, Key.F2, function()
-            local okKey, errKey = pcall(function()
-                ExecuteInGameThread(function()
-                    if S.captureKey then return end
-                    local ok, err = pcall(function()
-                        local shopOk, shopMessage = moduleCall(S.WeaponShop, 'Weapon shop', 'toggle')
-                        S.message = tostring(shopMessage or '')
-                        S.messageIsError = not shopOk
-                        if S.visible then renderMenu() end
-                    end)
-                    if not ok then reportError('weapon shop key', err) end
-                end)
-            end)
-            if not okKey then reportError('weapon shop key', errKey) end
+            queueInput('shop')
         end)
         if okBind then
             log('weapon shop hotkey bound: F2')
@@ -3944,40 +4485,29 @@ local function start()
         end
     end
 
-    local hasSavedProfile = false
-    for _, name in ipairs({ 'cheats', 'aim', 'selfRevive', 'world', 'drop', 'players',
-        'noFriendlyFire', 'explodingHat', 'jetpack', 'speedometer', 'autoBhop', 'aimFov',
-        'autoGrab', 'moreEnemies', 'morePlayers', 'dataTweaks' }) do
-        if type(savedConfig[name]) == 'table' then hasSavedProfile = true; break end
+    local startupSectionFound = false
+    if PF.bootSettings then
+        for _, name in ipairs(PF.sections) do
+            if type(PF.bootSettings[name]) == 'table' then startupSectionFound = true; break end
+        end
     end
-    if hasSavedProfile then
-        applySavedProfile(savedConfig)
+    if startupSectionFound then
+        applySavedProfile(PF.bootSettings)
+        log('startup profile: ' .. tostring(PF.bootName)
+            .. (PF.bootIsDefault and ' (startup default)' or ' (last active)'))
     else
-        log('saved mod profile: none yet (press SAVE MOD SETTINGS in SETTINGS to save toggles and values)')
+        log('mod profiles: no saved options yet (open SETTINGS > MOD PROFILES and click SAVE CURRENT)')
     end
 
     bindMenuKey(0x2D, 'Insert')
     bindMenuKey(0x77, 'F8')
-    local clickPending = false
     do
         local ok, result = pcall(RegisterKeyBind, Key.LEFT_MOUSE_BUTTON, function()
-            local okClick, errClick = pcall(function()
-                -- Do not queue a game-thread callback for every gameplay click or
-                -- gunshot while the menu is closed; only menu clicks need routing.
-                -- Consume the debounce here, before queuing, so a rapid click burst
-                -- cannot build up pending game-thread callbacks. clickPending also
-                -- drops clicks that arrive while a queued click has not run yet.
-                if not S.visible then return end
-                if clickPending then return end
-                if not clickAllowed(os.clock()) then return end
-                clickPending = true
-                ExecuteInGameThread(function()
-                    clickPending = false
-                    local clicked, err = pcall(handleMouseClick)
-                    if not clicked then reportError('click', err) end
-                end)
-            end)
-            if not okClick then reportError('mouse click key', errClick) end
+            if not S.visible then return end
+            if clickPending then return end
+            if not clickAllowed(os.clock()) then return end
+            clickPending = true
+            pendingClick = true
         end)
         if ok then
             log('mouse click routing bound')
@@ -4063,6 +4593,8 @@ local function start()
     -- re-apply close to frame rate while FOV/slow-motion is active.
     local function fastMenuLoop()
         if not S.enabled then return end
+        local inputOk, inputErr = pcall(drainPendingInputs)
+        if not inputOk then reportError('input-queue', inputErr) end
         if menuDirty then
             menuDirty = false
             if S.visible then

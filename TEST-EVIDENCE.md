@@ -1,3 +1,44 @@
+# Outlaw Menu v0.5.32 — test evidence
+
+**Date:** 1 January 2027 (evening)  
+**Mod:** Outlaw Menu v0.5.32 — stress/crash hardening, Mod Profiles, skin/mount/title unlocking, Max Upgrade Points labeling  
+**Game:** Far Far West 0.4.0.2 — CL 5353 — Steam build 27610343, UE 5.8.4, 2560×1440, 75 FPS cap  
+**Tools used:** DevTest bridge (`tools/DevTest.lua` + `tools/devctl.py`, dev-only, not shipped), WinDbg `cdbX64.exe` (installed via `winget Microsoft.WinDbg`), custom minidump string scan, real mouse/keyboard injection scripts in `%TEMP%` (dev-only).  
+**Crash evidence copies:** `%TEMP%\ff-crash-evidence-v0531\` (`crash_2027_01_01_21_12_20`, `21_34_31`, `21_39_21`, `21_40_39`, `21_41_47` + UE4SS/actions logs).
+
+## Crash investigation (user goal: "spam it, try to crash it")
+
+1. **Spam reproduced real crashes** in v0.5.31: two dumps during bridge/real-input storms (21:12, 21:14), then deterministic reproducers: rapid F8 toggling + mixed click storms crashed after ~11–15 open/close cycles (`UE4SS.dll+0xC77550`/`+0xC77C38`/`+0xC781E9`, AV inside UE4SS Lua/property code). cdb stacks: `LuaMadeSimple::process_lua_function` → `LuaType::push_structproperty/push_uint32property` → crash; and `LuaType::auto_construct_object` (StaticConstructObject) → `UObject::HasAnyInternalFlags` → crash.
+2. **Root causes found:**
+   - `Util.unwrap` called `:get()` on all userdata. Dump strings showed thousands of caught UE4SS errors: `Util.lua:14: attempt to call a TrivialObject value (method 'get')`, `handle_unreal_property_value: Was unable to retrieve property 'Get' mapped to 'UserDefinedStruct /Game/Items/Assets/S_ItemDatas.S_ItemDatas'` / `S_PlayerRuntimeStats`. Probe: inventory rows are `LocalUnrealParam:` userdata whose `:get()` works and returns the real row `UScriptStruct`; `AActor:`/`UObject:`/`UScriptStruct:`/`TArray:`/`UFunction:` userdata do NOT support `:get()` or `ToString()`; `FNameUserdata:`/`FText:` do support `ToString()`.
+   - Keybind callbacks (`RegisterKeyBind` F8/Insert/F2/mouse/letters) called `ExecuteInGameThread` and ran full menu render/actions inside the callback; log showed `UFunction expected 1 parameters, received 2` (SetBackgroundColor), `[Lua::Registry::get_function_ref] Ref was not function`, then the VM crash.
+   - Normal menu close detached the UMG host; repeated rebuilds called StaticConstructObject after widget-tree GC while Lua still held wrappers.
+3. **Fixes:** param-wrapper-only `U.unwrap`; safe `U.text`/`U.safeString`; keep host attached hidden on normal close; input callbacks only flag/queue intents and the 33 ms menu loop executes them.
+
+## Verified live (v0.5.32, 2027-01-01 ~21:20–22:10 local)
+
+- **Idle baseline with heavy cheats ON (Infinite Ammo, Rapid Fire, No Recoil, No Reload, Infinite Dash, No Spell CD, Weapons & Spells Anywhere, God, Self Revive, Aimbot+ESP+Magic Bullet):** 45 s menu closed + 30 s menu open — alive, 0 dumps, 0 errors.
+- **F8 storm reproducer (previously crashed at ~11–15 cycles):** 7 rounds × 240 F8 presses at ~42 ms (24 ms gaps) → **145 menu open/close cycles**, 0 crash dumps, 0 ERROR lines, 0 `input-queue` errors.
+- **Mixed reproducer (previously crashed round 4):** 29 rounds of (open + tab combat + 220 rapid real clicks + 20 bridge `state` commands + 12 real F8 toggles) → game alive, 0 dumps, 0 errors.
+- **Full spam suite (`ff_spam_31.py`) on the v0.5.32 build (2027-01-01 22:04–22:06 local):** bridge storm 350 cmds, open/tab/close loop 30×, 80-edit burst, real input flood 14 s (124 events), 250-cmd burst + triggers, real input flood 10 s (90 events) → **845 commands, p50 2 ms / p95 20 ms / max 29 ms, 0 failures, 0 ERROR lines, 0 new crash dumps**; diagnostics 75.0 FPS, avg 13.33 ms, max 14 ms, hitches 0, errors 0, slow ticks 0.
+- **Profiles (DevTest + real input):**
+  - Fresh config → `profiles count=1 active=1 selected=1 default=nil input=Default`.
+  - `SAVE CURRENT` → `profile saved: Default (config.txt)`, config.txt `profileVersion=2`, `profile.count=1`, per-profile sections written.
+  - `Infinite Ammo ON` + save on Default; `NEW Chill` (copied current), `God ON` + save Chill; `profiles` → count=2, `input=Chill`; `<` selects Default; `LOAD` → `saved mod profile loaded: ...`, state `god:off, infiniteAmmo:on`.
+  - `RENAME Raid`, `NEW AllOut`, `Rapid Fire ON`, `Infinite Dash ON`, save, `SET AS STARTUP DEFAULT` → `default=3`; selecting Chill + `DELETE` → count=2, default re-indexed to 2, selected AllOut.
+  - **Restart with default set:** startup log `startup profile: raid nix (startup default)`; state `god:off, infiniteDash:on, infiniteAmmo:on, rapidFire:on`.
+  - **Real mouse/keyboard typing:** clicked the name box at (1603,424) on 2560×1440 → `focused=profileName`; Ctrl+A + typed `Raid Nix` (real key events, includes N/J/H-range letters) → `inputtext profileName=raid nix`, noclip stayed `active=false` (hotkeys suppressed while typing); clicked RENAME (1601,553) → `profile renamed: AllOut -> raid nix`, `focused=nil`, input restored to new name.
+  - **Legacy migration:** wrote a v0.5.31-style config (`profileVersion=1`, `cheats.toggles.god=1`, `cheats.toggles.infiniteAmmo=1`, `aim.fov=40`, `noclipSpeed=8`) → log `legacy saved settings migrated to profile "Default" (startup default)`, `startup profile: Default (startup default)`, state `god:on, infiniteAmmo:on`.
+- **Cosmetics (CHARACTER tab, real clicks at 2560×1440):**
+  - Browsing: `<`/`>` on all 3 lists works: `3/37 Anvil`, `2/7 Rodulph`, `2/40 Bottomless Pit`.
+  - `UNLOCK ALL SKINS` ON → `[DataTweaks] character skins unlocked (37 rows, 53 edits)`; OFF → `character skins restored (222 fields)`.
+  - `UNLOCK ALL MOUNT SKINS` ON → `7 rows, 7 edits`; OFF → `restored (21 fields)`.
+  - `FREE TITLES` ON → `free titles applied to 40 rows`; OFF → `restored (160 fields)`.
+  - Screenshots: `%TEMP%\ff-v0532-character.png`, `%TEMP%\ff-v0532-settings.png`.
+  - Not visually confirmed inside the game's own customization/title screens (DataTable edit + restore verified; UI claim flow not driven).
+- **Max Upgrade Points:** renamed `stats60` toggle (`MAX UPGRADE POINTS`) — not re-driven in the saloon upgrade screen in this session; the underlying `tickStats60` patch logic is unchanged from v0.5.31 (where it was verified in earlier docs).
+- **Not re-tested this session:** mission stress run (the dev fastmission harness could not enter a mission after earlier lobby Noclip tests left the lobby pawn as `BP_Player_C`; in-lobby reproduction suites above were used instead), co-op/online (single client), upgrading skins in the game menu.
+
 # Outlaw Menu v0.5.31 — test evidence
 
 **Date:** 1 January 2027  

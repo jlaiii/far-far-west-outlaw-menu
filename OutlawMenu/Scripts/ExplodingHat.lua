@@ -96,10 +96,7 @@ end
 
 local function fnameText(value)
     if value == nil then return nil end
-    if type(value) == 'string' then return value end
-    local ok, text = pcall(function() return value:ToString() end)
-    if ok and type(text) == 'string' then return text end
-    return nil
+    return U.safeString(value)
 end
 
 local function className(object)

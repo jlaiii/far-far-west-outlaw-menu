@@ -73,7 +73,7 @@ local TOGGLE_LABELS = {
     freezeAi = 'Freeze AI',
     enemyIgnore = 'Enemies Ignore You',
     thirdPerson = '3rd Person',
-    stats60 = 'Stats Cap +60',
+    stats60 = 'Max Upgrade Points',
     lowGravity = 'Low Gravity',
     youNormalSpeed = 'You at Normal Speed',
 }
@@ -2053,7 +2053,9 @@ local function applyDamage(mult, ctx)
 end
 
 --##############################################################################
--- Stats Cap +60 (upgrade budget unlock, ported from FFWTrainer UpgradeLimit)
+-- Max Upgrade Points (stats60 id kept for saved profiles). Patches the
+-- saloon weapon/character upgrade screen so the upgrade point budget is
+-- effectively unlimited (-1 = no cap) and every upgrade node can be bought.
 --##############################################################################
 
 local function statsUiEligible(ui, ctx)
@@ -2350,9 +2352,9 @@ local function applyToggleOn(id, ctx)
         end
         local message
         if patched > 0 then
-            message = 'Stats Cap +60: ON (upgrade budget unlocked).'
+            message = 'Max Upgrade Points: ON (upgrade budget unlocked - buy every weapon and character upgrade).'
         else
-            message = 'Stats Cap +60: ON. Open the saloon upgrade menu to use it.'
+            message = 'Max Upgrade Points: ON. Open the saloon upgrade menu to use it.'
         end
         return true, message
     elseif id == 'lowGravity' then
@@ -2410,7 +2412,7 @@ local function applyToggleOff(id, ctx)
         local restored = restoreAllStatsUi()
         unregisterStatsHook()
         local note = restored > 0 and (' (' .. tostring(restored) .. ' restored)') or ''
-        return true, 'Stats Cap +60: OFF' .. note .. '.'
+        return true, 'Max Upgrade Points: OFF' .. note .. '.'
     elseif id == 'lowGravity' then
         local ok, msg = applyLowGravity(false, ctx)
         if not ok then return false, msg end

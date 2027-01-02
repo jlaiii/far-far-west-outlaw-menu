@@ -1175,7 +1175,7 @@ end
 local function inputText()
     local renderer = S.renderer
     if not renderer then S.log('DIAG inputtext: renderer unavailable'); return end
-    for _, id in ipairs({ 'gold', 'souls' }) do
+    for _, id in ipairs({ 'gold', 'souls', 'profileName' }) do
         local ok, value, err = pcall(function() return renderer:input(id) end)
         if ok then
             S.log('DIAG inputtext ' .. id .. '=' .. tostring(value) .. ' err=' .. tostring(err))
@@ -5744,6 +5744,114 @@ local function runCommand(command)
         runAfterAction('cheatreset ' .. key, 'cheatReset', key)
     elseif command == 'resetcheats' then
         runAfterAction('resetcheats', 'resetCheats', nil)
+    elseif command == 'assetscan' then
+        local function logTable(obj, label)
+            local okRows, rows = pcall(function() return obj:GetRowNames() end)
+            local names = {}
+            if okRows and type(rows) == 'table' then
+                for i = 1, math.min(#rows, 6) do names[#names + 1] = U.text(rows[i]) end
+            end
+            S.log(string.format('PROBE table %s rows=%s sample=%s', label,
+                tostring(okRows and type(rows) == 'table' and #rows or 'err'), table.concat(names, ',')))
+            local okFind, row = pcall(function() return obj:FindRow(rows and rows[1]) end)
+            if okFind and row ~= nil then
+                U.each(row, function(v) end)
+                local fields = {}
+                pcall(function()
+                    local inner = U.unwrap(row)
+                    inner:ForEachProperty(function(prop)
+                        if #fields < 40 then
+                            pcall(function() local fn = U.text(prop:GetFullName()); fields[#fields + 1] = fn:match('([^:%.]+)$') or fn end)
+                        end
+                    end)
+                end)
+                S.log('PROBE table ' .. label .. ' fields=' .. table.concat(fields, ','))
+            end
+        end
+        local okList, list = pcall(FindAllOf, 'DataTable')
+        if okList and type(list) == 'table' then
+            S.log('PROBE datatables loaded=' .. tostring(#list))
+            for _, obj in ipairs(list) do
+                local okName, full = pcall(function() return U.text(obj:GetFullName()) end)
+                if okName and type(full) == 'string' then
+                    local lower = full:lower()
+                    if lower:find('/game/', 1, true) and (lower:find('skin', 1, true) or lower:find('char', 1, true)
+                        or lower:find('title', 1, true) or lower:find('costume', 1, true) or lower:find('outfit', 1, true)
+                        or lower:find('unlock', 1, true) or lower:find('prestige', 1, true) or lower:find('upgrade', 1, true)) then
+                        logTable(obj, full)
+                    end
+                end
+            end
+            local shown = 0
+            for _, obj in ipairs(list) do
+                local okName, full = pcall(function() return U.text(obj:GetFullName()) end)
+                if okName and type(full) == 'string' and full:find('/Game/', 1, true) and shown < 40 then
+                    shown = shown + 1
+                    S.log('PROBE dtname ' .. full)
+                end
+            end
+        else
+            S.log('PROBE FindAllOf(DataTable) failed: ' .. tostring(list))
+        end
+        local candidates = {
+            '/Game/Progress/DT_PlayerTitles.DT_PlayerTitles',
+            '/Game/Progress/DT_PlayerJokers.DT_PlayerJokers',
+            '/Game/Progress/DT_PlayerCharacters.DT_PlayerCharacters',
+            '/Game/Progress/DT_Characters.DT_Characters',
+            '/Game/Progress/DT_PlayerSkins.DT_PlayerSkins',
+            '/Game/Progress/DT_Skins.DT_Skins',
+            '/Game/Progress/DT_PlayerOutfits.DT_PlayerOutfits',
+            '/Game/Progress/DT_Outfits.DT_Outfits',
+            '/Game/Progress/DT_Costumes.DT_Costumes',
+            '/Game/Progress/DT_Unlocks.DT_Unlocks',
+            '/Game/Progress/DT_PlayerUnlocks.DT_PlayerUnlocks',
+            '/Game/Progress/DT_Upgrades.DT_Upgrades',
+            '/Game/Progress/DT_WeaponUpgrades.DT_WeaponUpgrades',
+            '/Game/Progress/DT_Prestige.DT_Prestige',
+        }
+        for _, path in ipairs(candidates) do
+            local okF, obj = pcall(StaticFindObject, path)
+            if not (okF and U.valid(obj)) then
+                if type(LoadAsset) == 'function' then pcall(LoadAsset, path) end
+                okF, obj = pcall(StaticFindObject, path)
+            end
+            if okF and U.valid(obj) then
+                logTable(obj, path)
+            else
+                S.log('PROBE candidate missing ' .. path)
+            end
+        end
+    elseif command == 'profiles' then
+        local pf = S.modProfiles
+        local rend = S.renderer
+        local inputValue = 'n/a'
+        if rend and type(rend.input) == 'function' then
+            local ok, v = pcall(function() return rend:input('profileName') end)
+            inputValue = ok and tostring(v) or 'err'
+        end
+        local focused = rend and tostring(rend.focusedInput) or 'nil'
+        if type(pf) ~= 'table' then
+            S.log('DevTest profiles: state unavailable')
+        else
+            S.log(string.format('DevTest profiles count=%d active=%s selected=%s default=%s input=%s focused=%s',
+                #(pf.list or {}), tostring(pf.active), tostring(pf.selected),
+                tostring(pf.defaultIndex), tostring(inputValue), focused))
+            for i, prof in ipairs(pf.list or {}) do
+                local keys = {}
+                for k in pairs(prof.settings or {}) do keys[#keys + 1] = k end
+                table.sort(keys)
+                S.log(string.format('DevTest profile[%d] name=%s sections=%s',
+                    i, tostring(prof.name), table.concat(keys, ',')))
+            end
+        end
+    elseif command:match('^profilesave$') then runAfterAction('profileSave', 'profileSave', nil)
+    elseif command:match('^profileload$') then runAfterAction('profileLoad', 'profileLoad', nil)
+    elseif command:match('^profileprev$') then runAfterAction('profilePrev', 'profilePrev', nil)
+    elseif command:match('^profilenext$') then runAfterAction('profileNext', 'profileNext', nil)
+    elseif command:match('^profiledelete$') then runAfterAction('profileDelete', 'profileDelete', nil)
+    elseif command:match('^profiledefault$') then runAfterAction('profileDefault', 'profileDefault', nil)
+    elseif command:match('^profilenew:(.*)$') then runAfterAction('profileNew', 'profileNew', command:match('^profilenew:(.*)$'))
+    elseif command:match('^profilerename:(.*)$') then runAfterAction('profileRename', 'profileRename', command:match('^profilerename:(.*)$'))
     elseif command == 'modsave' then
         runAfterAction('modsave', 'saveSettings', nil)
     elseif command == 'modclear' then
@@ -6140,6 +6248,168 @@ local function runCommand(command)
         runAfterAction('unrestrictedjokers', 'toggleUnrestrictedJokers')
     elseif command == 'debugreport' then
         runAfterAction('debugreport', 'captureDebugReport')
+    elseif command == 'probeget' then
+        -- Dev-only: inspect UE4SS value wrappers (UObject vs struct vs table) to
+        -- design a safe U.unwrap that never triggers __index property errors.
+        local st = S.Noclip.state()
+        local controller = st.controller
+        local ps = U.field(controller, 'PlayerState')
+        local function raw(obj, key)
+            if obj == nil then return nil end
+            local ok, v = pcall(function() return obj[key] end)
+            if ok then return v end
+            return nil
+        end
+        local function describe(label, v)
+            if v == nil then S.log('PROBEGET ' .. label .. ' = nil'); return end
+            local desc = tostring(v)
+            local okG, g = pcall(function() return getmetatable(v) end)
+            S.log('PROBEGET ' .. label .. ' type=' .. type(v) .. ' mt=' .. type(g)
+                .. ' tostring=' .. tostring(desc):sub(1, 150))
+        end
+        local pawn = raw(controller, 'Pawn')
+        describe('pawn_raw', pawn)
+        if pawn ~= nil then
+            local okCall, val = pcall(function() return pawn:get() end)
+            S.log('PROBEGET pawn:get() ok=' .. tostring(okCall) .. ' type=' .. (okCall and type(val) or '')
+                .. ' same=' .. tostring(okCall and val == pawn)
+                .. ' err=' .. (okCall and '' or tostring(val):sub(1, 120)))
+            if okCall and val ~= nil then
+                describe('pawn_get_result', val)
+                local okName, nm = pcall(function() return val:GetFullName() end)
+                S.log('PROBEGET pawn:get().GetFullName ok=' .. tostring(okName) .. ' ' .. tostring(nm):sub(1, 100))
+            end
+            local okIdx, idx = pcall(function() return pawn.get end)
+            S.log('PROBEGET pawn.get index ok=' .. tostring(okIdx) .. ' type=' .. (okIdx and type(idx) or '')
+                .. ' err=' .. (okIdx and '' or tostring(idx):sub(1, 120)))
+        end
+        local statsRaw = raw(ps, 'playerRuntimeStats')
+        describe('stats_raw', statsRaw)
+        if statsRaw ~= nil then
+            local okIdx, idx = pcall(function() return statsRaw.get end)
+            S.log('PROBEGET stats_raw.get index ok=' .. tostring(okIdx) .. ' type=' .. (okIdx and type(idx) or '')
+                .. ' err=' .. (okIdx and '' or tostring(idx):sub(1, 120)))
+            local okCall, val = pcall(function() return statsRaw:get() end)
+            S.log('PROBEGET stats_raw:get() ok=' .. tostring(okCall) .. ' type=' .. (okCall and type(val) or '')
+                .. ' same=' .. tostring(okCall and val == statsRaw)
+                .. ' err=' .. (okCall and '' or tostring(val):sub(1, 120)))
+            local okW, wep = pcall(function() return statsRaw['datasWepA'] end)
+            S.log('PROBEGET stats_raw.datasWepA raw ok=' .. tostring(okW) .. ' type=' .. type(wep))
+            if okW and wep ~= nil then
+                describe('wepA_raw', wep)
+                local okG, gv = pcall(function() return wep:get() end)
+                S.log('PROBEGET wepA:get() ok=' .. tostring(okG) .. ' type=' .. (okG and type(gv) or '')
+                    .. ' err=' .. (okG and '' or tostring(gv):sub(1, 120)))
+                local okF, fv = pcall(function() return wep['ammo'] end)
+                S.log('PROBEGET wepA.ammo ok=' .. tostring(okF) .. ' type=' .. type(fv))
+            end
+        end
+        if pawn ~= nil then
+            local okS, sv = pcall(function() return pawn:ToString() end)
+            S.log('PROBEGET pawn:ToString() ok=' .. tostring(okS) .. ' type=' .. type(sv)
+                .. ' val=' .. tostring(sv):sub(1, 100))
+            local okV, vv = pcall(function() return pawn:IsValid() end)
+            S.log('PROBEGET pawn:IsValid() ok=' .. tostring(okV) .. ' val=' .. tostring(vv))
+        end
+        if statsRaw ~= nil then
+            local okV, vv = pcall(function() return statsRaw:IsValid() end)
+            S.log('PROBEGET stats_raw:IsValid() ok=' .. tostring(okV) .. ' val=' .. tostring(vv))
+            local okS, sv = pcall(function() return statsRaw:ToString() end)
+            S.log('PROBEGET stats_raw:ToString() ok=' .. tostring(okS) .. ' err='
+                .. (okS and tostring(sv) or tostring(sv):sub(1, 120)))
+            S.log('PROBEGET U.text(stats_raw)=' .. tostring(U.text(statsRaw)):sub(1, 120)
+                .. ' U.valid=' .. tostring(U.valid(statsRaw)))
+        end
+        local okH, UEHelpers = pcall(require, 'UEHelpers')
+        local gi = (okH and UEHelpers and UEHelpers.GetGameInstance and UEHelpers.GetGameInstance()) or nil
+        local progress = gi and raw(gi, 'playerProgress')
+        local inv = progress and raw(progress, 'runtimeInventory_225_2397F74E446B3491AB63C28E8D13ACEC')
+        if inv ~= nil then
+            local first
+            local okFor = pcall(function()
+                inv:ForEach(function(_, value) if not first then first = value end end)
+            end)
+            S.log('PROBEGET inv.ForEach ok=' .. tostring(okFor) .. ' firstType=' .. type(first))
+            if first ~= nil then
+                describe('invrow_raw', first)
+                local okG, inner = pcall(function() return first:get() end)
+                S.log('PROBEGET invrow:get() ok=' .. tostring(okG) .. ' type=' .. (okG and type(inner) or '')
+                    .. ' err=' .. (okG and '' or tostring(inner):sub(1, 120)))
+                local okN, nameVal = pcall(function() return first['name_2_76A6ED884C1808D1663DD8B1AC4A7534'] end)
+                S.log('PROBEGET invrow.name raw ok=' .. tostring(okN) .. ' type=' .. type(nameVal))
+                if okN and nameVal ~= nil then
+                    describe('invrow_name', nameVal)
+                    local okSN, sn = pcall(function() return nameVal:ToString() end)
+                    S.log('PROBEGET invrow_name:ToString() ok=' .. tostring(okSN) .. ' type=' .. type(sn)
+                        .. ' err=' .. (okSN and tostring(sn) or tostring(sn):sub(1, 120)))
+                end
+                local okUF, ufv = pcall(function()
+                    return U.field(first, 'name_2_76A6ED884C1808D1663DD8B1AC4A7534')
+                end)
+                S.log('PROBEGET U.field(row,name) ok=' .. tostring(okUF) .. ' type=' .. type(ufv)
+                    .. ' tostring=' .. tostring(ufv):sub(1, 80))
+                local okUT, utv = pcall(function()
+                    return U.text(U.field(first, 'name_2_76A6ED884C1808D1663DD8B1AC4A7534'))
+                end)
+                S.log('PROBEGET U.text(row.name) ok=' .. tostring(okUT) .. ' val=' .. tostring(utv):sub(1, 80))
+                local okAU, auv = pcall(function() return first['amount_5_BCEA82214D7F817FDA90DF805AF0C332'] end)
+                S.log('PROBEGET invrow.amount raw ok=' .. tostring(okAU) .. ' type=' .. type(auv)
+                    .. ' val=' .. tostring(auv):sub(1, 40))
+            end
+        end
+        local value1 = ps and raw(ps, 'playerHeal')
+        S.log('PROBEGET playerHeal type=' .. type(value1) .. ' tostring=' .. tostring(value1):sub(1, 60))
+    elseif command == 'probe2' then
+        local st = S.Noclip.state()
+        local controller = st.controller
+        local function raw(obj, key)
+            if obj == nil then return nil end
+            local ok, v = pcall(function() return obj[key] end)
+            if ok then return v end
+            return nil
+        end
+        local function desc(label, v)
+            if v == nil then S.log('PROBE2 ' .. label .. ' = nil'); return end
+            S.log('PROBE2 ' .. label .. ' type=' .. type(v) .. ' tostring=' .. tostring(v):sub(1, 120))
+        end
+        desc('controller', controller)
+        local pawn = raw(controller, 'Pawn')
+        desc('pawn', pawn)
+        local okH, UEHelpers = pcall(require, 'UEHelpers')
+        local gi = (okH and UEHelpers and UEHelpers.GetGameInstance and UEHelpers.GetGameInstance()) or nil
+        desc('gi', gi)
+        local progress = raw(gi, 'playerProgress')
+        desc('progress', progress)
+        local inv = raw(progress, 'runtimeInventory_225_2397F74E446B3491AB63C28E8D13ACEC')
+        desc('inv', inv)
+        if inv ~= nil then
+            local first
+            pcall(function() inv:ForEach(function(_, v) if not first then first = v end end) end)
+            desc('row_param', first)
+            if first ~= nil then
+                local okG, inner = pcall(function() return first:get() end)
+                S.log('PROBE2 row:get ok=' .. tostring(okG) .. ' same=' .. tostring(inner == first))
+                desc('row_inner', inner)
+                if inner ~= nil then
+                    local okN, nv = pcall(function() return inner['name_2_76A6ED884C1808D1663DD8B1AC4A7534'] end)
+                    S.log('PROBE2 inner.name ok=' .. tostring(okN) .. ' type=' .. type(nv)
+                        .. ' tostring=' .. tostring(nv):sub(1, 100))
+                    if okN and nv ~= nil then
+                        local okS, sv = pcall(function() return nv:ToString() end)
+                        S.log('PROBE2 inner.name:ToString ok=' .. tostring(okS) .. ' val='
+                            .. tostring(sv):sub(1, 80))
+                    end
+                    local okA, av = pcall(function() return inner['amount_5_BCEA82214D7F817FDA90DF805AF0C332'] end)
+                    S.log('PROBE2 inner.amount ok=' .. tostring(okA) .. ' type=' .. type(av)
+                        .. ' val=' .. tostring(av):sub(1, 40))
+                end
+            end
+        end
+        desc('gi.F_ForceSave', raw(gi, 'F_ForceSave'))
+        local okF, fVal = pcall(function() return FName('probeText') end)
+        desc('FName()', okF and fVal or nil)
+        local okFT, ftVal = pcall(function() return FText('probeText') end)
+        desc('FText()', okFT and ftVal or nil)
     elseif command == 'bench' then
         -- Dev-only micro-benchmarks on the game thread (not shipped).
         local function benchOne(label, fn, reps)

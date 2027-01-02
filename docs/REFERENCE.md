@@ -6,6 +6,16 @@ Detailed feature behaviour, the game classes/functions behind each feature, limi
 
  ---
 
+## v0.5.32 — stress hardening, Mod Profiles, cosmetics, Max Upgrade Points
+
+- **Unwrap / text safety (`Util.lua`, `Aimbot.lua`, `ExplodingHat.lua`, `CanvasView.lua`):** `U.unwrap` only unwraps plain-table wrappers and `LocalUnrealParam` / `RemoteUnrealParam` userdata (inventory rows, hook params). `AActor`/`UObject`/`UScriptStruct`/`TArray`/`UFunction` userdata never receive `:get()`. `U.text` and `U.safeString` only call `ToString()` on `FNameUserdata` / `FText` / `FString` wrappers (or tables with a real `ToString` function).
+- **Host reuse (`CanvasView.lua`):** `Renderer:hide` on a normal close sets the host Hidden (visibility 2) but keeps it in the viewport (`self.attached` stays true); it is detached/removed only when `abandon=true` (controller/world changed). This prevents widget-tree GC + repeated `StaticConstructObject`.
+- **Deferred input (`main.lua`):** `RegisterKeyBind` callbacks set `pendingMenuToggle` / `pendingClick` / `queueInput(...)` only. `drainPendingInputs()` at the top of the 33 ms `fastMenuLoop` runs toggle (0.20 s guard), `handleMouseClick`, candidate hotkeys and the F2 Weapon Shop. `renderer.focusedInput ~= nil` suppresses letter hotkeys while the profile name box is focused.
+- **Mod Profiles:** state `S.modProfiles = { list = { { name, settings } }, active, selected, defaultIndex }`; `PF.build` parses `config.txt` (`profileVersion=2`, `profile.count`, `profile.active`, `profile.default`, `profile.<i>.name`, `profile.<i>.settings.<section>`; v1 configs migrate to "Default" with startup default); `writeConfig` writes per-profile sections plus legacy top-level hotkey lines and top-level mirror sections; `PF.applyRuntime` applies module sections via `applySavedProfile` then hotkeys (`keyById`, `none` = unbound) and Noclip speed (`Noclip.setSpeedMultiplier`) and re-registers bound hotkeys. Actions: `profilePrev/Next/Save/Load/New/Rename/Delete/Default` (button ids `profile-prev/next/save/load/new/rename/delete/default`, input id `profileName`).
+- **Cosmetics (`DataTweaks.lua`, CHARACTER tab):** `DT_PlayerSkins` (37) unlocks `isEnabled`, `canBeBought`, `canBeBoughtWithGold`, `isRevealedInShopWhenLocked`, `goldPrice=0`, `requiredChallenge=None`; `DT_MountSkins` (7) `canBeBoughtWithGold`, `goldPrice=0`, challenge; `DT_PlayerTitles` (40) existing Free Titles. Originals stored per row/field and restored on OFF/RESET. `M.catalog('skins'|'mounts'|'titles')` lazily loads display names for the `<`/`>` browser. Settings saved in the `dataTweaks` profile section (`freeTitles`, `unrestrictedJokers`, `unlockSkins`, `unlockMounts`).
+- **Max Upgrade Points:** `stats60` id unchanged; `TOGGLE_LABELS.stats60 = 'Max Upgrade Points'`, COMBAT label `MAX UPGRADE POINTS`, messages updated. Same `UI_Equipment_Item_C` upgrade-budget patch (`UPGRADE_AMOUNT_FIELD = -1`).
+- **Layout:** CHARACTER tab: CAMERA & PLAYER (lx,100,h244), APPEARANCE & EFFECTS (rx,100,h244), CHARACTER SKINS, MOUNTS & TITLES (cx,354,cw,h216), SPEEDOMETER HUD (cx,578,cw,h92). SETTINGS right column: MOD PROFILES (rx,100,h242), CLIENT-SIDE / CO-OP + CLEAR ALL HOTKEYS (rx,354,h96), RESET (rx,462,h100), DEBUG & ISSUE CAPTURE (rx,574,h92).
+
 ## UI scaling and menu layout (v0.5.29)
 
 - `main.lua` builds every tab on a fixed **980×740 base canvas**, then scales the entire layout (positions, widths, button heights, text sizes and hit boxes) by `uiScale = math.max(0.5, math.min(1.35, (vpW - 20) / 980, (vpH - 20) / 740))` and centers the result.
@@ -451,9 +461,9 @@ Co-op session player list and player-targeted actions. Works offline and in co-o
 - **RESET ALL MOD OPTIONS** — resets every tab (Combat, Aim & ESP, Self Revive, World, Drop Loop, PLAYERS team toggles) to defaults and saves the cleared profile; hotkeys/Noclip speed are preserved.
 - **CLIENT-SIDE / CO-OP MOD** note, menu keys, and the version line.
 
-### ABOUT (v0.5.9; current version line v0.5.31)
+### ABOUT (v0.5.9; current version line v0.5.32)
 
-- **About the mod** — shows **`Version <current>`** (e.g. `Version 0.5.31`) and a short description of Outlaw Menu (14-tab mod menu for Far Far West 0.4.0.2).
+- **About the mod** — shows **`Version <current>`** (e.g. `Version 0.5.32`) and a short description of Outlaw Menu (14-tab mod menu for Far Far West 0.4.0.2).
 - **Links** — GitHub (`github.com/jlaiii/far-far-west-outlaw-menu`), website (`jlaiii.github.io/far-far-west-outlaw-menu`) and author (`jlaiii`).
 - **Made with AI** — says plainly that the mod, docs and menu were fully made with AI using **DeepSeek** (DeepSeek Harness, DeepSeek V4.1-Flash) and **OMP** (the coding agent harness), and that this is a test / fun project.
 - **Fan-project disclaimer** — not affiliated with Evil Raptor, Fireshine Games, Nexus Mods or DeepSeek; play offline or co-op with friends, only in friends' lobbies online.

@@ -407,11 +407,8 @@ end
 
 local function classRefFullName(value)
     local candidates = { value }
-    local kind = type(value)
-    if kind == 'table' or kind == 'userdata' then
-        local okGet, inner = pcall(function() return value:get() end)
-        if okGet and inner ~= nil and inner ~= value then candidates[#candidates + 1] = inner end
-    end
+    local unwrapped = U.unwrap and U.unwrap(value) or value
+    if unwrapped ~= nil and unwrapped ~= value then candidates[#candidates + 1] = unwrapped end
     for _, candidate in ipairs(candidates) do
         local okName, fullName = pcall(function() return candidate:GetFullName() end)
         if okName and type(fullName) == 'string' and fullName ~= '' then return fullName end

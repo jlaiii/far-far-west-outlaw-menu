@@ -6,13 +6,46 @@ function U.usable(value)
     return not tostring(value):match('^TrivialObject:')
 end
 
+-- Unwrap UE4SS wrapper values. Hook parameters / RemoteUnrealParam-style
+-- wrappers are plain Lua tables exposing a real get() function; those are
+-- unwrapped. Object and struct userdata (AActor, UScriptStruct, ...) do NOT
+-- have a real :get() method: calling value:get() on them raises a UE4SS
+-- metamethod error ("attempt to call a TrivialObject value (method 'get')" /
+-- "[handle_unreal_property_value]: Was unable to retrieve property 'Get'").
+-- UE4SS builds a Lua stack traceback for each raised error and repeated
+-- errors crashed the Lua VM inside UE4SS.dll (v0.5.31 stress crash
+-- 2027-01-01 21:12:20, Util.lua:14). Only wrappers that are known to support
+-- get() are unwrapped: plain tables with a real get function and the
+-- LocalUnrealParam / RemoteUnrealParam userdata types (TArray callback rows
+-- and hook parameters). Everything else is returned untouched.
+local function isParamWrapper(desc)
+    return type(desc) == 'string'
+        and (desc:match('^LocalUnrealParam:') ~= nil or desc:match('^RemoteUnrealParam:') ~= nil)
+end
+
 function U.unwrap(value)
+    if value == nil then return nil end
     if not U.usable(value) then return nil end
     local kind = type(value)
-    if kind == 'number' or kind == 'string' or kind == 'boolean' then return value end
-    if kind == 'table' and type(value.get) ~= 'function' then return value end
-    local ok, inner = pcall(function() return value:get() end)
-    if ok and U.usable(inner) then return inner end
+    if kind == 'table' then
+        local get = rawget(value, 'get')
+        if type(get) ~= 'function' then
+            local okLookup, candidate = pcall(function() return value.get end)
+            if okLookup and type(candidate) == 'function' then get = candidate end
+        end
+        if type(get) ~= 'function' then return value end
+        local ok, inner = pcall(get, value)
+        if ok and inner ~= nil and inner ~= value and U.usable(inner) then return inner end
+        return value
+    end
+    if kind == 'userdata' then
+        local okDesc, desc = pcall(tostring, value)
+        if okDesc and isParamWrapper(desc) then
+            local ok, inner = pcall(function() return value:get() end)
+            if ok and inner ~= nil and inner ~= value and U.usable(inner) then return inner end
+        end
+        return value
+    end
     return value
 end
 
@@ -68,13 +101,41 @@ function U.forceGameplayInput(controller)
     return true
 end
 
+-- Only these wrappers have a real ToString(): calling it on AActor / UObject /
+-- UScriptStruct / TArray / UFunction userdata raises a UE4SS metamethod error
+-- ("TrivialObject" / handle_unreal_property_value) and floods Lua tracebacks.
+local function hasSafeToString(value, desc)
+    local kind = type(value)
+    if kind == 'userdata' then
+        return type(desc) == 'string' and (desc:match('^FNameUserdata:') ~= nil
+            or desc:match('^FText:') ~= nil or desc:match('^FString:') ~= nil)
+    end
+    if kind == 'table' then
+        return type(rawget(value, 'ToString')) == 'function'
+    end
+    return false
+end
+
+-- Returns ToString() text only when the wrapper is known to support it; nil
+-- otherwise (without invoking an unknown method).
+function U.safeString(value)
+    value = U.unwrap(value)
+    if value == nil then return nil end
+    if type(value) == 'string' then return value end
+    if not U.usable(value) then return nil end
+    local desc = tostring(value)
+    if not hasSafeToString(value, desc) then return nil end
+    local ok, result = pcall(function() return value:ToString() end)
+    if ok and type(result) == 'string' then return result end
+    return nil
+end
+
 function U.text(value)
     value = U.unwrap(value)
     if type(value) == 'string' then return value end
     if not U.usable(value) then return '' end
-    local ok, result = pcall(function() return value:ToString() end)
-    if ok and type(result) == 'string' then return result end
-    return tostring(value)
+    local desc = tostring(value)
+    return U.safeString(value) or desc
 end
 
 function U.integer(value)

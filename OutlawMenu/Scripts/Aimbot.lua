@@ -193,8 +193,7 @@ local function fnameText(value)
     elseif type(value) == 'number' or type(value) == 'boolean' then
         text = tostring(value)
     else
-        local ok, result = pcall(function() return value:ToString() end)
-        if ok and type(result) == 'string' then text = result end
+        text = U.safeString(value)
         if text == nil then text = U.text(value) end
     end
     text = tostring(text or '')
@@ -2004,8 +2003,7 @@ local function applyAutoCritToEnemy(info)
         if type(value) == 'string' then
             key = value
         else
-            local okStr, text = pcall(function() return value:ToString() end)
-            key = (okStr and type(text) == 'string') and text or tostring(value)
+            key = U.safeString(value) or tostring(value)
         end
         if key ~= '' and not seenBone[key] then
             seenBone[key] = true

@@ -136,7 +136,7 @@ local function walkWidgets(root, depth, visit)
     for index = 0, count - 1 do
         local okChild, child = pcall(function() return root:GetChildAt(index) end)
         if okChild and child ~= nil then
-            pcall(function() local value = child:get(); if value ~= nil then child = value end end)
+            child = U.unwrap(child)
             walkWidgets(child, depth + 1, visit)
         end
     end

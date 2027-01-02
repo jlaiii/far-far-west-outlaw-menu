@@ -162,6 +162,7 @@ function Panel:button(id,spec)
         button:AddChild(label)
         local slot=self.options.root:AddChildToCanvas(host)
         entry={host=host,button=button,label=label,slot=slot,routeKey=identity(host)};self.buttons[id]=entry
+        logMsg(self,'button created id='..tostring(id))
         if DEBUG_CLICKS then
             print('[OutlawMenu][MousePanel] registered button id='..tostring(id)
                 ..' route='..tostring(entry.routeKey)..'\n')
@@ -248,6 +249,15 @@ function Panel:show(focus)
         end
     end
     for _,id in ipairs(stale) do self.buttons[id]=nil end
+end
+function Panel:refocusHost()
+    if not self.active then return end
+    local controller=self.options.controller
+    if valid(self.options.library) and valid(self.options.host) then
+        pcall(function()
+            self.options.library:SetInputMode_GameAndUIEx(controller,self.options.host,0,false,false)
+        end)
+    end
 end
 function Panel:hide(abandon)
     if abandon then

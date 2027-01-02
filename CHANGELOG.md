@@ -1,5 +1,43 @@
 # Outlaw Menu changelog
 
+## 0.5.32 — 2027-01-01
+
+Stress-hardening pass after user-requested "try to crash it" input/spam testing, plus **Mod Profiles**, **character skins / mount skins / titles unlocking**, and a clearer **Max Upgrade Points** feature. Published to GitHub (`v0.5.32`) and Nexus Mods page 153.
+
+### Crash fixes found by stress testing
+
+- **`Util.unwrap` / `U.text` (`Util.lua`, `Aimbot.lua`, `ExplodingHat.lua`, `CanvasView.lua`)** — `U.unwrap` called `value:get()` on every userdata; on UE4SS `AActor`/`UObject`/`UScriptStruct` userdata that raises a caught metamethod error (`attempt to call a TrivialObject value (method 'get')` / `handle_unreal_property_value: Was unable to retrieve property 'Get' ... S_ItemDatas`). Thousands of caught errors built Lua tracebacks until UE4SS crashed (`UE4SS.dll+0xC77C38` / `+0xC781E9`, dump `crash_2027_01_01_21_12_20`). `U.unwrap` now only unwraps plain-table wrappers and `LocalUnrealParam` / `RemoteUnrealParam` userdata (inventory rows/hook params), never objects/structs. `U.text`/new `U.safeString` only call `ToString()` on `FNameUserdata` / `FText` / `FString` wrappers or tables with a real `ToString` function.
+- **Widget host reuse (`CanvasView.lua`)** — a normal close now only hides the menu host in place instead of detaching it from the viewport (detach still happens on world/controller change/abandon). Detaching let the engine GC the widget tree while Lua still held widget/class wrappers; rebuilding then called `StaticConstructObject` on stale objects.
+- **Deferred input callbacks (`main.lua`)** — `RegisterKeyBind` callbacks (Insert/F8, F2, left mouse, N/J/H/letter hotkeys) now only record an intent (`pendingMenuToggle`, `pendingClick`, `queueInput`); the 33 ms menu loop performs the toggle, click hit-test, hotkey and Weapon Shop work as a top-level callback instead of calling `ExecuteInGameThread` (which re-entered Lua from C++ inside a keybind callback). This fixes the reproducible F8 toggle-storm crash (`UE4SS.dll+0xC77550` in `StaticConstructObject`, dumps `crash_2027_01_01_21_39_21` / `21_40_39` / `21_41_47`) and the early warning errors `UFunction expected 1 parameters, received 2` / `[Lua::Registry::get_function_ref] Ref was not function`. The 0.20 s toggle guard still applies; clicks still debounce at 0.20 s.
+
+### New: Mod Profiles (SETTINGS → MOD PROFILES)
+
+- Named profiles (up to 12) stored in `config.txt` (`profileVersion=2`, `profile.count`, `profile.active`, `profile.default`, `profile.<i>.name` + `profile.<i>.settings.<section>...`). Top-level hotkey lines and legacy top-level module sections are still written (mirror of current live settings) so v0.5.31 can read the file.
+- Panel: `<` / `>` profile selector, **editable name box** (click to focus, type, Enter not required), **SAVE CURRENT**, **LOAD**, **NEW** (from current settings), **RENAME**, **DELETE** (keeps at least one), **SET AS STARTUP DEFAULT** toggle. Status line shows index/count, ACTIVE, STARTS AT LAUNCH.
+- Startup loads the startup-default profile if set, otherwise the last active profile; a v0.5.31 `profileVersion=1` config migrates automatically to a profile named "Default" marked as startup default.
+- Each profile stores every module section (16 modules incl. cosmetics flags) plus Noclip speed and the three hotkeys; loading applies settings live and re-registers hotkeys; hotkey/speed changes still auto-save into the active profile; CLEAR ALL HOTKEYS clears hotkeys in every profile.
+- While the name box has keyboard focus, mod hotkey letters are suppressed so typing does not trigger Noclip/Teleport/Combat keys; clicking outside the box returns keyboard focus to the menu host.
+
+### New: CHARACTER → CHARACTER SKINS, MOUNTS & TITLES
+
+- **UNLOCK ALL SKINS** — `DT_PlayerSkins` (37 rows): `isEnabled`, `canBeBought`, `canBeBoughtWithGold`, `isRevealedInShopWhenLocked` = true, `goldPrice` = 0, `requiredChallenge` = None; originals saved per row/field and restored on OFF (live: 53 edits, 222 fields restored).
+- **UNLOCK ALL MOUNT SKINS** — `DT_MountSkins` (7 rows): `canBeBoughtWithGold` = true, `goldPrice` = 0, challenge cleared (live: 7 edits, 21 restored).
+- **FREE TITLES** — existing 40-row `DT_PlayerTitles` unlock, now also reachable here (live: 160 restored).
+- `<` / `>` browsing for each list shows `index/count name` from the game's DataTable display names (e.g. `3/37 Anvil`, `2/7 Rodulph`, `2/40 Bottomless Pit`); catalogs load lazily and are cached.
+- All three flags save in the `dataTweaks` profile section (`freeTitles`, `unrestrictedJokers`, `unlockSkins`, `unlockMounts`) and re-apply on restart/profile load; RESET ALL MOD OPTIONS turns them off and restores originals.
+- CHARACTER tab layout reflowed: CAMERA & PLAYER (left), APPEARANCE & EFFECTS (right), new cosmetics panel (full width), compact SPEEDOMETER HUD panel below.
+- SETTINGS right column reflowed for the MOD PROFILES panel; CLIENT-SIDE / CLEAR ALL HOTKEYS / RESET / DEBUG CAPTURE kept below it.
+
+### Changed: MAX UPGRADE POINTS (was "Stats Cap +60")
+
+- The existing `stats60` toggle (same id/action so saved profiles keep working) is now labeled **MAX UPGRADE POINTS** and described clearly: while ON it patches the saloon weapon/character upgrade screen (`UI_Equipment_Item_C`) so the upgrade point budget is uncapped (`-1`) and every upgrade node can be purchased; OFF restores the spent/max label. Our own implementation of an upgrade-point unlock; no extra data-table edits.
+- PROGRESS tab still shows Stat Points / Joker Slots as unavailable honestly on this build.
+
+### Docs
+
+- Nexus description rewritten (shorter, user-first: what it is, 3-step install, hotkeys, tab overview, Mod Profiles, tips, troubleshooting). Feature/author credit list removed per user request; only the MIT license + source line remains.
+- Version `0.5.32` (`enabled.txt` = `OutlawMenu v0.5.32`), 31 scripts, 14 tabs, no existing button IDs/actions removed.
+
 ## 0.5.31 — 2027-01-01
 
 Freeze, stutter and resource-edit stability pass after a Nexus user report (Pear2Rahna, 2027-01-01): *"Game would randomly freeze after installation and after changing the value in resources"*. A four-part code audit plus live profiling found constant background work, a heavy periodic diagnostics snapshot, a full menu rebuild twice a second while open, per-line journal file open/close writes, a blocking `cmd.exe` crash-dump listing during load, and a resource-edit click path that synchronously ran a game save + two HUD widget-tree walks/update passes + a menu rebuild on the game thread. Published to GitHub (`v0.5.31`) and Nexus Mods page 153.

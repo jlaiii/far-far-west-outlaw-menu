@@ -7,6 +7,15 @@ plain Lua scripts in `OutlawMenu/Scripts/` (no build step, MIT licensed).
 This file is the entry point for AI coding agents (and humans) who want to
 debug, extend or fork the mod. Read it first, then the docs it links to.
 
+## v0.5.32 changes (read first)
+
+- **Safe wrapper access (`Util.lua`):** `U.unwrap` only calls `:get()` on plain-table wrappers and `LocalUnrealParam` / `RemoteUnrealParam` userdata (inventory rows, hook params) — never on `AActor` / `UObject` / `UScriptStruct` / `TArray` / `UFunction` userdata (calling `:get()` on those raises caught UE4SS errors that crashed the Lua VM under stress). `U.text` / `U.safeString` only call `ToString()` on `FNameUserdata` / `FText` / `FString` wrappers.
+- **Host reuse (`CanvasView.lua`):** normal close hides the UMG host in place (`attached` stays true); only `abandon=true` (controller/world change) detaches/removes it. Avoids `StaticConstructObject` on GC'd widget trees. `Renderer:focusInput(id)` / `clearInputFocus()` support the editable profile name box.
+- **Deferred input (`main.lua`):** `RegisterKeyBind` callbacks only set `pendingMenuToggle` / `pendingClick` / `queueInput(kind, value)`; the 33 ms `fastMenuLoop` drains them via `drainPendingInputs()` (menu toggle with 0.20 s guard, mouse click hit-test, candidate hotkeys, F2 Weapon Shop). Never call `ExecuteInGameThread` or render inside a keybind callback. `renderer.focusedInput ~= nil` suppresses letter hotkeys while typing in the profile name box.
+- **Mod Profiles (`main.lua`, SETTINGS tab):** `PF` table holds `prev/next/save/load/new/rename/delete/default`, `PF.build` (parses `profileVersion=2` config, migrates v1 to "Default"), `PF.applyRuntime` (applies settings via `applySavedProfile`, hotkeys via `keyById`, Noclip speed, re-registers hotkeys). UI ids: input `profileName`; buttons `profile-prev`, `profile-next`, `profile-save`, `profile-load`, `profile-new`, `profile-rename`, `profile-delete`, `profile-default`. Config stores `profile.count/active/default` + `profile.<i>.name` + `profile.<i>.settings.<section>` and still mirrors legacy top-level sections.
+- **Cosmetics (`DataTweaks.lua`, CHARACTER tab):** `unlockSkins` (`DT_PlayerSkins`, 37 rows), `unlockMounts` (`DT_MountSkins`, 7 rows), `freeTitles` (`DT_PlayerTitles`, 40 rows); originals saved per row/field and restored on OFF/RESET; `M.catalog('skins'|'mounts'|'titles')` returns display names for the `<`/`>` browser. UI: `cosmetic-skins`/`-mounts`/`-titles` toggle buttons (`cosmeticToggle`), `cosmetic-<kind>-prev/next` (`cosmeticBrowse`).
+- **Max Upgrade Points:** `stats60` toggle id unchanged; label changed from "Stats Cap +60" to "Max Upgrade Points"; same `UI_Equipment_Item_C` upgrade budget patch (`-1`).
+
 ## Where things are
 
 | Path | What it is |
