@@ -1,5 +1,51 @@
 # Outlaw Menu changelog
 
+## 0.5.33 — 2027-01-01
+
+New combat tools, a Jetpack spawn button, a smoother Noclip camera and a real co-op PLAYERS fix. Published 2027-01-01 to GitHub (`v0.5.33`) and Nexus Mods page 153. 31 scripts, 14 tabs, no button IDs/actions removed.
+
+### New: SPAWN JETPACK button (MOVEMENT → next to JETPACK DELUXE)
+
+- Added at the user's request: a **SPAWN JETPACK** button (`jetpack-spawn`, action `jetpackSpawn`) sits right beside the JETPACK DELUXE toggle in the MOVEMENT tab. `Jetpack.spawn()` locates the game's Jetpack item blueprint (`/Game/Items/BP_Item_Jetpack.BP_Item_Jetpack_C`, already loaded by the game in the lobby and missions) and calls the game's own item spawner `AC_PlayerItems.F_SpawnItem(Class, Owner, true, false, 0)` on the local pawn. The Jetpack is spawned and equipped straight into the player's hands (the game's own item flow; it then shows in the player's hands and Jetpack Deluxe can detect it: `equipped jetpack detected: itemJetpack`). 0.8 s cooldown; if a Jetpack is already in your hands the click returns `Jetpack is already in your hands.` instead of spawning duplicates. Hidden 150 ms/50 ms Unlimited Jump re-apply logs when no local player is ready were silenced (no boot log spam when saved ON).
+- Live verified via DevTest bridge only (no real input): offline lobby spawn → `spawn requested via AC_PlayerItems.F_SpawnItem (equipped=itemJetpack)`, jetpack visible in hands, toggle detected it; second click refused with footer message and only 1 `BP_Item_Jetpack_C` actor; Woodlands mission spawn worked too (`matched=1 liveActors=2964`); screenshots `%TEMP%\ff-v0533-jetpack-spawn.png` / `ff-v0533-jetpack-spawn2.png`. Not tested with real flight key input this session.
+
+### New: Explosive Bullets (COMBAT → `EXPLOSIVE BULLETS: OFF / SMALL / NUKE`)
+
+- Shoots the same explosions as the Exploding Hat on every gunshot. `ExplodingHat.lua` reads the local PlayerState `playerRuntimeStats` weapon slots (`datasWepA_24_*` / `datasWepB_25_*` → `S_ItemDatas.currentMagazineAmmos` + item signature): when the magazine decreases and the weapon did not change, a shot is detected (0.35 s cooldown).
+- Blast point: new `Teleport.lookHit(6000)` camera LineTrace (the surface you are aiming at), with an 800 cm forward fallback if the trace misses; the hit/fallback is logged once per mode change.
+- **SMALL** runs the same 18-explosion `F_Explosion_Server` ripple as Exploding Hat (`explosionFire1_noPuddles`) around the impact; **NUKE** spawns `BP_Nuke_C` at the impact via `GameplayStatics`.
+- Cycles OFF → SMALL → NUKE like Exploding Hat. Saved in mod profiles / `config.txt` as `explodingHat.bulletMode`; RESET ALL MOD OPTIONS turns it OFF first. `ExplodingHat.resetAll`/tick handle the bullet mode even when the hat mode is OFF.
+- Live (dev, Woodlands mission): SMALL shot (mag 10→9) → `Explosive Bullets SMALL BLAST: shot blast at look trace`, `SMALL blast x18 at 6181 -30358 1548`; NUKE shot (mag 9→8) → `Explosive Bullets NUKE: shot blast at look trace`, `NUKE x1 at 6178 -30392 1666`; OFF clean; 0 errors/dumps, 75 FPS.
+
+### New: Unlimited Jump (COMBAT toggle `unlimitedJump`)
+
+- While ON, the 33 ms cheat fast tick refills the pawn's numeric `jumpsLeft` counter to 9 so pressing Jump while already airborne jumps again. Toggle availability requires the `jumpsLeft` field; OFF stops refilling. Saved as `cheats.toggles.unlimitedJump`.
+- Live (dev lobby): ON refilled `jumpsLeft` to 9; mid-air Space presses raised Z 342.7 → 437.2 → 546.2 with `jumpsLeft` staying 9; OFF returned to normal single jumps.
+
+### Fixed: Noclip enter/exit camera pop/zoom (`Noclip.lua`)
+
+- The freecam pawn now spawns at the exact camera location — the old `+100 cm` forward offset produced a visible forward pop and zoom on entry.
+- The local character is hidden while the free camera is active (`SetActorHiddenInGame(true)`, restored on exit/world change/reset) so the player model does not flicker in view.
+- `applyFreecamCamera` copies the player camera's `PostProcessSettings` and `PostProcessBlendWeight` from the hidden pawn's `CineCamera` onto the freecam CineCamera (fallback `PPW=0`), with an 80 ms guard for 1.8 s after entry re-applying FOV/focal/post-process.
+- Live probe (Woodlands mission): FOV 109.99, focal 8.318, PPW 1.0 constant across enter and exit; entry frames show the same geometry/zoom as the gun camera; hidden original pawn restored on exit. The game's own brief exit blur frames + weapon draw animation still play (engine-driven).
+
+### Fixed: PLAYERS tab friend actions in co-op (`Players.lua`, `Util.lua`)
+
+- **Root cause found live in a real public co-op session (guest):** after a player dies/respawns, the level can keep the old `BP_Player_C` actor at `(0, 0, 0)` while its `localPlayerState` still points at the same PlayerState. `pawnMap()` kept that stale actor for the friend, `locationOf` rejects the origin, and every position-based action failed with *"Could not read <name>'s position."* or targeted the wrong actor (reproduced live: `playeract:gift` failed while the host's old pawn sat at 0,0,0; `players` showed `dist=?`).
+- **Fix:** `pawnMap()` / `buildSnapshot()` now resolve each PlayerState's own pawn via `PlayerState:GetPawn()` (`PawnPrivate`/`Pawn` fallback) and rank scan candidates by readable location (+100), live/lobby over ghost (+20/+5) and owned (+40); the best candidate wins. Fresh probes showed `PS#1/PS#2 pawnOk=true pawn=BP_Player_C_...` for both players.
+- **UE4SS userdata comparison crash fixed (`Util.unwrap`):** comparing two different UE4SS userdata values with Lua `==`/`~=` invokes a native `__eq` that crashed UE4SS inside dev probes (dumps `crash_2027_01_01_22_42_24`, `22_44_49`, `22_51_21` from the `playerarrayprobe` helper). `Util.unwrap` now uses `rawequal(inner, value)`/`rawequal` in both branches; the old v0.5.32 `U.unwrap` had the same `inner ~= value` pattern on `RemoteUnrealParam:get()` results.
+- Live co-op evidence (2027-01-01 22:57–23:05 local): guest in a public Desert mission — PLAYERS listed the host with name/health/distance; real mouse click **HEAL TO FULL** sent `F_HealPlayer_Server +10` and the host's Health went 84 → 100 in the panel (also heal 40 → 100 via DevTest); `Teleport to Player` moved the local player next to the host (`teleport to OnlyDota2 ok`); `Drop Gold` spawned 3 pickups; `Spin 180` and `Freeze` sent their RPCs. In a public Saloon lobby `Gift Pack` (Gold 2, Souls 2, Uranium 2), `Spin` and `Freeze` all succeeded. Also verified the same menu/actions in an earlier public Desert mission session.
+- Note: the host marker (`[HOST]`) relies on a PlayerState field that is not replicated to guests; role text for the local player is correct (`GUEST (client)` / `HOST (server)`).
+
+### UI
+
+- COMBAT tab now shows **15 toggles / 8 rows** (`Exploding Bullets` and `Unlimited Jump` added after Exploding Hat); ACTIONS header/buttons/note moved down 42 px. Note text mentions Explosive Bullets and Unlimited Jump. Verified by real clicks at 2560×1440: `Explosive Bullets` cycled OFF → SMALL → NUKE, `Unlimited Jump` toggled ON, footer message shown; `modsave` wrote `cheats.toggles.unlimitedJump=1`, `explodingHat.bulletMode=nuke` (top-level + profile.1).
+
+### Docs / tools
+
+- DevTest: fixed `uiwidgets` (forward-declared `classMembers`/`probeValueText`); still dev-only/not shipped.
+- Updated README, REFERENCE (workspace + GitHub copy), CHANGELOG, TEST-EVIDENCE, website, AGENTS docs, HANDOFF, Nexus description/checklist (local; Nexus/GitHub not edited until publication is approved).
+
 ## 0.5.32 — 2027-01-01
 
 Stress-hardening pass after user-requested "try to crash it" input/spam testing, plus **Mod Profiles**, **character skins / mount skins / titles unlocking**, and a clearer **Max Upgrade Points** feature. Published to GitHub (`v0.5.32`) and Nexus Mods page 153.

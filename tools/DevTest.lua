@@ -20,6 +20,7 @@ end
 -- tools/devctl.py can talk to a running game in the background without
 -- stealing window focus or clicking coordinates.
 local DevBridge = (function()
+local classMembers, probeValueText
 local resultPath = dir .. '/../test-result.txt'
 local statusPath = dir .. '/../test-status.txt'
 
@@ -613,7 +614,7 @@ local function matchesKeywords(name, keywords)
     return false
 end
 
-local function classMembers(object, kind, keywords)
+classMembers = function(object, kind, keywords)
     local result = {}
     if not U.valid(object) then return result end
     local class = object:GetClass()
@@ -711,6 +712,7 @@ local function callFirst(kind, functionName)
     local gameInstance = getGameInstance()
     local object
     if kind == 'gi' then object = gameInstance
+    elseif kind == 'pawn' then object = S.Noclip.state().pawn
     elseif kind == 'ps' then object = FindFirstOf('BP_PlayerState_C')
     elseif kind == 'gs' then object = FindFirstOf('BP_GameState_C')
     elseif kind == 'ui' then object = gameInstance and U.field(gameInstance, 'refUiPlayer')
@@ -2240,7 +2242,7 @@ local function describeValue(value)
     return '<' .. kind .. '>'
 end
 
-local function probeValueText(object, name)
+probeValueText = function(object, name)
     local ok, value = pcall(function() return object[name] end)
     if not ok then return nil end
     return describeValue(value)
@@ -5744,6 +5746,285 @@ local function runCommand(command)
         runAfterAction('cheatreset ' .. key, 'cheatReset', key)
     elseif command == 'resetcheats' then
         runAfterAction('resetcheats', 'resetCheats', nil)
+    elseif command:match('^paramprobe:(%w+)$') then
+        local mode = command:match('^paramprobe:(%w+)$')
+        local gs = FindFirstOf('BP_GameState_C')
+        local arr = U.field(gs, 'PlayerArray')
+        S.log('PPROBE mode=' .. mode .. ' arr=' .. type(arr) .. ' ' .. tostring(arr))
+        if mode == 'tostring' then
+            pcall(function()
+                arr:ForEach(function(i, v)
+                    local ok, d = pcall(tostring, v)
+                    S.log('PPROBE tostring#' .. tostring(i) .. ' ok=' .. tostring(ok) .. ' d=' .. tostring(d))
+                end)
+            end)
+            S.log('PPROBE tostring done')
+        elseif mode == 'arrayget' then
+            local okN, n = pcall(function() return arr:Num() end)
+            S.log('PPROBE Num ok=' .. tostring(okN) .. ' n=' .. tostring(n))
+            local okS, s = pcall(function() return arr.Size end)
+            S.log('PPROBE Size ok=' .. tostring(okS) .. ' v=' .. tostring(s))
+            local okG, g = pcall(function() return arr:Get(0) end)
+            S.log('PPROBE Get(0) ok=' .. tostring(okG) .. ' type=' .. type(g) .. ' tostring=' .. tostring(g))
+            local okG1, g1 = pcall(function() return arr:Get(1) end)
+            S.log('PPROBE Get(1) ok=' .. tostring(okG1) .. ' type=' .. type(g1) .. ' tostring=' .. tostring(g1))
+            local okA, a = pcall(function() return arr:GetArray() end)
+            S.log('PPROBE GetArray ok=' .. tostring(okA) .. ' type=' .. type(a) .. ' tostring=' .. tostring(a))
+            local okI, item = pcall(function() return arr[0] end)
+            S.log('PPROBE index0 ok=' .. tostring(okI) .. ' type=' .. type(item) .. ' tostring=' .. tostring(item))
+        elseif mode == 'get' then
+            pcall(function()
+                arr:ForEach(function(i, v)
+                    S.log('PPROBE get step i=' .. tostring(i) .. ' raw=' .. tostring(v))
+                    local ok, x = pcall(function() return v:get() end)
+                    S.log('PPROBE get ok=' .. tostring(ok) .. ' type=' .. type(x) .. ' tostring=' .. tostring(x))
+                end)
+            end)
+            S.log('PPROBE get done')
+        elseif mode == 'valid' then
+            local count = 0
+            pcall(function()
+                arr:ForEach(function(i, v)
+                    if count >= 1 then return end
+                    count = count + 1
+                    local ok, x = pcall(U.valid, v)
+                    S.log('PPROBE valid ok=' .. tostring(ok) .. ' x=' .. tostring(x))
+                end)
+            end)
+            S.log('PPROBE valid done count=' .. count)
+        elseif mode == 'methods' then
+            local count = 0
+            pcall(function()
+                arr:ForEach(function(i, v)
+                    if count >= 1 then return end
+                    count = count + 1
+                    S.log('PPROBE methods start raw=' .. tostring(v))
+                    local okG, g = pcall(function() return v:GetFullName() end)
+                    S.log('PPROBE GetFullName ok=' .. tostring(okG) .. ' val=' .. tostring(g))
+                    local okN, nm = pcall(function() return v:GetPlayerName() end)
+                    S.log('PPROBE GetPlayerName ok=' .. tostring(okN) .. ' val=' .. tostring(nm))
+                end)
+            end)
+            S.log('PPROBE methods done count=' .. count)
+        elseif mode == 'field' then
+            local count = 0
+            pcall(function()
+                arr:ForEach(function(i, v)
+                    if count >= 1 then return end
+                    count = count + 1
+                    local okF, f = pcall(function() return U.field(v, 'playerHeal') end)
+                    S.log('PPROBE field playerHeal ok=' .. tostring(okF) .. ' val=' .. tostring(f))
+                end)
+            end)
+            S.log('PPROBE field done count=' .. count)
+        end
+    elseif command:match('^bullets:(%w+)$') then
+        runAfterAction('bullets', 'explosiveBulletsMode', command:match('^bullets:(%w+)$'))
+    elseif command == 'playerarrayprobe' then
+        S.log('PARPROBE start')
+        local gs = FindFirstOf('BP_GameState_C')
+        S.log('PARPROBE gs=' .. tostring(U.valid(gs)))
+        local arr = U.field(gs, 'PlayerArray')
+        S.log('PARPROBE arr type=' .. type(arr) .. ' tostring=' .. tostring(arr))
+        local n = 0
+        local ok, err = pcall(function()
+            arr:ForEach(function(i, v)
+                n = n + 1
+                if n <= 4 then
+                    local okT, ts = pcall(tostring, v)
+                    S.log('PARPROBE raw#' .. n .. ' i=' .. tostring(i) .. ' type=' .. type(v)
+                        .. ' tostring=' .. tostring(okT and ts or '?'))
+                    local okU, u = pcall(U.unwrap, v)
+                    local okUD, ud = pcall(tostring, u)
+                    S.log('PARPROBE unwrap#' .. n .. ' ok=' .. tostring(okU) .. ' same=' .. tostring(okU and rawequal(u, v))
+                        .. ' type=' .. type(u) .. ' tostring=' .. tostring(okUD and ud or '?'))
+                end
+            end)
+        end)
+        S.log('PARPROBE done n=' .. n .. ' ok=' .. tostring(ok) .. ' err=' .. tostring(err))
+    elseif command == 'playerarraymethods' then
+        local gs = FindFirstOf('BP_GameState_C')
+        local arr = U.field(gs, 'PlayerArray')
+        local n = 0
+        pcall(function()
+            arr:ForEach(function(i, v)
+                if n > 0 then return end
+                n = n + 1
+                local u = U.unwrap(v)
+                S.log('PARM start type=' .. type(u) .. ' tostring=' .. tostring(u))
+                local okV, vv = pcall(U.valid, u)
+                S.log('PARM valid ok=' .. tostring(okV) .. ' val=' .. tostring(vv))
+                if okV and vv then
+                    local okG, g = pcall(function() return u:GetFullName() end)
+                    S.log('PARM GetFullName ok=' .. tostring(okG) .. ' val=' .. tostring(g))
+                    local okN, nm = pcall(function() return u:GetPlayerName() end)
+                    S.log('PARM GetPlayerName ok=' .. tostring(okN) .. ' val=' .. tostring(nm))
+                    local okP, pw = pcall(function() return u:GetPawn() end)
+                    S.log('PARM GetPawn ok=' .. tostring(okP) .. ' val=' .. tostring(pw))
+                    local okH, heal = pcall(function() return U.field(u, 'playerHeal') end)
+                    S.log('PARM playerHeal ok=' .. tostring(okH) .. ' val=' .. tostring(heal))
+                end
+            end)
+        end)
+        S.log('PARM done n=' .. n)
+    elseif command == 'jumpinfo' then
+        local st = S.Noclip.state()
+        local pawn = st.pawn
+        S.log('JUMP pawn=' .. tostring(U.valid(pawn) and U.text(pawn:GetFullName()) or 'nil'))
+        if U.valid(pawn) then
+            local okZ, zloc = pcall(function() return pawn:K2_GetActorLocation() end)
+            if okZ and type(zloc) == 'table' then
+                S.log(string.format('JUMP pos=(%.1f, %.1f, %.1f)', tonumber(zloc.X) or 0, tonumber(zloc.Y) or 0, tonumber(zloc.Z) or 0))
+            end
+            for _, f in ipairs({ 'jumpsLeft', 'currentDashLeft', 'maxDash', 'JumpMaxCount',
+                'JumpCurrentCount', 'JumpMaxHoldTime', 'bPressedJump', 'bWasJumping', 'buffJump',
+                'jumpCount', 'extraJumps', 'maxJumps', 'canJump' }) do
+                local ok, v = pcall(function() return U.field(pawn, f) end)
+                if ok and v ~= nil then S.log('JUMP pawn.' .. f .. '=' .. tostring(v) .. ' type=' .. type(v)) end
+            end
+            local mv = U.field(pawn, 'CharacterMovement')
+            if U.valid(mv) then
+                for _, f in ipairs({ 'JumpZVelocity', 'GravityScale', 'JumpOffJumpZFactor', 'AirControl',
+                    'MovementMode', 'CustomMovementMode', 'MaxWalkSpeed' }) do
+                    local ok, v = pcall(function() return U.field(mv, f) end)
+                    if ok and v ~= nil then S.log('JUMP move.' .. f .. '=' .. tostring(v)) end
+                end
+            end
+            local names = {}
+            pcall(function()
+                local cls = pawn:GetClass()
+                while cls and U.valid(cls) do
+                    cls:ForEachFunction(function(fn)
+                        local okN, n = pcall(function() return U.text(fn:GetFullName()) end)
+                        if okN then
+                            local short = n:match('([^:%.]+)$') or n
+                            if short:lower():find('jump', 1, true) then names[#names + 1] = short end
+                        end
+                    end)
+                    cls = cls:GetSuperStruct()
+                end
+            end)
+            S.log('JUMP pawn jump-functions=' .. table.concat(names, ','))
+        end
+        local ps = st.playerState
+        if U.valid(ps) then
+            for _, f in ipairs({ 'jumpsLeft', 'currentDashLeft', 'maxDash' }) do
+                local ok, v = pcall(function() return U.field(ps, f) end)
+                if ok and v ~= nil then S.log('JUMP ps.' .. f .. '=' .. tostring(v) .. ' type=' .. type(v)) end
+            end
+        end
+    elseif command == 'camprobe:start' then
+        if S._camProbe then pcall(CancelDelayedAction, S._camProbe); S._camProbe = nil end
+        local started = os.clock()
+        S.log('CAMPROBE start')
+        local handle
+        handle = LoopInGameThreadWithDelay(60, function()
+            if S._camProbe ~= handle then return end
+            local now = os.clock() - started
+            local ok, err = pcall(function()
+                local st = S.Noclip.state()
+                local controller = st.controller
+                local pawn = st.pawn
+                local parts = {}
+                parts[#parts + 1] = string.format('t=%.2f', now)
+                local pn = 'nil'
+                if U.valid(pawn) then
+                    pn = U.text(pawn:GetFullName()):match('([^%.]+)$') or '?'
+                end
+                parts[#parts + 1] = 'pawn=' .. pn
+                parts[#parts + 1] = 'fcActive=' .. tostring(st.active)
+                local fc = st.freecam
+                if U.valid(fc) then
+                    local cam = U.field(fc, 'CineCamera')
+                    parts[#parts + 1] = string.format('fc.FOV=%s', tostring(U.field(fc, 'FOV')))
+                    parts[#parts + 1] = string.format('fcCam.fov=%s focal=%s ppW=%s',
+                        tostring(U.field(cam, 'FieldOfView')), tostring(U.field(cam, 'CurrentFocalLength')),
+                        tostring(U.field(cam, 'PostProcessBlendWeight')))
+                end
+                if U.valid(pawn) then
+                    local pcam = U.field(pawn, 'CineCamera')
+                    if U.valid(pcam) then
+                        parts[#parts + 1] = string.format('pawnCam.fov=%s focal=%s ppW=%s',
+                            tostring(U.field(pcam, 'FieldOfView')), tostring(U.field(pcam, 'CurrentFocalLength')),
+                            tostring(U.field(pcam, 'PostProcessBlendWeight')))
+                    end
+                end
+                if U.valid(controller) then
+                    local pcm = U.field(controller, 'PlayerCameraManager')
+                    if U.valid(pcm) then
+                        local okF, f = pcall(function() return pcm:GetFOVAngle() end)
+                        parts[#parts + 1] = 'mgr.FOV=' .. tostring(okF and f or '?')
+                    end
+                    local okVT, vt = pcall(function() return controller:GetViewTarget() end)
+                    local vn = '?'
+                    if okVT and U.valid(vt) then vn = U.text(vt:GetFullName()):match('([^%.]+)$') or '?' end
+                    parts[#parts + 1] = 'viewTarget=' .. tostring(vn)
+                end
+                S.log('CAMPROBE ' .. table.concat(parts, ' '))
+            end)
+            if not ok then S.log('CAMPROBE error=' .. tostring(err)) end
+            if now >= 16 then
+                S.log('CAMPROBE timeout')
+                pcall(CancelDelayedAction, handle)
+                S._camProbe = nil
+            end
+        end)
+        S._camProbe = handle
+    elseif command == 'camprobe:stop' then
+        if S._camProbe then pcall(CancelDelayedAction, S._camProbe); S._camProbe = nil end
+        S.log('CAMPROBE stop')
+    elseif command:match('^dtrow2:([^:]+):(.+)$') then
+        local tableName, rowName = command:match('^dtrow2:([^:]+):(.+)$')
+        local found = nil
+        for _, obj in ipairs(FindAllOf('DataTable') or {}) do
+            if U.valid(obj) then
+                local okName, full = pcall(function() return U.text(obj:GetFullName()) end)
+                if okName and type(full) == 'string' and full:find(tableName, 1, true) then
+                    found = obj
+                    break
+                end
+            end
+        end
+        if not found then
+            S.log('DIAG dtrow2 table not loaded: ' .. tostring(tableName))
+        else
+            local okFind, row = pcall(function() return found:FindRow(rowName) end)
+            if not okFind or row == nil or not U.valid(row) then
+                S.log('DIAG dtrow2 row not found: ' .. tostring(rowName))
+            else
+                local names = {}
+                pcall(function()
+                    row:ForEachProperty(function(prop)
+                        local okName, full = pcall(function() return U.text(prop:GetFullName()) end)
+                        if okName and type(full) == 'string' then names[#names + 1] = full end
+                    end)
+                end)
+                S.log('DIAG dtrow2 ' .. tableName .. '.' .. rowName .. ' props(' .. #names .. ')')
+                for _, full in ipairs(names) do
+                    local pname = full:match('([^:%.]+)$') or full
+                    local okVal, value = pcall(function() return row[pname] end)
+                    local desc = okVal and describeValue(value) or ('ERR:' .. tostring(value))
+                    local rawDesc = ''
+                    if okVal and value ~= nil then
+                        local okT, rawText = pcall(tostring, value)
+                        local okU, inner = pcall(U.unwrap, value)
+                        local okI, innerText = pcall(tostring, inner)
+                        rawDesc = ' [type=' .. type(value) .. ' tostring=' .. tostring(okT and rawText or '?')
+                            .. ' unwrappedType=' .. type(inner) .. ' inner=' .. tostring(okI and innerText or '?') .. ']'
+                        for _, key in ipairs({ 'AssetPath', 'ObjectPath', 'AssetName', 'ObjectID' }) do
+                            local okF, fv = pcall(function() return value[key] end)
+                            local fvText = '?'
+                            if okF and fv ~= nil then
+                                local okS, sv = pcall(tostring, fv)
+                                fvText = okS and sv or '?'
+                            end
+                            rawDesc = rawDesc .. ' ' .. key .. '=' .. tostring(okF and fvText or ('err:' .. tostring(fv)))
+                        end
+                    end
+                    S.log('DIAG dtrow2   ' .. pname .. '=' .. tostring(desc) .. rawDesc)
+                end
+            end
+        end
     elseif command == 'assetscan' then
         local function logTable(obj, label)
             local okRows, rows = pcall(function() return obj:GetRowNames() end)

@@ -3,7 +3,7 @@
 -- Tabbed, category-based menu combining the feature set of Nexus 145/149/150.
 -- Client-side mod options for offline play and co-op with friends (host or guest).
 -- Use online only with friends in their lobby. See README.md for details.
-local VERSION = '0.5.32'
+local VERSION = '0.5.33'
 local MOD_NAME = 'Outlaw Menu'
 
 local scriptDir = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
@@ -54,6 +54,8 @@ local COMBAT_TOGGLES = {
     { id = 'selfRevive', label = 'Self Revive' },
     { id = 'noFriendlyFire', label = 'No Friendly Fire' },
     { id = 'explodingHat', label = 'Exploding Hat' },
+    { id = 'explosiveBullets', label = 'Explosive Bullets' },
+    { id = 'unlimitedJump', label = 'Unlimited Jump' },
 }
 
 -- Gold/Souls presets (ids gold-preset-1..4 / souls-preset-1..4 preserved).
@@ -294,6 +296,9 @@ local function start()
     end
     if Players ~= nil and type(Players.attach) == 'function' then
         pcall(Players.attach, { Teleport = Teleport, Jokers = Jokers, World = World, Noclip = Noclip })
+    end
+    if ExplodingHat ~= nil and type(ExplodingHat.attach) == 'function' then
+        pcall(ExplodingHat.attach, { Teleport = Teleport })
     end
     S.moduleLoadErrors = moduleLoadErrors
     S.activeTab = S.activeTab or 'resources'
@@ -1121,7 +1126,7 @@ local function start()
             end
 
         elseif activeTab == 'combat' then
-            -- COMBAT: 13 cheats toggles (2 columns, 7 rows) + one-shot actions.
+            -- COMBAT: 15 cheats toggles (2 columns, 8 rows) + one-shot actions.
             local cheats = m.cheats
             local toggles = (cheats and type(cheats.toggles) == 'table') and cheats.toggles or {}
             local avail = cheats ~= nil and cheats.available ~= false
@@ -1163,6 +1168,16 @@ local function start()
                     local tc = enabled and (on and '#17141D' or '#F4E7CA') or '#6D6470'
                     button('cheat-explodingHat', def.label .. ': ' .. modeText, x, y, colW, rowH,
                         'cycleExplodingHat', nil, on, enabled, bg, tc, 13)
+                elseif def.id == 'explosiveBullets' then
+                    local info = type(m.explodingHat) == 'table' and m.explodingHat or nil
+                    local mode = info and tostring(info.bulletMode or 'off') or 'off'
+                    local on = mode ~= 'off'
+                    local enabled = info ~= nil and info.available ~= false
+                    local modeText = mode == 'small' and 'SMALL' or (mode == 'nuke' and 'NUKE' or 'OFF')
+                    local bg = enabled and (on and '#B48B49' or '#44363B') or '#2E2930'
+                    local tc = enabled and (on and '#17141D' or '#F4E7CA') or '#6D6470'
+                    button('cheat-explosiveBullets', def.label .. ': ' .. modeText, x, y, colW, rowH,
+                        'cycleExplosiveBullets', nil, on, enabled, bg, tc, 13)
                 else
                     local entry = toggles[def.id]
                     if type(entry) ~= 'table' then entry = nil end
@@ -1176,7 +1191,7 @@ local function start()
                 end
             end
 
-            text('ACTIONS', cx + 4, 362, cw - 8, 12, '#8F8595')
+            text('ACTIONS', cx + 4, 404, cw - 8, 12, '#8F8595')
             local actionDefs = {
                 { id = 'killAll', label = 'KILL ALL ENEMIES' },
                 { id = 'heal', label = 'HEAL TO FULL' },
@@ -1188,18 +1203,18 @@ local function start()
             for i, def in ipairs(actionDefs) do
                 local col = (i - 1) % 2
                 local row = math.floor((i - 1) / 2)
-                std('cheat-action-' .. def.id, def.label, cx + col * (actW + actGap), 382 + row * 38,
+                std('cheat-action-' .. def.id, def.label, cx + col * (actW + actGap), 424 + row * 38,
                     actW, 34, 'cheatAction', def.id, avail, false, 12, '#44363B')
             end
-            text('Enemies Ignore You stops enemies and blocks their damage while ON. Exploding Hat cycles OFF / SMALL / NUKE.',
-                cx + 4, 464, cw - 8, 12, '#BCB1A3', { wrap = true, height = 34 })
+            text('Enemies Ignore You stops enemies and blocks their damage while ON. Exploding Hat / Explosive Bullets cycle OFF / SMALL / NUKE. Unlimited Jump refills your jump charge in mid-air.',
+                cx + 4, 506, cw - 8, 12, '#BCB1A3', { wrap = true, height = 40 })
             local godEntry = toggles.god
             if not avail then
-                text(m.cheatsReason or 'Mod options are not available right now.', cx + 4, 534, cw - 8, 11,
+                text(m.cheatsReason or 'Mod options are not available right now.', cx + 4, 560, cw - 8, 11,
                     '#F28B82', { wrap = true, height = 24 })
             elseif type(godEntry) == 'table' and godEntry.available == false
                 and tostring(godEntry.reason or '') ~= '' then
-                text(tostring(godEntry.reason), cx + 4, 534, cw - 8, 11,
+                text(tostring(godEntry.reason), cx + 4, 560, cw - 8, 11,
                     '#F28B82', { wrap = true, height = 24 })
             end
 
@@ -1444,10 +1459,14 @@ local function start()
             panel(cx, 492, cw, 112)
             text('JETPACK DELUXE', cx + 14, 500, cw - 28, 15, '#E2B969')
             button('jetpack-toggle', 'JETPACK DELUXE' .. (jetOn and ': ON' or ': OFF'),
-                cx + 14, 528, 300, 36, 'jetpackToggle', nil, jetOn, jetAvail,
+                cx + 14, 528, 224, 36, 'jetpackToggle', nil, jetOn, jetAvail,
                 jetAvail and (jetOn and '#B48B49' or '#44363B') or '#2E2930',
                 jetAvail and (jetOn and '#17141D' or '#F4E7CA') or '#6D6470', 13)
-            text('Cruise Speed: ' .. tostring(jetSpeed), cx + 340, 536, 180, 13, '#F4E7CA')
+            button('jetpack-spawn', 'SPAWN JETPACK',
+                cx + 246, 528, 156, 36, 'jetpackSpawn', nil, false, jetAvail,
+                jetAvail and '#44363B' or '#2E2930',
+                jetAvail and '#F4E7CA' or '#6D6470', 13)
+            text('Cruise Speed: ' .. tostring(jetSpeed), cx + 414, 536, 160, 13, '#F4E7CA')
             std('jetpack-speed-dec', '-', cx + cw - 190, 528, 50, 36, 'jetpackAdjust',
                 { key = 'cruiseSpeed', delta = -100 }, jetAvail, false, 15, '#352C31')
             std('jetpack-speed-inc', '+', cx + cw - 136, 528, 50, 36, 'jetpackAdjust',
@@ -2638,8 +2657,23 @@ local function start()
             setResult(ok, message)
             return
         end
+        if action == 'cycleExplosiveBullets' then
+            local ok, message = moduleCall(S.ExplodingHat, 'Explosive Bullets', 'cycleBulletMode')
+            setResult(ok, message)
+            return
+        end
+        if action == 'explosiveBulletsMode' then
+            local ok, message = moduleCall(S.ExplodingHat, 'Explosive Bullets', 'setBulletMode', tostring(value or 'off'))
+            setResult(ok, message)
+            return
+        end
         if action == 'jetpackToggle' then
             local ok, message = moduleCall(S.Jetpack, 'Jetpack Deluxe', 'toggle')
+            setResult(ok, message)
+            return
+        end
+        if action == 'jetpackSpawn' then
+            local ok, message = moduleCall(S.Jetpack, 'Jetpack Deluxe', 'spawn')
             setResult(ok, message)
             return
         end

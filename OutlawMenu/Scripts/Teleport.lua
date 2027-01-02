@@ -566,6 +566,23 @@ end
 -- Public API
 -- ---------------------------------------------------------------------------
 
+-- World point the player is aiming at (used by Explosive Bullets).
+function T.lookHit(maxDistance)
+    local controller, pawn, reason = usablePlayerPawn()
+    if not pawn then return nil, reason end
+    local sx, sy, sz, pitch, yaw = cameraView(controller, pawn)
+    if not sx then return nil, 'Camera view is not available.' end
+    local fx, fy, fz = forwardVector(pitch, yaw)
+    local dist = tonumber(maxDistance) or 4000.0
+    local hit = traceLine(pawn, { X = sx, Y = sy, Z = sz },
+        { X = sx + fx * dist, Y = sy + fy * dist, Z = sz + fz * dist }, nil)
+    if hit then
+        return { location = hit.location, normal = hit.normal, actor = hit.actor, blocking = hit.blocking }, nil
+    end
+    return { location = { X = sx + fx * dist, Y = sy + fy * dist, Z = sz + fz * dist },
+        normal = { X = 0, Y = 0, Z = 1 }, blocking = false }, 'no surface hit'
+end
+
 function T.teleportToLook()
     local controller, pawn, reason = usablePlayerPawn()
     if not pawn then return false, reason end

@@ -69,9 +69,9 @@
         <li><b>RESOURCES</b> Gold and Souls presets (10K–999M), Blueprints, Quest Tokens, XP Tickets, Fishcoins, Jingle Bells.</li>
         <li><b>PROGRESS</b> Hero, weapon and magic levels, Stat Points, Save Unlocks, Stats Cap +60.</li>
         <li><b>JOKERS</b> 153-Joker catalog with browser and spawner (direct or ground pickup).</li>
-        <li><b>COMBAT</b> Weapons &amp; Spells Anywhere (ON by default — gun and spells usable in the saloon/anywhere), God Mode, Infinite Dash, No Reload, Infinite Ammo, Rapid Fire, No Recoil, No Spell Cooldown, Freeze Enemies, <b>Enemies Ignore You</b> (clears enemy targets/detection types and detection radii so enemies stop detecting, chasing and attacking you; OFF restores them; offline/session host), automatic Self Revive, <b>No Friendly Fire</b> (host-side player-vs-player damage guard), <b>Exploding Hat</b> (OFF / SMALL ripple / NUKE on Battlecry hat throw).</li>
+        <li><b>COMBAT</b> Weapons &amp; Spells Anywhere (ON by default — gun and spells usable in the saloon/anywhere), God Mode, Infinite Dash, No Reload, Infinite Ammo, Rapid Fire, No Recoil, No Spell Cooldown, Freeze Enemies, <b>Enemies Ignore You</b> (clears enemy targets/detection types and detection radii so enemies stop detecting, chasing and attacking you; OFF restores them; offline/session host), automatic Self Revive, <b>No Friendly Fire</b> (host-side player-vs-player damage guard), <b>Exploding Hat</b> (OFF / SMALL ripple / NUKE on Battlecry hat throw), <b>Explosive Bullets</b> (OFF / SMALL / NUKE on gunshots), <b>Unlimited Jump</b>.</li>
         <li><b>AIM &amp; ESP</b> Aim assist, <b>Magic Bullet</b> (silent fired-shot redirection to the nearest enemy inside the Aim FOV without moving your crosshair), All Crits, Ricochet Auto-Aim, target filters, passive ESP overlay.</li>
-        <li><b>MOVEMENT</b> Noclip, Combat Noclip 3D flight, speed presets, jump height, low gravity, slow motion, <b>Jetpack Deluxe</b> (infinite fuel, momentum kept, 4-way WASD air control, cruise speed 500–3000 adjustable).</li>
+        <li><b>MOVEMENT</b> Noclip, Combat Noclip 3D flight, speed presets, jump height, low gravity, slow motion, <b>Jetpack Deluxe</b> (infinite fuel, momentum kept, 4-way WASD air control, cruise speed 500–3000 adjustable) with a <b>SPAWN JETPACK</b> button beside it (spawns the Jetpack item into your hands).</li>
         <li><b>CHARACTER</b> Third Person, FOV, damage multiplier, player size, giant heads, rainbow trail.</li>
         <li><b>WORLD</b> Time of day, weather, restore sky, reveal map, storm event.</li>
         <li><b>MISSION</b> Finish Objective, Call Extraction, Spawn Boss, End Mission, Uranium, Return to Saloon, Mission Item Drop Loop.</li>
@@ -88,6 +88,7 @@
         <li><b>TELEPORT</b> Teleport to look (J), objective and boss with safe landing.</li>
         <li><b>SETTINGS</b> Save mod profile (toggles, values, aim, world, drop loop, team toggles, hotkeys — loaded on restart and in new games), clear all hotkeys, rebind Noclip / Combat Noclip / Teleport, reset all mod options, co-op note.</li>
         <li><b>ABOUT</b> Links, author jlaiii, made-with-AI note.</li>
+        <li><b>v0.5.33</b>: <b>Spawn Jetpack</b> (MOVEMENT — a SPAWN JETPACK button beside Jetpack Deluxe puts the Jetpack item straight into your hands), <b>Explosive Bullets</b> (COMBAT — cycle OFF / SMALL / NUKE; your gunshots detonate where they land, with the 18-explosion ripple or a real nuke), <b>Unlimited Jump</b> (COMBAT toggle — jump again and again in mid-air), smoother <b>Noclip camera</b> (starts exactly at your camera, hides your character while flying, mirrors your camera's post-process/FOV so entering/exiting no longer pops or zooms) and a <b>PLAYERS co-op fix</b> (friend actions now track each PlayerState's live pawn, so respawned friends' actions work instead of failing on stale pawns).</li>
         <li><b>v0.5.32</b>: stress/crash hardening (safe UE4SS wrapper unwrap + text conversion, host widget reuse, deferred input callbacks — 145 open/close cycles and mixed click storms clean), <b>Mod Profiles</b> in SETTINGS (named profiles, editable name box, save/load/new/rename/delete, startup default, legacy config migration), character skins / mount skins / titles browsing + unlock in CHARACTER, and the upgrade budget toggle clearly labeled <b>Max Upgrade Points</b>.</li>
         <li><b>v0.5.31</b>: stability and performance pass after a user report of random freezes — lighter background schedulers (18 timers → 8 per-cadence loops, disabled features skipped per frame, diagnostics snapshot every 10 s with cached states, no startup shell blocking, persistent log handle), the open menu redraws only when its content changes, and resource / Gold / Souls edits no longer block the click: the value writes instantly, then the game's own deferred save and one HUD refresh run once per burst and are verified. Unrestricted Jokers toggles ~12× faster. No features or button IDs changed.</li>
         <li><b>v0.5.30</b>: stability and input hardening — Weapon Shop / native screen close now restores mouse-look and shooting (stale UI flags cleared, native open→closed transition watchdog, 8 s recovery), unsafe engine-wide object iteration and new-object notifications were removed, hotkey/hook/loop callbacks are pcall-guarded, pooled menu widgets rebuild after level/native-UI transitions, and idle work was reduced. No features, tabs, actions or button IDs changed.</li>
@@ -111,13 +112,13 @@
 
     <section id="install">
       <h2>Install (3 easy steps)</h2>
-      <p class="note"><strong>New to modding?</strong> Download <strong>OutlawMenu-v0.5.32-WithUE4SS.zip</strong> — it includes everything. Choose <strong>ModOnly</strong> only if UE4SS is already installed in your game folder. On Nexus Mods use <strong>Manual Download</strong>, not Vortex.</p>
+      <p class="note"><strong>New to modding?</strong> Download <strong>OutlawMenu-v0.5.33-WithUE4SS.zip</strong> — it includes everything. Choose <strong>ModOnly</strong> only if UE4SS is already installed in your game folder. On Nexus Mods use <strong>Manual Download</strong>, not Vortex.</p>
       <ol>
         <li><strong>Extract the whole ZIP first.</strong> Right-click the downloaded ZIP → <strong>Extract All...</strong> → extract to a normal folder such as <code>Downloads\OutlawMenu</code>. Do not run anything from inside the ZIP preview or from the game folder.</li>
         <li><strong>Double-click <code>INSTALL-OUTLAW-MENU.bat</code></strong> in the extracted folder (or read <code>START-HERE.txt</code> first). Click <strong>Yes</strong> on the Windows administrator prompt. If Windows shows a blue <em>"Windows protected your PC"</em> notice, click <strong>More info → Run anyway</strong>. The installer finds Far Far West automatically, asks before closing it if open, backs up existing files, keeps your settings and other UE4SS mods, verifies the install and asks whether to launch the game.</li>
-        <li><strong>Open the menu in game.</strong> Launch Far Far West, wait for the bottom-left <code>OUTLAW MENU v0.5.32 LOADED</code> notice, and press <kbd>Insert</kbd> or <kbd>F8</kbd>.</li>
+        <li><strong>Open the menu in game.</strong> Launch Far Far West, wait for the bottom-left <code>OUTLAW MENU v0.5.33 LOADED</code> notice, and press <kbd>Insert</kbd> or <kbd>F8</kbd>.</li>
       </ol>
-      <p>Nothing is copied by hand and you do <strong>not</strong> need Vortex. The installer prints <strong><code>SUCCESS! Outlaw Menu v0.5.32 is installed.</code></strong> when done.</p>
+      <p>Nothing is copied by hand and you do <strong>not</strong> need Vortex. The installer prints <strong><code>SUCCESS! Outlaw Menu v0.5.33 is installed.</code></strong> when done.</p>
       <p>Not seeing the menu? Run <code>DIAGNOSE-OUTLAW-MENU.bat</code> — it checks everything read-only, writes <code>OutlawMenu-Diagnostics.txt</code> and a ready-to-share <code>OutlawMenu-Issue-Report-&lt;stamp&gt;.zip</code> to your Desktop; run the installer again to repair automatically. In-game, SETTINGS → CAPTURE DEBUG REPORT (.ZIP) saves a report under <code>OutlawMenu\debug-reports\</code>.</p>
     </section>
 
@@ -128,7 +129,7 @@
     </section>
   </main>
   <footer>
-    <p>Outlaw Menu v0.5.32 · Far Far West 0.4.0.2 · Play offline or co-op with friends — online only in friends' lobbies.</p>
+    <p>Outlaw Menu v0.5.33 · Far Far West 0.4.0.2 · Play offline or co-op with friends — online only in friends' lobbies.</p>
   </footer>
 </body>
 </html>

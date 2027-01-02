@@ -357,24 +357,72 @@ local function linkedPlayerState(pawn)
     return nil
 end
 
+local function isPlayerPawn(pawn)
+    if not U.valid(pawn) then return false end
+    local name = fullNameOf(pawn)
+    if name == '' or name:find('Default__', 1, true) then return false end
+    return name:find('BP_Player_C', 1, true) ~= nil
+        or name:find('BP_Player_Lobby_C', 1, true) ~= nil
+        or name:find('BP_PlayerGhost_C', 1, true) ~= nil
+end
+
+-- The pawn the game itself links to this PlayerState (APlayerState.PawnPrivate
+-- / GetPawn()). After a death or respawn the level can still contain the old
+-- pawn actor at (0, 0, 0) with localPlayerState pointing at the same state, so
+-- scanning actors alone could pick the stale one and every position-based
+-- action on that friend failed. Use the PlayerState's own pawn first.
+local function ownedPawnOf(ps)
+    if not U.valid(ps) then return nil end
+    local ok, pawn = pcall(function() return ps:GetPawn() end)
+    if ok and pawn ~= nil then
+        local resolved = U.unwrap(pawn)
+        if isPlayerPawn(resolved) then return resolved end
+    end
+    for _, key in ipairs({ 'PawnPrivate', 'Pawn', 'pawn' }) do
+        local value = U.field(ps, key)
+        if isPlayerPawn(value) then return value end
+    end
+    return nil
+end
+
+local function pawnRank(pawn, owned)
+    local rank = 0
+    if locationOf(pawn) ~= nil then rank = rank + 100 end
+    local name = fullNameOf(pawn)
+    if name:find('BP_PlayerGhost_C', 1, true) then rank = rank + 5 else rank = rank + 20 end
+    if owned then rank = rank + 40 end
+    return rank
+end
+
 local function pawnMap()
-    local map = {}
+    local map, ranks, owned = {}, {}, {}
+    local function consider(pawn)
+        if not isPlayerPawn(pawn) then return end
+        local ps = linkedPlayerState(pawn)
+        local key = keyOf(ps)
+        if key == '' then return end
+        if owned[key] == nil then owned[key] = ownedPawnOf(ps) end
+        local isOwned = owned[key] ~= nil and rawequal(pawn, owned[key])
+        local rank = pawnRank(pawn, isOwned)
+        if map[key] == nil or rank > (ranks[key] or -1) then
+            map[key] = pawn
+            ranks[key] = rank
+        end
+    end
     for _, short in ipairs({ 'BP_Player_C', 'BP_Player_Lobby_C', 'BP_PlayerGhost_C' }) do
-        for _, pawn in ipairs(liveInstances(short)) do
-            local name = fullNameOf(pawn)
-            local ps = linkedPlayerState(pawn)
-            local key = keyOf(ps)
-            if key ~= '' then
-                -- Prefer the live character over a ghost if both map to the same state.
-                local previous = map[key]
-                local better = previous == nil
-                if not better then
-                    local prevName = fullNameOf(previous)
-                    if prevName:find('BP_PlayerGhost_C', 1, true) and not name:find('BP_PlayerGhost_C', 1, true) then
-                        better = true
-                    end
+        for _, pawn in ipairs(liveInstances(short)) do consider(pawn) end
+    end
+    for _, ps in ipairs(liveInstances('BP_PlayerState_C')) do
+        local key = keyOf(ps)
+        if key ~= '' then
+            if owned[key] == nil then owned[key] = ownedPawnOf(ps) end
+            local ownedPawn = owned[key]
+            if ownedPawn ~= nil then
+                local rank = pawnRank(ownedPawn, true)
+                if map[key] == nil or rank > (ranks[key] or -1) then
+                    map[key] = ownedPawn
+                    ranks[key] = rank
                 end
-                if better then map[key] = pawn end
             end
         end
     end
@@ -423,6 +471,12 @@ local function buildSnapshot()
         local key = keyOf(ps)
         local isLocal = key ~= '' and key == localName
         local pawn = pawns[key]
+        local owned = ownedPawnOf(ps)
+        if owned ~= nil then
+            local ownedRank = pawnRank(owned, true)
+            local scanned = pawns[key]
+            if scanned == nil or ownedRank >= pawnRank(scanned, false) then pawn = owned end
+        end
         if isLocal then
             local pname = fullNameOf(ctx.pawn)
             if pname:find('BP_Player_C', 1, true) or pname:find('BP_Player_Lobby_C', 1, true)

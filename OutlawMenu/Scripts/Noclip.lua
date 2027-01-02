@@ -274,22 +274,21 @@ local function spawnTransform(controller, pawn)
     end
     if not U.rotation(rotation) then rotation = { Pitch = 0, Yaw = 0, Roll = 0 } end
 
-    -- The player camera sits inside the character's head mesh. Start the
-    -- detached camera one metre forward (horizontal only) so the first view is
-    -- clear of the player model and still points in exactly the same direction.
-    local yaw = tonumber(rotation.Yaw)
-    local x, y, z = U.point(location)
-    if yaw and x then
-        local radians = math.rad(yaw)
-        location = {
-            X = x + math.cos(radians) * 100.0,
-            Y = y + math.sin(radians) * 100.0,
-            Z = z,
-        }
-    end
+    -- Start exactly at the player camera location/rotation so entering Noclip
+    -- does not pop/zoom the view (and exiting does not shift the character
+    -- forward). The local character is hidden while the freecam is active so
+    -- the camera cannot clip into the player's head mesh at this position.
     return location, rotation, pawnLocation
 end
 
+-- Entry guard: hide the local character and keep the fresh freecam camera's
+-- FOV/focal/post-process matched to the player camera for the first moments.
+local hiddenPawn = nil
+local hiddenPawnKey = nil
+local freecamGuard = { active = false, generation = 0, handle = nil, deadline = 0 }
+local hidePlayerForFreecam, restoreHiddenPlayer
+local startFreecamCameraGuard, cancelFreecamCameraGuard
+local ppLogOnce = nil
 local function applyFreecamCamera(freecam, targetFov)
     if not U.valid(freecam) then return false, 'freecam invalid' end
     targetFov = tonumber(targetFov)
@@ -307,7 +306,26 @@ local function applyFreecamCamera(freecam, targetFov)
         if not okFocal then log('could not set camera focal length: ' .. tostring(focalError)) end
     end
     pcall(function() camera.FieldOfView = targetFov end)
-    pcall(function() camera.PostProcessBlendWeight = 0.0 end)
+    -- Match the normal player camera's post-process so the look does not change
+    -- while flying. Fall back to disabling the freecam CineCamera's own
+    -- post-process (heavy default depth of field) if the copy is rejected.
+    local source = nil
+    if U.valid(hiddenPawn) then source = U.field(hiddenPawn, 'CineCamera') end
+    local matched = false
+    if U.valid(source) then
+        local okS, settings = pcall(function() return source.PostProcessSettings end)
+        local okW, weight = pcall(function() return source.PostProcessBlendWeight end)
+        if okS and settings ~= nil and type(weight) == 'number' then
+            local okCopy = pcall(function() camera.PostProcessSettings = settings end)
+            local okWeight = pcall(function() camera.PostProcessBlendWeight = weight end)
+            matched = okCopy and okWeight
+        end
+    end
+    if not matched then pcall(function() camera.PostProcessBlendWeight = 0.0 end) end
+    if ppLogOnce == nil then
+        ppLogOnce = matched and 'matched' or 'disabled'
+        log('freecam post-process ' .. (matched and 'matched to player camera' or 'disabled (PPW 0)'))
+    end
     return true
 end
 
@@ -441,6 +459,8 @@ function N.enable()
         return false, 'Could not start noclip: ' .. tostring(err)
     end
     boostReset()
+    hidePlayerForFreecam(pawn)
+    startFreecamCameraGuard()
     local distance = U.distance(location, pawnLocation)
     log(string.format('spawn requested at (%.1f, %.1f, %.1f) distance-from-pawn=%s',
         tonumber(location.X) or 0, tonumber(location.Y) or 0, tonumber(location.Z) or 0,
@@ -486,8 +506,11 @@ function N.disable()
         log('remove failed: ' .. tostring(err))
         return false, 'Could not stop noclip: ' .. tostring(err)
     end
+    restoreHiddenPlayer()
+    cancelFreecamCameraGuard()
     local afterRemove = state()
     if U.valid(afterRemove.pawn) and not afterRemove.pawnIsFreecam then
+        pcall(function() afterRemove.pawn:SetActorHiddenInGame(false) end)
         applyExitCamera(U.field(afterRemove.pawn, 'CineCamera'))
     end
     boostReset()
@@ -503,6 +526,61 @@ end
 local function objectKey(object)
     local ok, address = pcall(function() return object:GetAddress() end)
     return U.text(object:GetFullName()) .. '@' .. tostring(ok and address or '')
+end
+
+hidePlayerForFreecam = function(pawn)
+    if not U.valid(pawn) then return end
+    if hiddenPawn ~= nil and hiddenPawnKey ~= nil then
+        local okName, name = pcall(function() return U.text(pawn:GetFullName()) end)
+        if okName and name ~= hiddenPawnKey then restoreHiddenPlayer() end
+    end
+    hiddenPawn = pawn
+    local okN, name = pcall(function() return U.text(pawn:GetFullName()) end)
+    hiddenPawnKey = okN and name or nil
+    pcall(function() pawn:SetActorHiddenInGame(true) end)
+end
+
+restoreHiddenPlayer = function()
+    local pawn = hiddenPawn
+    hiddenPawn, hiddenPawnKey = nil, nil
+    if U.valid(pawn) then pcall(function() pawn:SetActorHiddenInGame(false) end) end
+end
+
+cancelFreecamCameraGuard = function()
+    if freecamGuard.handle then
+        pcall(CancelDelayedAction, freecamGuard.handle)
+        freecamGuard.handle = nil
+    end
+    freecamGuard.active = false
+    freecamGuard.generation = freecamGuard.generation + 1
+end
+
+startFreecamCameraGuard = function()
+    cancelFreecamCameraGuard()
+    if N.testDisableExitGuard then return end
+    freecamGuard.deadline = os.clock() + 1.8
+    freecamGuard.active = true
+    local generation = freecamGuard.generation
+    local handle
+    handle = LoopInGameThreadWithDelay(80, function()
+        local okGuard, errGuard = pcall(function()
+            if generation ~= freecamGuard.generation or not freecamGuard.active then
+                if handle then pcall(CancelDelayedAction, handle) end
+                return
+            end
+            local current = state()
+            if current.active and U.valid(current.freecam) then
+                applyFreecamCamera(current.freecam, normalFov or 90.0)
+            end
+            if os.clock() >= freecamGuard.deadline or not current.active then
+                if handle then pcall(CancelDelayedAction, handle) end
+                freecamGuard.handle = nil
+                freecamGuard.active = false
+            end
+        end)
+        if not okGuard then log('freecam camera guard error: ' .. tostring(errGuard)) end
+    end)
+    freecamGuard.handle = handle
 end
 
 local function keyDown(controller, key)
@@ -527,6 +605,8 @@ function N.updateBoost()
     local current = state()
     if not current.active then
         if boost.active then boostReset() end
+        if hiddenPawn ~= nil then restoreHiddenPlayer() end
+        if freecamGuard.active then cancelFreecamCameraGuard() end
         boost.freecamKey = nil
         boost.cameraKey = nil
         return
@@ -561,7 +641,7 @@ function N.updateBoost()
         local ok, err = applyFreecamCamera(freecam, targetFov)
         if ok then
             boost.cameraKey = freecamKey
-            log(string.format('freecam camera matched to player FOV %.2f; post-process disabled', targetFov))
+            log(string.format('freecam camera matched to player FOV %.2f', targetFov))
         else
             log('could not configure freecam camera: ' .. tostring(err))
         end

@@ -1,5 +1,5 @@
 ====================================================================
- OUTLAW MENU v0.5.32  -  Far Far West
+ OUTLAW MENU v0.5.33  -  Far Far West
  Tested on Far Far West 0.4.0.2 (Steam build 27610343, UE 5.8.4)
 ====================================================================
 
@@ -28,13 +28,13 @@
      asks to close it.
    - The installer shows numbered steps 1 of 5 through 5 of 5. When it
      finishes it prints in green:
-         SUCCESS! Outlaw Menu v0.5.32 is installed.
+         SUCCESS! Outlaw Menu v0.5.33 is installed.
      Press Enter to launch Far Far West now (or launch it from Steam).
 
  STEP 3 - OPEN THE MENU IN GAME
    1. Launch Far Far West from Steam.
    2. Wait for the bottom-left notice:
-          OUTLAW MENU v0.5.32 LOADED
+          OUTLAW MENU v0.5.33 LOADED
    3. Press F8 or Insert to open the menu.
 
  The installer is automatic and safe:
@@ -74,7 +74,7 @@
     extract the ZIP, and run INSTALL-OUTLAW-MENU.bat.
   - "Illegal characters in path": this was an old installer bug fixed in
     v0.5.23. Make sure you are running the INSTALL-OUTLAW-MENU.bat from
-    this extracted v0.5.32 ZIP.
+    this extracted v0.5.33 ZIP.
   - Game updated past 0.4.0.2 (CL 5353): check for a newer Outlaw Menu release.
   - If the doctor still reports a problem, share the issue-report ZIP it
     creates on your Desktop (or send UE4SS.log from Win64\ue4ss\ and
@@ -184,7 +184,13 @@ A separate in-game tabbed mod menu for Far Far West with 14 organized tabs:
    detects Steam libraries, folder picker fallback, keeps other UE4SS mods,
    logs to %TEMP%\OutlawMenu-Install.log) and new read-only doctor
    (DIAGNOSE-OUTLAW-MENU.bat -> Desktop\OutlawMenu-Diagnostics.txt).
-   v0.5.32: freeze/stutter fixes — 18 background timers merged into 8
+   v0.5.33: COMBAT gains Explosive Bullets (OFF / SMALL / NUKE - your
+   gunshots blast where they land) and Unlimited Jump (jump again in
+   mid-air); Noclip starts at your camera with matching FOV/post-process
+   and hides your character while flying (no entry pop/zoom); PLAYERS
+   friend actions now follow each friend's live pawn so they keep working
+   after respawns; MOVEMENT now has a SPAWN JETPACK button beside Jetpack Deluxe.
+   v0.5.33: freeze/stutter fixes — 18 background timers merged into 8
    per-cadence loops, the per-frame loop skips disabled features, the
    diagnostics snapshot runs every 10 s with cached states, the open menu
    redraws only when content changes, the startup crash-dump check no longer

@@ -76,10 +76,12 @@ local TOGGLE_LABELS = {
     stats60 = 'Max Upgrade Points',
     lowGravity = 'Low Gravity',
     youNormalSpeed = 'You at Normal Speed',
+    unlimitedJump = 'Unlimited Jump',
 }
 local TOGGLE_ORDER = {
     'god', 'infiniteDash', 'noReload', 'infiniteAmmo', 'noRecoil', 'rapidFire', 'noSpellCd',
     'weaponsAnywhere', 'freezeAi', 'enemyIgnore', 'thirdPerson', 'stats60', 'lowGravity', 'youNormalSpeed',
+    'unlimitedJump',
 }
 local toggleState = {}
 -- Weapons & Spells Anywhere is ON by default so gun/spells work in the saloon
@@ -616,6 +618,10 @@ local function toggleAvailability(id, ctx)
         if not hasNumberField(pawn, 'CustomTimeDilation') then
             return { available = false, reason = 'Custom time dilation field not found on this game build.' }
         end
+    elseif id == 'unlimitedJump' then
+        if not hasNumberField(pawn, 'jumpsLeft') then
+            return { available = false, reason = 'Jump counter field not found on this game build.' }
+        end
     else
         return { available = false, reason = 'Unknown mod option.' }
     end
@@ -687,6 +693,23 @@ local function applyInfiniteDash(on, ctx)
     if dash ~= 9 then writeNumber(pawn, 'currentDashLeft', 9) end
     local targetMax = maxDash > 9 and maxDash or 9
     if maxDash ~= targetMax then writeNumber(pawn, 'maxDash', targetMax) end
+    return true
+end
+
+-- Unlimited Jump: keeps the game's jump charge (pawn.jumpsLeft) refilled so
+-- Space can jump again while airborne. Re-applied on the fast tick; OFF lets
+-- the counter return to its normal landing refill.
+local function applyUnlimitedJump(on, ctx)
+    local pawn = ctx.pawn
+    if not U.valid(pawn) then return false, 'No local player is ready.' end
+    local jumps = U.field(pawn, 'jumpsLeft')
+    if type(jumps) ~= 'number' then return false, 'Jump counter field not found on this game build.' end
+    if not on then return true end
+    if jumps < 9 then
+        if not writeNumber(pawn, 'jumpsLeft', 9) then
+            return false, 'Could not write jump counter.'
+        end
+    end
     return true
 end
 
@@ -2365,6 +2388,10 @@ local function applyToggleOn(id, ctx)
         local ok, msg = applyYouNormalSpeed(true, ctx)
         if not ok then return false, msg end
         return true, 'You at Normal Speed: ON.'
+    elseif id == 'unlimitedJump' then
+        local ok, msg = applyUnlimitedJump(true, ctx)
+        if not ok then return false, msg end
+        return true, 'Unlimited Jump: ON (jump again while in the air).'
     end
     return false, 'Unknown mod option.'
 end
@@ -2421,6 +2448,8 @@ local function applyToggleOff(id, ctx)
         local ok, msg = applyYouNormalSpeed(false, ctx)
         if not ok then return false, msg end
         return true, 'You at Normal Speed: OFF.'
+    elseif id == 'unlimitedJump' then
+        return true, 'Unlimited Jump: OFF.'
     end
     return false, 'Unknown mod option.'
 end
@@ -3023,6 +3052,10 @@ local function tickInternal()
     elseif next(saved.youNormal) ~= nil then
         restoreYouNormalAll()
     end
+    if toggleState.unlimitedJump.on and ctx.pawn ~= nil then
+        local ok, message = applyUnlimitedJump(true, ctx)
+        if not ok then logOnce('unlimitedJump', 'unlimitedJump: ' .. tostring(message), 5) end
+    end
     if toggleState.stats60.on then
         local _, err = tickStats60(ctx)
         if err then logOnce('stats60tick', 'stats60: ' .. tostring(err), 10) end
@@ -3094,8 +3127,13 @@ local function fastTickInternal()
         or (not toggleState.youNormalSpeed.on and next(saved.youNormal) ~= nil)
     local needSpellCd = toggleState.noSpellCd.on
     local needAmmo = toggleState.infiniteAmmo.on
-    if not needFov and not needYou and not needSpellCd and not needAmmo then return end
+    local needJump = toggleState.unlimitedJump.on
+    if not needFov and not needYou and not needSpellCd and not needAmmo and not needJump then return end
     local ctx = context()
+    if needJump and ctx.pawn ~= nil then
+        local ok, message = applyUnlimitedJump(true, ctx)
+        if not ok then logOnce('unlimitedJumpFast', 'unlimitedJump fast: ' .. tostring(message), 5) end
+    end
     if needSpellCd then
         -- Keep all three cooldown fields at 0 at ~16 ms cadence so rapid
         -- Q/E/C spell spam is never blocked by a just-written 89 s cooldown.

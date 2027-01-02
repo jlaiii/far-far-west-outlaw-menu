@@ -42,6 +42,7 @@ local CONFIG = {
     maxSpawnDistance = 600,
     destroyHatOnExplode = true,
     blastCooldown = 0.25,
+    bulletCooldown = 0.35,
 }
 
 local NAME_SOURCES = {
@@ -59,6 +60,15 @@ local NAME_SOURCES = {
 }
 local HAT_CLASSES = { 'BP_PhysicObject_Hat_C', 'BP_PhysicObject_Hat_Default_C' }
 local FALLBACK_EXPLOSION = 'explosionIce2_BreakFreeze_Large'
+local BULLET_MODE_ORDER = { 'off', 'small', 'nuke' }
+local WEAPON_SLOT_FIELDS = {
+    'datasWepA_24_C099A0F04138D662182F8D9C94DCA8C6',
+    'datasWepB_25_EE50A5DA4381738DA8C10CB8353016D9',
+}
+local AMMO_MAG_CURRENT = 'currentMagazineAmmos_10_76E089514907BA2E4DDB1CA16CEC4B6B'
+local AMMO_MAG_MAX = 'maxMagazineAmmos_8_E1B199D345F51D5DF152DBBB0371E153'
+local AMMO_TOTAL_MAX = 'maxTotalAmmos_18_2EACEDBD42C653C7490D2F999719144E'
+local ITEM_NAME_FIELD = 'name_2_76A6ED884C1808D1663DD8B1AC4A7534'
 
 local mode = 'off'
 local seen = {}
@@ -68,6 +78,11 @@ local lastBlastAt = -100
 local explosionNames = {}
 local logs = {}
 local scheduled = {}
+local bulletMode = 'off'
+local bulletBaselines = {}
+local bulletLogs = {}
+local lastBulletBlastAt = -100
+local teleportRef = nil
 
 local function logOnce(key, message)
     if logs[key] then return end
@@ -305,14 +320,84 @@ local function bigNuke(loc, pawn, cfg)
     log(string.format('NUKE x%d at %.0f %.0f %.0f', count, loc.X, loc.Y, loc.Z))
 end
 
-local function detonate(loc, pawn)
-    local cfg = CONFIG[mode]
+local function detonateMode(which, loc, pawn)
+    local cfg = CONFIG[which]
     if not cfg then return end
-    if mode == 'nuke' then
+    if which == 'nuke' then
         bigNuke(loc, pawn, cfg)
     else
         bigExplosion(loc, pawn, cfg)
     end
+end
+
+local function detonate(loc, pawn)
+    detonateMode(mode, loc, pawn)
+end
+
+local function localPlayerState()
+    local pawn = getLocalPawn()
+    if not U.valid(pawn) then return nil, nil end
+    for _, key in ipairs({ 'PlayerState', 'localPlayerState', 'playerState' }) do
+        local ps = U.field(pawn, key)
+        if U.valid(ps) then return ps, pawn end
+    end
+    return nil, pawn
+end
+
+local function slotSignature(data)
+    local name = U.field(data, ITEM_NAME_FIELD)
+    local magMax = tonumber(U.field(data, AMMO_MAG_MAX))
+    local totMax = tonumber(U.field(data, AMMO_TOTAL_MAX))
+    return tostring(name ~= nil and U.text(name) or '') .. '|' .. tostring(magMax) .. '|' .. tostring(totMax)
+end
+
+local function bulletBlastPoint(pawn)
+    if teleportRef and type(teleportRef.lookHit) == 'function' then
+        local ok, hit = pcall(teleportRef.lookHit, 6000)
+        if ok and type(hit) == 'table' and type(hit.location) == 'table' then
+            return { X = hit.location.X, Y = hit.location.Y, Z = hit.location.Z }, 'look trace'
+        end
+    end
+    if U.valid(pawn) then
+        local okL, loc = pcall(function() return pawn:K2_GetActorLocation() end)
+        local okF, fwd = pcall(function() return pawn:GetActorForwardVector() end)
+        local p, f = (okL and vec(loc) or nil), (okF and vec(fwd) or nil)
+        if p and f then
+            return { X = p.X + f.X * 800, Y = p.Y + f.Y * 800, Z = p.Z + f.Z * 800 + 60 }, 'forward point'
+        end
+    end
+    return nil, nil
+end
+
+local function updateBulletBlasts(now)
+    local ps, pawn = localPlayerState()
+    if not U.valid(ps) then bulletBaselines = {}; return end
+    local stats = U.field(ps, 'playerRuntimeStats')
+    if not U.usable(stats) then return end
+    local fired = false
+    for _, field in ipairs(WEAPON_SLOT_FIELDS) do
+        local data = U.field(stats, field)
+        if U.usable(data) then
+            local mag = tonumber(U.field(data, AMMO_MAG_CURRENT))
+            local sig = slotSignature(data)
+            local prev = bulletBaselines[field]
+            if mag and prev and prev.sig == sig and mag < prev.mag then fired = true end
+            bulletBaselines[field] = { mag = mag, sig = sig }
+        else
+            bulletBaselines[field] = nil
+        end
+    end
+    if not fired then return end
+    local cooldown = tonumber(CONFIG.bulletCooldown) or 0.35
+    if now - lastBulletBlastAt < cooldown then return end
+    lastBulletBlastAt = now
+    local point, how = bulletBlastPoint(pawn)
+    if not point then return end
+    if not bulletLogs['shot-' .. bulletMode] then
+        bulletLogs['shot-' .. bulletMode] = true
+        log('Explosive Bullets ' .. tostring(MODE_LABELS[bulletMode] or bulletMode) .. ': shot blast at ' .. tostring(how))
+    end
+    detonateMode(bulletMode, point, pawn)
 end
 
 local function boostHat(hat, velocity, multiplier)
@@ -493,7 +578,44 @@ function M.state()
         mode = mode,
         on = mode ~= 'off',
         label = MODE_LABELS[mode] or 'OFF',
+        bulletMode = bulletMode,
+        bulletOn = bulletMode ~= 'off',
+        bulletLabel = MODE_LABELS[bulletMode] or 'OFF',
     }
+end
+
+local function setBulletModeInternal(newMode, silent)
+    if newMode ~= 'off' and newMode ~= 'small' and newMode ~= 'nuke' then
+        return false, 'Unknown Explosive Bullets mode.'
+    end
+    local changed = newMode ~= bulletMode
+    bulletMode = newMode
+    bulletBaselines = {}
+    bulletLogs = {}
+    lastBulletBlastAt = -100
+    if bulletMode == 'off' then
+        if changed and not silent then log('Explosive Bullets OFF') end
+        return true, 'Explosive Bullets: OFF.'
+    end
+    if not silent then
+        log('Explosive Bullets ' .. (MODE_LABELS[bulletMode] or bulletMode) .. ' ON (shots blast where they land)')
+    end
+    return true, 'Explosive Bullets: ' .. (MODE_LABELS[bulletMode] or bulletMode) .. ' ON (shoot to blast).'
+end
+
+function M.setBulletMode(newMode)
+    return setBulletModeInternal(tostring(newMode or 'off'), false)
+end
+
+function M.cycleBulletMode()
+    local nextMode = 'off'
+    for i, item in ipairs(BULLET_MODE_ORDER) do
+        if item == bulletMode then
+            nextMode = BULLET_MODE_ORDER[(i % #BULLET_MODE_ORDER) + 1]
+            break
+        end
+    end
+    return setBulletModeInternal(nextMode, false)
 end
 
 function M.setMode(newMode)
@@ -518,7 +640,12 @@ function M.toggle()
 end
 
 function M.resetAll()
+    setBulletModeInternal('off', true)
     return setModeInternal('off', true)
+end
+
+function M.attach(modules)
+    teleportRef = modules and modules.Teleport or nil
 end
 
 function M.testBlast()
@@ -536,9 +663,13 @@ function M.testBlast()
 end
 
 function M.tick()
-    if mode == 'off' then return end
     local now = os.clock()
-    runScheduled(now)
+    if #scheduled > 0 then runScheduled(now) end
+    if bulletMode ~= 'off' then
+        local okB, errB = pcall(updateBulletBlasts, now)
+        if not okB then logOnce('bullet-tick', 'Explosive Bullets tick error: ' .. tostring(errB)) end
+    end
+    if mode == 'off' then return end
     if now - lastScanAt >= 0.5 then
         lastScanAt = now
         forEachKnownHat(armHat)
@@ -553,15 +684,20 @@ function M.tick()
 end
 
 function M.exportSettings()
-    return { mode = mode }
+    return { mode = mode, bulletMode = bulletMode }
 end
 
 function M.importSettings(data)
     if type(data) ~= 'table' then return false end
-    if type(data.mode) == 'string' and CONFIG[data.mode] ~= nil or data.mode == 'off' then
-        return setModeInternal(tostring(data.mode), true) and true or false
+    local applied = false
+    if type(data.mode) == 'string' and (CONFIG[data.mode] ~= nil or data.mode == 'off') then
+        applied = setModeInternal(tostring(data.mode), true) and true or applied
     end
-    return false
+    if type(data.bulletMode) == 'string'
+        and (data.bulletMode == 'off' or CONFIG[data.bulletMode] ~= nil) then
+        applied = setBulletModeInternal(tostring(data.bulletMode), true) and true or applied
+    end
+    return applied
 end
 
 return M

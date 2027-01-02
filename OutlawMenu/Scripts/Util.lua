@@ -35,14 +35,14 @@ function U.unwrap(value)
         end
         if type(get) ~= 'function' then return value end
         local ok, inner = pcall(get, value)
-        if ok and inner ~= nil and inner ~= value and U.usable(inner) then return inner end
+        if ok and inner ~= nil and not rawequal(inner, value) and U.usable(inner) then return inner end
         return value
     end
     if kind == 'userdata' then
         local okDesc, desc = pcall(tostring, value)
         if okDesc and isParamWrapper(desc) then
             local ok, inner = pcall(function() return value:get() end)
-            if ok and inner ~= nil and inner ~= value and U.usable(inner) then return inner end
+            if ok and inner ~= nil and not rawequal(inner, value) and U.usable(inner) then return inner end
         end
         return value
     end

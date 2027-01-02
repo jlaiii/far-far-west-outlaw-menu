@@ -403,6 +403,51 @@ function M.adjust(key, delta)
     return true, 'Jetpack cruise speed: ' .. tostring(value) .. '.'
 end
 
+local JETPACK_ITEM_PATH = '/Game/Items/BP_Item_Jetpack.BP_Item_Jetpack_C'
+local lastSpawnAt = -100
+
+-- Spawn a Jetpack item for the local player through the game's own item
+-- spawner (AC_PlayerItems.F_SpawnItem). The item blueprint class is loaded by
+-- the game with the player's item data in the saloon and missions.
+function M.spawn()
+    local now = os.clock()
+    if now - lastSpawnAt < 0.8 then
+        return false, string.format('Please wait %.1f s before spawning another Jetpack.', 0.8 - (now - lastSpawnAt))
+    end
+    local controller = localController()
+    local pawn = nil
+    if U.valid(controller) then pawn = U.field(controller, 'Pawn') end
+    if not U.valid(pawn) then
+        local ok, player = pcall(UEHelpers.GetPlayer)
+        if ok and U.valid(player) then pawn = player end
+    end
+    if not U.valid(pawn) then return false, 'Enter a game or session first.' end
+    local items = U.field(pawn, 'AC_PlayerItems')
+    if not U.valid(items) then return false, 'Player items are not ready yet.' end
+    if isJetpackItem(U.field(items, 'equipedItem')) then
+        return true, 'Jetpack is already in your hands.'
+    end
+    local okFind, found = pcall(StaticFindObject, JETPACK_ITEM_PATH)
+    if not okFind or not U.usable(found) then
+        log('spawn failed: jetpack item class is not loaded')
+        return false, 'Jetpack item class is not loaded yet. Try again after the saloon loads.'
+    end
+    local fn = U.field(items, 'F_SpawnItem')
+    if fn == nil then
+        log('spawn failed: F_SpawnItem not found on AC_PlayerItems')
+        return false, 'The game item spawner is not available.'
+    end
+    local ok, err = pcall(fn, items, found, pawn, true, false, 0)
+    if not ok then
+        log('spawn via F_SpawnItem failed: ' .. tostring(err))
+        return false, 'Could not spawn the Jetpack: ' .. tostring(err)
+    end
+    lastSpawnAt = now
+    local held = U.field(items, 'equipedItem')
+    log('spawn requested via AC_PlayerItems.F_SpawnItem (equipped=' .. tostring(held and U.text(U.field(held, 'ItemName')) or 'none') .. ')')
+    return true, 'Jetpack spawned.'
+end
+
 function M.resetAll()
     return M.setEnabled(false)
 end

@@ -1,5 +1,5 @@
 ====================================================================
- OUTLAW MENU v0.5.32 - START HERE (INSTALL IN 3 STEPS)
+ OUTLAW MENU v0.5.33 - START HERE (INSTALL IN 3 STEPS)
 ====================================================================
 
 NEW TO MODDING? Use the WithUE4SS archive. It includes everything.
@@ -36,7 +36,7 @@ STEP 3 - OPEN THE MENU IN GAME
 --------------------------------------------------------------------
 1. Launch Far Far West from Steam.
 2. Wait for the notice in the bottom-left corner:
-       OUTLAW MENU v0.5.32 LOADED
+       OUTLAW MENU v0.5.33 LOADED
 3. Press F8 or Insert to open the menu.
 
 --------------------------------------------------------------------
