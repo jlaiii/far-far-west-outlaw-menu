@@ -2,7 +2,7 @@
 
 An in-game **14-tab mod menu** for **Far Far West 0.4.0.2** — resources, progress, Jokers, combat options, aim & ESP, movement, world, missions, a co-op player list with player actions, props, teleport and settings in one clean window. Free, open source, MIT.
 
-![Outlaw Menu](docs/site-img/tab-resources.webp)
+![Outlaw Menu](docs/site-img/banner.webp)
 
 **Website:** [jlaiii.github.io/far-far-west-outlaw-menu](https://jlaiii.github.io/far-far-west-outlaw-menu/) · **Download:** [GitHub Releases](https://github.com/jlaiii/far-far-west-outlaw-menu/releases) · [Nexus Mods](https://www.nexusmods.com/farfarwest/mods/153)
 
